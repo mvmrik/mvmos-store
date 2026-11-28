@@ -54,7 +54,7 @@
 .rm-chip .sub b { color: var(--rm-gold); }
 .rm-chip .sub .bad { color: var(--rm-coral); }
 .rm-chip .rdy { color: var(--rm-green); font-weight: 800; }
-.rm-tools { margin-left: auto; display: flex; gap: 6px; }
+.rm-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .rm-snd {
   background: var(--rm-panel); border: 1px solid var(--rm-line); border-radius: 10px; width: 36px; height: 36px;
   cursor: pointer; font-size: 1rem; color: var(--rm-text);
@@ -373,17 +373,6 @@
 .rm-answers, .rm-advice, .rm-actions { flex: 0 0 auto; }
 @media (max-width: 860px) { .rm-answers { margin-top: 0; } }
 
-/* Take-the-money button: a gold outlined pill instead of a plain grey box. */
-.rm-btn.rm-quit {
-  min-width: 240px; padding: 12px 26px; border-radius: 999px; align-self: center;
-  background: linear-gradient(180deg, #3a2c0d, #2a1f08); color: #ffe3a1; border: 2px solid #e9be6b;
-  box-shadow: 0 0 14px #e9be6b40, inset 0 1px #ffffff26; letter-spacing: .02em;
-}
-.rm-btn.rm-quit::before { content: '💰'; margin-right: 8px; }
-.rm-btn.rm-quit:not(:disabled):hover { background: linear-gradient(180deg, #4d3a10, #35260a); filter: none; }
-.rm-btn.rm-quit:disabled { box-shadow: none; }
-.rm-btn.rm-quit.arm { background: linear-gradient(180deg, #ff8d7f, var(--rm-coral)); color: #2a0600; border-color: #ffd0c9; }
-
 /* Phone: more air between the question, the answers and the lifelines, a
    larger question and the money button lower and full width. */
 @media (max-width: 860px) {
@@ -391,17 +380,17 @@
   .rm-q { font-size: 1.3rem; line-height: 1.38; }
   .rm-answers { gap: 9px; margin-bottom: 14px; }
   .rm-actions { gap: 12px; }
-  .rm-row { margin-top: 10px; width: 100%; }
-  .rm-row .rm-btn.rm-quit { width: 100%; min-width: 0; padding: 13px 18px; font-size: 1rem; }
 }
 
 /* Current and safe sum beside the category: only numbers, red = at risk, green = safe. */
 .rm-sums { display: inline-flex; gap: 6px; flex: none; }
 .rm-sums[hidden] { display: none; }
-.rm-sums b { padding: 5px 12px; border-radius: 999px; font-size: .85rem; font-weight: 800; font-variant-numeric: tabular-nums; border: 1px solid; }
+.rm-sums b, .rm-sums button { padding: 5px 12px; border-radius: 999px; font-size: .85rem; font-weight: 800; font-variant-numeric: tabular-nums; border: 1px solid; }
+.rm-sums button { font-family: inherit; cursor: pointer; }
+.rm-sums button:hover { filter: brightness(1.15); }
 .rm-sums .risk { background: #4a1713; color: #ffb4aa; border-color: #ff7b6d; }
 .rm-sums .safe { background: #0f3d29; color: #8ff0bd; border-color: #4fd994; }
-@media (max-width: 860px) { .rm-top { flex-wrap: wrap; } .rm-sums b { padding: 4px 10px; font-size: .8rem; } }
+@media (max-width: 860px) { .rm-top { flex-wrap: wrap; } .rm-sums b, .rm-sums button { padding: 4px 10px; font-size: .8rem; } }
 
 /* A question for a safe sum: the whole stage turns golden. */
 .rm-wrap { transition: background-color .6s; }
@@ -474,3 +463,12 @@
   .rm-qwrap { position: static; }
   .rm-float { bottom: auto; top: 58px; }
 }
+
+/* Ask before taking the money and leaving. */
+.rm-wrap { position: relative; }
+.rm-confirm { position: absolute; inset: 0; z-index: 20; background: rgba(5, 14, 17, .8); display: flex; align-items: center; justify-content: center; padding: 14px; overflow: hidden; animation: rm-fade .2s ease both; }
+.rm-confirm-card { width: 100%; max-width: 380px; background: var(--rm-panel); border: 2px solid var(--rm-gold); border-radius: 18px; padding: 22px; text-align: center; color: var(--rm-text); }
+.rm-confirm-t { font-size: 1.15rem; font-weight: 700; line-height: 1.4; margin-bottom: 18px; }
+.rm-confirm-b { display: flex; gap: 10px; }
+.rm-confirm-b .rm-btn { flex: 1; }
+@keyframes rm-fade { from { opacity: 0; } }

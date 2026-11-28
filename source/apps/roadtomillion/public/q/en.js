@@ -23254,5 +23254,995 @@
    "The Dragon and the Wolf",
    "The Winds of Winter"
   ]
+ },
+ "q2585": {
+  "q": "Which fruit is thrown by thousands of participants during the annual La Tomatina festival in the Spanish town of Buñol?",
+  "a": [
+   "Tomatoes",
+   "Oranges",
+   "Grapes",
+   "Watermelons"
+  ]
+ },
+ "q2586": {
+  "q": "In German wedding tradition, what objects do guests smash on the ground during the Polterabend party to bring the couple good luck?",
+  "a": [
+   "Porcelain dishes",
+   "Glass bottles",
+   "Clay bricks",
+   "Wooden barrels"
+  ]
+ },
+ "q2587": {
+  "q": "In the traditional wedding customs of the Tidong people of Borneo, what are newlyweds forbidden to do for three days and nights after marriage?",
+  "a": [
+   "Use the bathroom",
+   "Speak to each other",
+   "Eat solid food",
+   "Look in a mirror"
+  ]
+ },
+ "q2588": {
+  "q": "In Denmark, with what spice are unmarried people traditionally showered by friends when they turn 25 years old?",
+  "a": [
+   "Cinnamon",
+   "Black pepper",
+   "Paprika",
+   "Turmeric"
+  ]
+ },
+ "q2589": {
+  "q": "During the annual Cooper's Hill festival in Gloucestershire, England, what dairy product do participants chase down a steep hill?",
+  "a": [
+   "A wheel of cheese",
+   "A barrel of butter",
+   "A jug of cream",
+   "A carton of yogurt"
+  ]
+ },
+ "q2590": {
+  "q": "During the annual Monkey Buffet Festival in Lopburi, Thailand, for whom is a massive banquet of fruits and vegetables laid out?",
+  "a": [
+   "Wild macaques",
+   "Temple elephants",
+   "Stray dogs",
+   "Sacred cows"
+  ]
+ },
+ "q2591": {
+  "q": "In the traditional customs of the Dani people of West Papua, what body part did women historically amputate to express grief when a family member died?",
+  "a": [
+   "A finger joint",
+   "An earlobe",
+   "A toe tip",
+   "A lock of hair"
+  ]
+ },
+ "q2592": {
+  "q": "In the traditional customs of the Maasai people of Kenya and Tanzania, how do warriors commonly greet respected elders or visitors?",
+  "a": [
+   "By spitting on them",
+   "By rubbing noses",
+   "By pulling their ears",
+   "By clapping three times"
+  ]
+ },
+ "q2593": {
+  "q": "In the traditional Toraja funeral practices of Sulawesi, Indonesia, where are deceased relatives often kept for months or even years before burial?",
+  "a": [
+   "Inside the family home",
+   "In treetop platforms",
+   "On floating river rafts",
+   "Inside hollow boulders"
+  ]
+ },
+ "q2594": {
+  "q": "During the Famadihana tradition in Madagascar, what do families periodically do with the bodies of their deceased ancestors?",
+  "a": [
+   "Exhume and dance with them",
+   "Float them down rivers",
+   "Bury them in tree trunks",
+   "Cover them in gold leaf"
+  ]
+ },
+ "q2595": {
+  "q": "During the El Colacho festival in the Spanish village of Castrillo de Murcia, over whom do men dressed as devils leap?",
+  "a": [
+   "Newborn babies",
+   "Newlywed couples",
+   "Village elders",
+   "Sleeping livestock"
+  ]
+ },
+ "q2596": {
+  "q": "In the traditional customs of the Apatani tribe of Arunachal Pradesh, India, what did women historically insert into the sides of their noses?",
+  "a": [
+   "Wooden plugs",
+   "Silver rings",
+   "Porcupine quills",
+   "Jade beads"
+  ]
+ },
+ "q2597": {
+  "q": "In the traditional customs of the Kayan Lahwi people of Myanmar and Thailand, what material are the coils worn around women's necks made of?",
+  "a": [
+   "Brass",
+   "Ivory",
+   "Bamboo",
+   "Silver"
+  ]
+ },
+ "q2598": {
+  "q": "In the traditional customs of the Mursi and Surma peoples of Ethiopia, what object do women insert into their stretched lower lip?",
+  "a": [
+   "A clay or wooden plate",
+   "A woven grass ring",
+   "A carved bone needle",
+   "A polished stone cube"
+  ]
+ },
+ "q2599": {
+  "q": "In the traditional coming-of-age ritual of the Hamar people of Ethiopia, over what animals must a young man run barefoot?",
+  "a": [
+   "Cattle",
+   "Camels",
+   "Donkeys",
+   "Ostriches"
+  ]
+ },
+ "q2600": {
+  "q": "In the traditional initiation ritual of the Sateré-Mawé people of the Brazilian Amazon, into gloves filled with which biting insects must boys place their hands?",
+  "a": [
+   "Bullet ants",
+   "Fire beetles",
+   "Army wasps",
+   "Giant centipedes"
+  ]
+ },
+ "q2601": {
+  "q": "In the Gol land-diving ritual on Pentecost Island in Vanuatu, what material is tied to men's ankles as they jump from tall wooden towers?",
+  "a": [
+   "Tree vines",
+   "Braided horsehair",
+   "Hemp ropes",
+   "Woven palm leaves"
+  ]
+ },
+ "q2602": {
+  "q": "In the traditional wedding customs of the Tujia people in China, what must the bride do for an hour every day during the month before her wedding?",
+  "a": [
+   "Cry",
+   "Fast",
+   "Remain silent",
+   "Weave silk"
+  ]
+ },
+ "q2603": {
+  "q": "In the Scottish wedding tradition known as \"blackening,\" what do friends pour over the bride and groom before parading them through town?",
+  "a": [
+   "Soot, molasses, and flour",
+   "Red wine and olive oil",
+   "Sea salt and crushed berries",
+   "Charcoal dust and honey"
+  ]
+ },
+ "q2604": {
+  "q": "In Japanese dining etiquette, why is it considered taboo to stick chopsticks upright into a bowl of rice?",
+  "a": [
+   "It resembles funeral incense",
+   "It insults the chef's skill",
+   "It brings bad luck in business",
+   "It symbolizes a broken family"
+  ]
+ },
+ "q2605": {
+  "q": "In the traditional customs of the Wodaabe people of Niger, what do men do during the annual Gerewol festival to attract female judges?",
+  "a": [
+   "Wear face paint and dance",
+   "Wrestle with wild bulls",
+   "Recite memorized epic poems",
+   "Carve wooden masks"
+  ]
+ },
+ "q2606": {
+  "q": "In the Spanish New Year's Eve tradition of Las doce uvas de la suerte, how many grapes are eaten at midnight, one for each bell chime?",
+  "a": [
+   "12",
+   "10",
+   "24",
+   "7"
+  ]
+ },
+ "q2607": {
+  "q": "In the annual Wife-Carrying World Championships held in Sonkajärvi, Finland, what is the traditional prize awarded to the winner based on the wife's weight?",
+  "a": [
+   "Beer",
+   "Chocolate",
+   "Potatoes",
+   "Cheese"
+  ]
+ },
+ "q2608": {
+  "q": "In Greek folk tradition, what do people throw against the floor on New Year's Day so that its scattered seeds bring prosperity?",
+  "a": [
+   "A pomegranate",
+   "A sunflower",
+   "A pinecone",
+   "A watermelon"
+  ]
+ },
+ "q2609": {
+  "q": "In the Brazilian New Year's Eve beach tradition, how many waves do people jump over in the ocean while making wishes?",
+  "a": [
+   "7",
+   "3",
+   "12",
+   "9"
+  ]
+ },
+ "q2610": {
+  "q": "In the Icelandic Christmas folklore tradition of Jólabókaflóðið, what do people traditionally exchange on Christmas Eve and spend the night reading?",
+  "a": [
+   "Books",
+   "Handwritten letters",
+   "Comic strips",
+   "Recipe cards"
+  ]
+ },
+ "q2611": {
+  "q": "In Norwegian Christmas Eve folklore, why do families traditionally hide all brooms and mops before going to sleep?",
+  "a": [
+   "To stop witches riding them",
+   "To prevent sweeping away luck",
+   "To honor resting house spirits",
+   "To avoid waking Santa's reindeer"
+  ]
+ },
+ "q2612": {
+  "q": "In the Catalan Christmas tradition of Tió de Nadal, what do children do to a painted wooden log to make it \"poop\" out candies and small gifts?",
+  "a": [
+   "Beat it with sticks",
+   "Pour warm milk over it",
+   "Bury it in snow",
+   "Spin it on a rope"
+  ]
+ },
+ "q2613": {
+  "q": "In the traditional customs of the Inuit of the Arctic, how is the gesture known as \"kunik\" performed to express affection?",
+  "a": [
+   "Pressing nose and upper lip to skin",
+   "Tapping foreheads together gently",
+   "Interlocking little fingers",
+   "Blowing softly onto the palm"
+  ]
+ },
+ "q2614": {
+  "q": "In the traditional greeting known as \"hongi\" among the Māori people of New Zealand, which facial features are pressed together?",
+  "a": [
+   "Nose and forehead",
+   "Chin and cheek",
+   "Eyebrows and temples",
+   "Lips and chin"
+  ]
+ },
+ "q2615": {
+  "q": "In traditional Tibetan etiquette, why do people briefly stick out their tongue when greeting a respected guest?",
+  "a": [
+   "To show they are not an evil king",
+   "To prove they have not eaten meat",
+   "To wish the guest sweet speech",
+   "To cool the breath in mountain air"
+  ]
+ },
+ "q2616": {
+  "q": "During the annual Battle of the Oranges carnival in the northern Italian town of Ivrea, how are the participants divided?",
+  "a": [
+   "Cart riders and foot throwers",
+   "Married and unmarried men",
+   "North and south riverbanks",
+   "Bakers and winemakers"
+  ]
+ },
+ "q2617": {
+  "q": "During the annual Boryeong Festival in South Korea, in what substance do millions of visitors wrestle, slide, and bathe?",
+  "a": [
+   "Mineral-rich mud",
+   "Fermented cabbage juice",
+   "Green tea leaves",
+   "Crushed sea salt"
+  ]
+ },
+ "q2618": {
+  "q": "During the annual Up Helly Aa fire festival in Lerwick, Scotland, what type of vessel is carried in a torchlit procession and burned?",
+  "a": [
+   "A Viking longship",
+   "A Roman galley",
+   "A medieval cog",
+   "A Venetian gondola"
+  ]
+ },
+ "q2619": {
+  "q": "During the annual Songkran New Year festival in Thailand, what do people splash on each other in the streets to symbolize washing away misfortune?",
+  "a": [
+   "Water",
+   "Colored powder",
+   "Flower petals",
+   "Rice flour"
+  ]
+ },
+ "q2620": {
+  "q": "During the annual Japanese Setsubun festival in February, what roasted food do people throw out the door while shouting \"Demons out, luck in\"?",
+  "a": [
+   "Soybeans",
+   "Chestnuts",
+   "Peanuts",
+   "Rice crackers"
+  ]
+ },
+ "q2621": {
+  "q": "During the annual Night of the Radishes festival in Oaxaca, Mexico, what do local artisans carve into elaborate nativity and folk scenes?",
+  "a": [
+   "Oversized red radishes",
+   "Dried bottle gourds",
+   "Purple sweet potatoes",
+   "White turnip roots"
+  ]
+ },
+ "q2622": {
+  "q": "In the traditional annual Cheese-Rolling-style event of Shin Splint or Olney Pancake Race in England, what must competitors flip in a frying pan while running?",
+  "a": [
+   "A pancake",
+   "A fried egg",
+   "A sausage",
+   "A potato cake"
+  ]
+ },
+ "q2623": {
+  "q": "Which Austrian physicist devised a famous quantum mechanics thought experiment involving a cat in a sealed box?",
+  "a": [
+   "Erwin Schrödinger",
+   "Werner Heisenberg",
+   "Max Planck",
+   "Niels Bohr"
+  ]
+ },
+ "q2624": {
+  "q": "What is the name of the elementary particle of light that carries electromagnetic radiation?",
+  "a": [
+   "Photon",
+   "Electron",
+   "Neutron",
+   "Quark"
+  ]
+ },
+ "q2625": {
+  "q": "Which German physicist formulated the uncertainty principle in quantum mechanics in 1927?",
+  "a": [
+   "Werner Heisenberg",
+   "Max Born",
+   "Wolfgang Pauli",
+   "Erwin Schrödinger"
+  ]
+ },
+ "q2626": {
+  "q": "Which German physicist introduced the quantum of action in 1900, founding quantum theory?",
+  "a": [
+   "Max Planck",
+   "Albert Einstein",
+   "Heinrich Hertz",
+   "Wilhelm Röntgen"
+  ]
+ },
+ "q2627": {
+  "q": "What is the basic unit of quantum information in quantum computing called?",
+  "a": [
+   "Qubit",
+   "Byte",
+   "Pixel",
+   "Hertz"
+  ]
+ },
+ "q2628": {
+  "q": "Which quantum phenomenon did Albert Einstein famously describe as „spooky action at a distance“?",
+  "a": [
+   "Quantum entanglement",
+   "Quantum tunneling",
+   "Wave-particle duality",
+   "Photoelectric effect"
+  ]
+ },
+ "q2629": {
+  "q": "For explaining which phenomenon using light quanta did Albert Einstein win the 1921 Nobel Prize in Physics?",
+  "a": [
+   "Photoelectric effect",
+   "Brownian motion",
+   "General relativity",
+   "Nuclear fission"
+  ]
+ },
+ "q2630": {
+  "q": "Which Danish physicist developed an early quantum model of the hydrogen atom with quantized electron orbits in 1913?",
+  "a": [
+   "Niels Bohr",
+   "Ernest Rutherford",
+   "Max Planck",
+   "Enrico Fermi"
+  ]
+ },
+ "q2631": {
+  "q": "What is the quantum mechanical principle stating that a system exists in multiple states simultaneously until measured?",
+  "a": [
+   "Superposition",
+   "Entanglement",
+   "Decoherence",
+   "Annihilation"
+  ]
+ },
+ "q2632": {
+  "q": "Which subatomic particles make up protons and neutrons in the Standard Model of particle physics?",
+  "a": [
+   "Quarks",
+   "Photons",
+   "Positrons",
+   "Neutrinos"
+  ]
+ },
+ "q2633": {
+  "q": "What is the quantum phenomenon where a particle passes through a potential energy barrier it classically could not surmount?",
+  "a": [
+   "Quantum tunneling",
+   "Quantum entanglement",
+   "Photoelectric effect",
+   "Compton scattering"
+  ]
+ },
+ "q2634": {
+  "q": "Which elementary particle, confirmed at CERN in 2012, gives other fundamental particles their mass?",
+  "a": [
+   "Higgs boson",
+   "Graviton",
+   "Tachyon",
+   "Muon"
+  ]
+ },
+ "q2635": {
+  "q": "Which Austrian physicist formulated the exclusion principle stating that no two identical fermions can occupy the same quantum state?",
+  "a": [
+   "Wolfgang Pauli",
+   "Erwin Schrödinger",
+   "Lise Meitner",
+   "Ludwig Boltzmann"
+  ]
+ },
+ "q2636": {
+  "q": "Which classic physics experiment demonstrates that light and matter exhibit both wave and particle properties?",
+  "a": [
+   "Double-slit experiment",
+   "Michelson-Morley experiment",
+   "Millikan oil-drop experiment",
+   "Cavendish experiment"
+  ]
+ },
+ "q2637": {
+  "q": "Which French physicist proposed in 1924 that all matter particles, such as electrons, also have wave properties?",
+  "a": [
+   "Louis de Broglie",
+   "Henri Becquerel",
+   "Pierre Curie",
+   "Paul Langevin"
+  ]
+ },
+ "q2638": {
+  "q": "What is the antimatter counterpart of the electron, having the same mass but a positive electric charge?",
+  "a": [
+   "Positron",
+   "Neutron",
+   "Proton",
+   "Gluon"
+  ]
+ },
+ "q2639": {
+  "q": "Which everyday optical device relies on the quantum mechanical process of stimulated emission of radiation?",
+  "a": [
+   "Laser",
+   "Telescope",
+   "Periscope",
+   "Barometer"
+  ]
+ },
+ "q2640": {
+  "q": "What is the intrinsic form of angular momentum carried by elementary particles in quantum mechanics called?",
+  "a": [
+   "Spin",
+   "Torque",
+   "Inertia",
+   "Precession"
+  ]
+ },
+ "q2641": {
+  "q": "Which American physicist invented the graphical diagrams used to represent subatomic particle interactions?",
+  "a": [
+   "Richard Feynman",
+   "Robert Oppenheimer",
+   "Murray Gell-Mann",
+   "Enrico Fermi"
+  ]
+ },
+ "q2642": {
+  "q": "Which fundamental force in the Standard Model is mediated by gluons inside atomic nuclei?",
+  "a": [
+   "Strong nuclear force",
+   "Weak nuclear force",
+   "Electromagnetism",
+   "Gravity"
+  ]
+ },
+ "q2643": {
+  "q": "What state of matter forms when a gas of bosons is cooled to temperatures very close to absolute zero?",
+  "a": [
+   "Bose-Einstein condensate",
+   "Quark-gluon plasma",
+   "Supercritical fluid",
+   "Degenerate neutron gas"
+  ]
+ },
+ "q2644": {
+  "q": "What is the term for the loss of quantum coherence when a quantum system interacts with its surrounding environment?",
+  "a": [
+   "Decoherence",
+   "Superposition",
+   "Entanglement",
+   "Teleportation"
+  ]
+ },
+ "q2645": {
+  "q": "Which Northern Irish physicist formulated a theorem in 1964 showing that local hidden-variable theories cannot reproduce quantum mechanics?",
+  "a": [
+   "John Stewart Bell",
+   "David Bohm",
+   "Hugh Everett",
+   "Roger Penrose"
+  ]
+ },
+ "q2646": {
+  "q": "Which quantum mechanics interpretation proposes that all possible outcomes of quantum measurements are realized in separate branching universes?",
+  "a": [
+   "Many-worlds interpretation",
+   "Copenhagen interpretation",
+   "Pilot-wave theory",
+   "Objective collapse theory"
+  ]
+ },
+ "q2647": {
+  "q": "Which British theoretical physicist formulated a relativistic wave equation in 1928 that predicted the existence of antimatter?",
+  "a": [
+   "Paul Dirac",
+   "James Chadwick",
+   "J. J. Thomson",
+   "Stephen Hawking"
+  ]
+ },
+ "q2648": {
+  "q": "Which quantum algorithm, published in 1994, can factor large integers exponentially faster than known classical algorithms?",
+  "a": [
+   "Shor's algorithm",
+   "Grover's algorithm",
+   "Dijkstra's algorithm",
+   "PageRank algorithm"
+  ]
+ },
+ "q2649": {
+  "q": "Which quantum phenomenon explains the increase in wavelength of X-rays or gamma rays when scattered by electrons?",
+  "a": [
+   "Compton scattering",
+   "Rayleigh scattering",
+   "Raman scattering",
+   "Tyndall effect"
+  ]
+ },
+ "q2650": {
+  "q": "Which 1922 experiment demonstrated the spatial quantization of angular momentum by passing silver atoms through a magnetic field?",
+  "a": [
+   "Stern-Gerlach experiment",
+   "Franck-Hertz experiment",
+   "Davisson-Germer experiment",
+   "Geiger-Marsden experiment"
+  ]
+ },
+ "q2651": {
+  "q": "Into which two main classes are all elementary particles divided based on whether they have half-integer or integer spin?",
+  "a": [
+   "Fermions and bosons",
+   "Quarks and leptons",
+   "Hadrons and mesons",
+   "Protons and neutrons"
+  ]
+ },
+ "q2652": {
+  "q": "What is the minimum theoretical energy an electromagnetic wave can possess at a given frequency, proportional to Planck's constant?",
+  "a": [
+   "One photon",
+   "One electronvolt",
+   "One joule",
+   "One kelvin"
+  ]
+ },
+ "q2653": {
+  "q": "Which theorem in quantum information theory states that it is impossible to create an independent and identical copy of an arbitrary unknown quantum state?",
+  "a": [
+   "No-cloning theorem",
+   "Bell's theorem",
+   "Noether's theorem",
+   "Gödel's incompleteness theorem"
+  ]
+ },
+ "q2654": {
+  "q": "What food item did programmer Laszlo Hanyecz famously buy for 10,000 bitcoins in May 2010?",
+  "a": [
+   "Two pizzas",
+   "A cheeseburger",
+   "A cup of coffee",
+   "A bucket of fried chicken"
+  ]
+ },
+ "q2655": {
+  "q": "In which Welsh city has British IT worker James Howells spent years trying to excavate a landfill for his discarded hard drive holding 8,000 bitcoins?",
+  "a": [
+   "Newport",
+   "Cardiff",
+   "Swansea",
+   "Wrexham"
+  ]
+ },
+ "q2656": {
+  "q": "How many password guesses did German-born programmer Stefan Thomas have left on his encrypted IronKey drive holding 7,002 bitcoins before it would wipe itself in 2021?",
+  "a": [
+   "2",
+   "1",
+   "3",
+   "5"
+  ]
+ },
+ "q2657": {
+  "q": "In 2010, how many bitcoins did software developer Gavin Andresen initially give away per visitor on his free Bitcoin Faucet website?",
+  "a": [
+   "5",
+   "1",
+   "10",
+   "50"
+  ]
+ },
+ "q2658": {
+  "q": "What happened on live television in December 2013 after Bloomberg anchor Matt Miller showed the private key QR code of a Bitcoin gift voucher on air?",
+  "a": [
+   "A viewer scanned and stole it",
+   "The network censored the screen",
+   "Bitcoin's price crashed instantly",
+   "The QR code printed upside down"
+  ]
+ },
+ "q2659": {
+  "q": "In August 2010, how many bitcoins were accidentally created out of thin air due to an integer overflow bug in the Bitcoin protocol before developers fixed it?",
+  "a": [
+   "184.4 billion",
+   "21 million",
+   "1 trillion",
+   "500 million"
+  ]
+ },
+ "q2660": {
+  "q": "What happened to the 1,400 bitcoins Norwegian student Kristoffer Koch bought for about $27 in 2009 and forgot about until 2013?",
+  "a": [
+   "They funded his Oslo apartment",
+   "He lost the password forever",
+   "His roommate deleted the wallet",
+   "He traded them for a used bicycle"
+  ]
+ },
+ "q2661": {
+  "q": "In February 2020, where did Irish drug dealer Clifton Collins hide the recovery seed codes for €53 million worth of Bitcoin that were later accidentally thrown out by his landlord?",
+  "a": [
+   "Inside a fishing rod case",
+   "Under a loose floorboard",
+   "Inside a hollow garden gnome",
+   "Taped behind a microwave"
+  ]
+ },
+ "q2662": {
+  "q": "What simple coding mistake caused Bitcoin exchange Mt. Gox to accidentally lose 2,609 bitcoins in October 2011 by sending them to unspendable addresses?",
+  "a": [
+   "Using public keys as key hashes",
+   "Dividing balances by zero",
+   "Forgetting a decimal point",
+   "Reversing sender and receiver"
+  ]
+ },
+ "q2663": {
+  "q": "In September 2023, which crypto company accidentally paid a record $510,000 transaction fee in Bitcoin to send just $2,000?",
+  "a": [
+   "Paxos",
+   "Coinbase",
+   "Binance",
+   "Kraken"
+  ]
+ },
+ "q2664": {
+  "q": "What happened in September 2023 after a user accidentally paid a $510,000 Bitcoin transaction fee to mining pool F2Pool?",
+  "a": [
+   "F2Pool refunded the fee",
+   "The user sued the blockchain",
+   "F2Pool distributed it to charity",
+   "The transaction was reversed by code"
+  ]
+ },
+ "q2665": {
+  "q": "Why did early Bitcoin developer Martti Malmi sell 5,050 bitcoins for just $5.02 in October 2009?",
+  "a": [
+   "To run his university website",
+   "To buy a new gaming mouse",
+   "To pay a parking ticket",
+   "To order takeout sushi"
+  ]
+ },
+ "q2666": {
+  "q": "How did a Bitcoin investor recover $200,000 worth of lost Bitcoin from an old hardware wallet in 2017 after forgetting his PIN?",
+  "a": [
+   "By hiring a hypnotist",
+   "By freezing the device in liquid nitrogen",
+   "By guessing his dog's birthday",
+   "By shaking the USB stick"
+  ]
+ },
+ "q2667": {
+  "q": "In November 2023, which cryptocurrency exchange mistakenly sent $10.5 million AUD to an Australian woman instead of a $100 AUD refund?",
+  "a": [
+   "Crypto.com",
+   "Binance",
+   "Coinbase",
+   "Bitstamp"
+  ]
+ },
+ "q2668": {
+  "q": "How did Crypto.com employees accidentally send $10.5 million AUD instead of $100 AUD to an Australian customer in 2021?",
+  "a": [
+   "They typed an account number in the amount box",
+   "A cat walked across the keyboard",
+   "The currency converter broke",
+   "They pressed the zero key five extra times"
+  ]
+ },
+ "q2669": {
+  "q": "In June 2021, why did Canadian investor Stefan Qin claim he could not return $90 million in stolen crypto funds?",
+  "a": [
+   "He claimed Chinese loan sharks took it",
+   "He forgot his laptop on a train",
+   "His dog ate the paper backup",
+   "He accidentally burned the USB drive"
+  ]
+ },
+ "q2670": {
+  "q": "In 2014, how did early Bitcoin supporter Roger Ver playfully protest the US government after renouncing his citizenship?",
+  "a": [
+   "He recorded himself burning paper dollars",
+   "He mailed a physical brass Bitcoin to the IRS",
+   "He named his pet goat Satoshi",
+   "He paid a fine in 10,000 pennies"
+  ]
+ },
+ "q2671": {
+  "q": "In 2018, why did a Canadian crypto exchange named QuadrigaCX lose access to $190 million in customer funds?",
+  "a": [
+   "Its founder died with the sole password",
+   "A lightning strike fried its only server",
+   "A janitor unplugged the vault computer",
+   "The password was written in invisible ink"
+  ]
+ },
+ "q2672": {
+  "q": "In February 2022, how did US federal agents track down and seize $3.6 billion in stolen Bitfinex bitcoins from Ilya Lichtenstein and Heather Morgan?",
+  "a": [
+   "They found the private keys in cloud storage",
+   "Heather Morgan bragged on a billboard",
+   "They guessed the password 'bitcoin123'",
+   "A parrot repeated the seed phrase aloud"
+  ]
+ },
+ "q2673": {
+  "q": "Under what eccentric rap persona did Heather Morgan perform cringe-rap music videos before being arrested for laundering billions in stolen Bitcoin?",
+  "a": [
+   "Razzlekhan",
+   "CryptoQueen",
+   "BitBabe",
+   "SatoshiGirl"
+  ]
+ },
+ "q2674": {
+  "q": "In 2013, what did the anonymous Reddit user 'BitcoinTip' famously do across Reddit threads before Bitcoin became expensive?",
+  "a": [
+   "Tipped strangers millions in tiny Bitcoin fractions",
+   "Bought every Reddit gold badge with Bitcoin",
+   "Sold a submarine for 50 bitcoins",
+   "Traded Bitcoin for pictures of cats"
+  ]
+ },
+ "q2675": {
+  "q": "In May 2013, a student held up a handwritten 'Hi Mom! Send Bitcoin' sign with a QR code behind a ESPN College GameDay host, receiving over $22,000 in donations—what did he do with most of it?",
+  "a": [
+   "Donated it to a Bitcoin charity",
+   "Bought a sports car",
+   "Paid off his entire tuition",
+   "Lost it all on a sports bet"
+  ]
+ },
+ "q2676": {
+  "q": "In 2014, why did a hacker group steal $1.5 million in Bitcoin from the Canadian storage firm Flexcoin?",
+  "a": [
+   "Users could transfer money faster than balances updated",
+   "The password was written on the homepage",
+   "They left the server room door unlocked",
+   "An employee posted the keys on Twitter"
+  ]
+ },
+ "q2677": {
+  "q": "In June 2020, someone accidentally paid $2.6 million in Bitcoin transaction fees twice in one day to send tiny amounts—how much was the first transfer itself worth?",
+  "a": [
+   "$134",
+   "$50,000",
+   "$1 million",
+   "$10,000"
+  ]
+ },
+ "q2678": {
+  "q": "In 2013, why did Australian writer Mark Frauenfelder lose access to a Trezor hardware wallet containing 7.4 bitcoins for several months?",
+  "a": [
+   "He threw away the paper with his PIN",
+   "His toddler flushed it down the toilet",
+   "He melted it in a waffle iron",
+   "He buried it in concrete"
+  ]
+ },
+ "q2679": {
+  "q": "How did a 15-year-old British teenager eventually unlock Mark Frauenfelder's locked Trezor wallet containing 7.4 bitcoins in 2017?",
+  "a": [
+   "By exploiting a voltage glitch in the chip",
+   "By guessing the PIN '1111'",
+   "By baking the device in an oven",
+   "By connecting it to a toaster"
+  ]
+ },
+ "q2680": {
+  "q": "In March 2019, what happened when a hacker stole $40 million in Bitcoin from Binance, and CEO Changpeng Zhao briefly considered rolling back the Bitcoin blockchain?",
+  "a": [
+   "The community rejected it as impossible and harmful",
+   "Miners rewound the blockchain by two days",
+   "Satoshi Nakamoto logged in and vetoed it",
+   "The hacker returned the money out of guilt"
+  ]
+ },
+ "q2681": {
+  "q": "In November 2017, what happened to a physical $1,000 paper Bitcoin wallet held up on live television during a CNBC segment?",
+  "a": [
+   "A viewer swept the funds within minutes",
+   "The host accidentally tore it in half",
+   "It caught fire from studio lights",
+   "A guest ate it as a magic trick"
+  ]
+ },
+ "q2682": {
+  "q": "In 2021, how did British schoolboy Benyamin Ahmed earn roughly $400,000 in cryptocurrency during his school summer holidays?",
+  "a": [
+   "By selling pixelated whale NFTs",
+   "By mining Bitcoin on his school's library PCs",
+   "By trading dogecoin for homework answers",
+   "By finding a lost hard drive on a beach"
+  ]
+ },
+ "q2683": {
+  "q": "What happened in 2013 when a man in Wales accidentally threw away a hard drive with 8,000 bitcoins while cleaning his office, and later offered Newport City Council a share of the money to dig it up?",
+  "a": [
+   "The council repeatedly refused permission",
+   "They found it inside a washing machine",
+   "A seagull flew away with the drive",
+   "The landfill caught fire the next day"
+  ]
+ },
+ "q2684": {
+  "q": "In August 2016, why did a hacker return 119,756 bitcoins? Actually, they didn't—what bizarre strategy did Bitfinex offer the hackers who stole 119,756 bitcoins?",
+  "a": [
+   "A $400 million bug bounty reward",
+   "Free lifetime pizza delivery",
+   "A seat on the company board",
+   "A private island in the Pacific"
+  ]
+ },
+ "q2685": {
+  "q": "In February 2021, how did a Dutch teenager scam people out of over €200,000 in Bitcoin using a fake website?",
+  "a": [
+   "He sold fake COVID-19 test results",
+   "He claimed to sell invisibility cloaks",
+   "He promised tickets to Mars",
+   "He sold autographed photos of Satoshi"
+  ]
+ },
+ "q2686": {
+  "q": "In July 2020, what message did hackers post from Barack Obama, Elon Musk, and Bill Gates's hacked Twitter accounts in a famous Bitcoin scam?",
+  "a": [
+   "Send Bitcoin and we will send back double",
+   "Bitcoin is now the official US currency",
+   "Retweet to win a free Tesla",
+   "Twitter is shutting down tomorrow"
+  ]
+ },
+ "q2687": {
+  "q": "How much Bitcoin did the hackers behind the July 2020 Twitter celebrity account takeover manage to collect before Twitter froze the accounts?",
+  "a": [
+   "About $120,000 worth",
+   "Over $500 million worth",
+   "Exactly $1 billion worth",
+   "Zero, nobody fell for it"
+  ]
+ },
+ "q2688": {
+  "q": "In 2013, why did early Bitcoin enthusiast 'Loaded' leave a paper wallet worth millions of dollars inside a safe deposit box without telling anyone the combination?",
+  "a": [
+   "Actually, he buried physical Casascius coins in the dirt",
+   "He wanted to test if time travelers exist",
+   "He forgot which bank he used",
+   "He thought it was an empty candy tin"
+  ]
+ },
+ "q2689": {
+  "q": "In 2011, what did Bitcoin early adopter Jeremy Sturdivant do with the 10,000 bitcoins he received for delivering two Papa John's pizzas to Laszlo Hanyecz?",
+  "a": [
+   "Spent them on a road trip with his girlfriend",
+   "Bought a skyscraper in Manhattan",
+   "Lost them in a house fire",
+   "Framed them on his bedroom wall"
+  ]
+ },
+ "q2690": {
+  "q": "In January 2018, why did a Korean crypto trader famously smash his own computer monitor in a viral livestream?",
+  "a": [
+   "He lost millions in a sudden Bitcoin crash",
+   "A spider crawled out of his keyboard",
+   "He spilled hot ramen on his mouse",
+   "He accidentally deleted his resume"
+  ]
+ },
+ "q2691": {
+  "q": "In 2014, why did a Norwegian man named Per Kristian buy a whole apartment in Oslo using profits from a $27 Bitcoin purchase he had forgotten about?",
+  "a": [
+   "Actually, that was Kristoffer Koch; Per Kristian is a fictional name",
+   "He found the password in a library book",
+   "His cat stepped on the 'Buy' button",
+   "He won it in a radio trivia contest"
+  ]
+ },
+ "q2692": {
+  "q": "In February 2024, how did a Hong Kong finance worker get tricked into paying $25 million to scammers using deepfake technology?",
+  "a": [
+   "On a video call with fake replicas of his CFO and colleagues",
+   "Through a singing telegram at his office",
+   "By a talking parrot in a pet shop",
+   "Via a handwritten letter from 'Satoshi'"
+  ]
+ },
+ "q2693": {
+  "q": "In 2021, which country became the first in the world to adopt Bitcoin as official legal tender alongside the US dollar?",
+  "a": [
+   "El Salvador",
+   "Switzerland",
+   "Estonia",
+   "Singapore"
+  ]
+ },
+ "q2694": {
+  "q": "In 2011, what was the humorous nickname given to the early Bitcoin trading price chart crash when Bitcoin plunged from $32 down to $2?",
+  "a": [
+   "The Great Bubble of 2011",
+   "The Pizza Hangover",
+   "The Tulip Tantrum",
+   "The Satoshi Sneeze"
+  ]
  }
 }

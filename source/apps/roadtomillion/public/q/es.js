@@ -23254,5 +23254,995 @@
    "El dragón y el lobo",
    "Vientos de invierno"
   ]
+ },
+ "q2585": {
+  "q": "¿Qué fruto lanzan miles de participantes durante la fiesta anual de La Tomatina en la localidad española de Buñol?",
+  "a": [
+   "Tomates",
+   "Naranjas",
+   "Uvas",
+   "Sandías"
+  ]
+ },
+ "q2586": {
+  "q": "En la tradición nupcial alemana del Polterabend, ¿qué objetos rompen los invitados contra el suelo para dar buena suerte a los novios?",
+  "a": [
+   "Vajilla de porcelana",
+   "Botellas de vidrio",
+   "Ladrillos de barro",
+   "Barriles de madera"
+  ]
+ },
+ "q2587": {
+  "q": "Según las costumbres nupciales tradicionales del pueblo tidong de Borneo, ¿qué tienen prohibido hacer los recién casados durante tres días y noches?",
+  "a": [
+   "Ir al baño",
+   "Hablar entre ellos",
+   "Comer alimentos sólidos",
+   "Mirarse en un espejo"
+  ]
+ },
+ "q2588": {
+  "q": "En Dinamarca, ¿con qué especia rocían tradicionalmente los amigos a las personas solteras cuando cumplen 25 años?",
+  "a": [
+   "Canela",
+   "Pimienta negra",
+   "Pimentón",
+   "Cúrcuma"
+  ]
+ },
+ "q2589": {
+  "q": "Durante el festival anual de Cooper's Hill en Gloucestershire, Inglaterra, ¿qué producto lácteo persiguen los participantes colina abajo?",
+  "a": [
+   "Una rueda de queso",
+   "Un barril de mantequilla",
+   "Una jarra de nata",
+   "Un envase de yogur"
+  ]
+ },
+ "q2590": {
+  "q": "Durante el festival anual del Bufé de los Monos en Lopburi, Tailandia, ¿para quiénes se prepara un enorme banquete de frutas y verduras?",
+  "a": [
+   "Macacos salvajes",
+   "Elefantes de templo",
+   "Perros callejeros",
+   "Vacas sagradas"
+  ]
+ },
+ "q2591": {
+  "q": "En las costumbres tradicionales del pueblo dani de Papúa Occidental, ¿qué parte del cuerpo se amputaban históricamente las mujeres para expresar duelo tras la muerte de un familiar?",
+  "a": [
+   "Una falange del dedo",
+   "El lóbulo de la oreja",
+   "La punta de un dedo del pie",
+   "Un mechón de pelo"
+  ]
+ },
+ "q2592": {
+  "q": "En las costumbres tradicionales del pueblo masái de Kenia y Tanzania, ¿cómo suelen saludar los guerreros a los ancianos respetados o a los visitantes?",
+  "a": [
+   "Escupiéndoles",
+   "Frotándose las narices",
+   "Tirándoles de las orejas",
+   "Aplaudiendo tres veces"
+  ]
+ },
+ "q2593": {
+  "q": "En las prácticas funerarias tradicionales de los toraja de Célebes, Indonesia, ¿dónde se suele mantener a los familiares fallecidos durante meses o incluso años antes del entierro?",
+  "a": [
+   "Dentro del hogar familiar",
+   "En plataformas en las copas de los árboles",
+   "En balsas flotantes en el río",
+   "Dentro de rocas huecas"
+  ]
+ },
+ "q2594": {
+  "q": "Durante la tradición del Famadihana en Madagascar, ¿qué hacen periódicamente las familias con los cuerpos de sus antepasados fallecidos?",
+  "a": [
+   "Los exhuman y bailan con ellos",
+   "Los hacen flotar por los ríos",
+   "Los entierran en troncos de árboles",
+   "Los cubren con pan de oro"
+  ]
+ },
+ "q2595": {
+  "q": "Durante la fiesta de El Colacho en la localidad española de Castrillo de Murcia, ¿sobre quiénes saltan los hombres vestidos de diablos?",
+  "a": [
+   "Bebés recién nacidos",
+   "Parejas de recién casados",
+   "Ancianos del pueblo",
+   "Ganado dormido"
+  ]
+ },
+ "q2596": {
+  "q": "En las costumbres tradicionales de la tribu apatani de Arunachal Pradesh, India, ¿qué se insertaban históricamente las mujeres en las aletas de la nariz?",
+  "a": [
+   "Tapones de madera",
+   "Aros de plata",
+   "Púas de puercoespín",
+   "Cuentas de jade"
+  ]
+ },
+ "q2597": {
+  "q": "En las costumbres tradicionales del pueblo kayan lahwi de Birmania y Tailandia, ¿de qué material están hechas las espirales que las mujeres llevan alrededor del cuello?",
+  "a": [
+   "Latón",
+   "Marfil",
+   "Bambú",
+   "Plata"
+  ]
+ },
+ "q2598": {
+  "q": "En las costumbres tradicionales de los pueblos mursi y surma de Etiopía, ¿qué objeto se insertan las mujeres en el labio inferior dilatado?",
+  "a": [
+   "Un plato de barro o madera",
+   "Un anillo de hierba trenzada",
+   "Una aguja de hueso tallado",
+   "Un cubo de piedra pulida"
+  ]
+ },
+ "q2599": {
+  "q": "En el ritual tradicional de paso a la edad adulta del pueblo hamar de Etiopía, ¿sobre qué animales debe correr descalzo un joven?",
+  "a": [
+   "Bueyes y vacas",
+   "Camellos",
+   "Burros",
+   "Avestruces"
+  ]
+ },
+ "q2600": {
+  "q": "En el ritual tradicional de iniciación del pueblo sateré-mawé de la Amazonia brasileña, ¿en guantes llenos de qué insectos deben meter las manos los jóvenes?",
+  "a": [
+   "Hormigas bala",
+   "Escarabajos de fuego",
+   "Avispas guerreras",
+   "Ciempiés gigantes"
+  ]
+ },
+ "q2601": {
+  "q": "En el ritual de salto desde torres de madera llamado Gol en la isla de Pentecostés, Vanuatu, ¿qué material se atan los hombres a los tobillos?",
+  "a": [
+   "Lianas de árboles",
+   "Crin de caballo trenzada",
+   "Cuerdas de cáñamo",
+   "Hojas de palma tejidas"
+  ]
+ },
+ "q2602": {
+  "q": "En las costumbres nupciales tradicionales del pueblo tujia de China, ¿qué debe hacer la novia durante una hora cada día durante el mes previo a su boda?",
+  "a": [
+   "Llorar",
+   "Ayunar",
+   "Guardar silencio",
+   "Tejer seda"
+  ]
+ },
+ "q2603": {
+  "q": "En la tradición nupcial escocesa conocida como «blackening», ¿qué vierten los amigos sobre los novios antes de pasearlos por el pueblo?",
+  "a": [
+   "Hollín, melaza y harina",
+   "Vino tinto y aceite de oliva",
+   "Sal marina y bayas trituradas",
+   "Polvo de carbón y miel"
+  ]
+ },
+ "q2604": {
+  "q": "En la etiqueta japonesa en la mesa, ¿por qué se considera tabú clavar los palillos verticalmente en un cuenco de arroz?",
+  "a": [
+   "Se parece al incienso de los funerales",
+   "Insulta la habilidad del cocinero",
+   "Trae mala suerte en los negocios",
+   "Simboliza una familia rota"
+  ]
+ },
+ "q2605": {
+  "q": "En las costumbres tradicionales del pueblo wodaabe de Níger, ¿qué hacen los hombres durante el festival anual Gerewol para atraer a las juezas?",
+  "a": [
+   "Se pintan la cara y bailan",
+   "Luchan con toros salvajes",
+   "Recitan poemas épicos de memoria",
+   "Tallan máscaras de madera"
+  ]
+ },
+ "q2606": {
+  "q": "En la tradición española de Nochevieja de las doce uvas de la suerte, ¿cuántas uvas se comen a medianoche, una por cada campanada?",
+  "a": [
+   "12",
+   "10",
+   "24",
+   "7"
+  ]
+ },
+ "q2607": {
+  "q": "En el Campeonato Mundial anual de Carga de Esposas en Sonkajärvi, Finlandia, ¿qué premio tradicional recibe el ganador equivalente al peso de la esposa?",
+  "a": [
+   "Cerveza",
+   "Chocolate",
+   "Patatas",
+   "Queso"
+  ]
+ },
+ "q2608": {
+  "q": "En la tradición popular griega, ¿qué arrojan las personas contra el suelo el día de Año Nuevo para que sus semillas esparcidas traigan prosperidad?",
+  "a": [
+   "Una granada",
+   "Un girasol",
+   "Una piña de pino",
+   "Una sandía"
+  ]
+ },
+ "q2609": {
+  "q": "En la tradición playera brasileña de Nochevieja, ¿cuántas olas salta la gente en el mar mientras pide deseos?",
+  "a": [
+   "7",
+   "3",
+   "12",
+   "9"
+  ]
+ },
+ "q2610": {
+  "q": "En la tradición navideña islandesa llamada Jólabókaflóðið, ¿qué se intercambian las personas en Nochebuena para pasar la noche leyendo?",
+  "a": [
+   "Libros",
+   "Cartas escritas a mano",
+   "Tiras cómicas",
+   "Tarjetas de recetas"
+  ]
+ },
+ "q2611": {
+  "q": "En el folclore noruego de Nochebuena, ¿por qué las familias esconden tradicionalmente todas las escobas y fregonas antes de acostarse?",
+  "a": [
+   "Para evitar que las brujas las monten",
+   "Para no barrer la buena suerte",
+   "Para honrar a los espíritus del hogar",
+   "Para no despertar a los renos de Santa"
+  ]
+ },
+ "q2612": {
+  "q": "En la tradición navideña catalana del Tió de Nadal, ¿qué hacen los niños con el tronco de madera pintado para que «defeque» dulces y pequeños regalos?",
+  "a": [
+   "Golpearlo con bastones",
+   "Verter leche tibia sobre él",
+   "Enterrarlo en la nieve",
+   "Hacerlo girar con una cuerda"
+  ]
+ },
+ "q2613": {
+  "q": "En las costumbres tradicionales de los inuit del Ártico, ¿cómo se realiza el gesto conocido como «kunik» para expresar afecto?",
+  "a": [
+   "Presionando la nariz y el labio superior contra la piel",
+   "Chocando suavemente las frentes",
+   "Entrelazando los dedos meñiques",
+   "Soplando suavemente sobre la palma"
+  ]
+ },
+ "q2614": {
+  "q": "En el saludo tradicional conocido como «hongi» entre el pueblo maorí de Nueva Zelanda, ¿qué partes del rostro se presionan juntas?",
+  "a": [
+   "La nariz y la frente",
+   "La barbilla y la mejilla",
+   "Las cejas y las sienes",
+   "Los labios y la barbilla"
+  ]
+ },
+ "q2615": {
+  "q": "En la etiqueta tradicional tibetana, ¿por qué sacan brevemente la lengua las personas al saludar a un invitado respetado?",
+  "a": [
+   "Para demostrar que no son un rey malvado",
+   "Para probar que no han comido carne",
+   "Para desear al invitado palabras dulces",
+   "Para enfriar el aliento en el aire de montaña"
+  ]
+ },
+ "q2616": {
+  "q": "Durante el carnaval anual de la Batalla de las Naranjas en la ciudad italiana de Ivrea, ¿cómo se dividen los participantes?",
+  "a": [
+   "Lanzadores en carros y a pie",
+   "Hombres casados y solteros",
+   "Orilla norte y orilla sur del río",
+   "Panaderos y vinateros"
+  ]
+ },
+ "q2617": {
+  "q": "Durante el festival anual de Boryeong en Corea del Sur, ¿en qué sustancia luchan, se deslizan y se bañan millones de visitantes?",
+  "a": [
+   "Barro rico en minerales",
+   "Jugo de col fermentada",
+   "Hojas de té verde",
+   "Sal marina triturada"
+  ]
+ },
+ "q2618": {
+  "q": "Durante el festival anual del fuego Up Helly Aa en Lerwick, Escocia, ¿qué tipo de embarcación se lleva en procesión con antorchas y se quema?",
+  "a": [
+   "Un barco vikingo",
+   "Una galera romana",
+   "Una coca medieval",
+   "Una góndola veneciana"
+  ]
+ },
+ "q2619": {
+  "q": "Durante el festival anual de Año Nuevo Songkran en Tailandia, ¿qué se arrojan las personas en las calles para simbolizar que lavan la mala suerte?",
+  "a": [
+   "Agua",
+   "Polvos de colores",
+   "Pétalos de flores",
+   "Harina de arroz"
+  ]
+ },
+ "q2620": {
+  "q": "Durante el festival anual japonés de Setsubun en febrero, ¿qué alimento tostado arrojan las personas por la puerta gritando «Fuera demonios, dentro suerte»?",
+  "a": [
+   "Granos de soja",
+   "Castañas",
+   "Cacahuetes",
+   "Galletas de arroz"
+  ]
+ },
+ "q2621": {
+  "q": "Durante el festival anual de la Noche de Rábanos en Oaxaca, México, ¿qué tallan los artesanos locales para crear elaboradas escenas navideñas y folclóricas?",
+  "a": [
+   "Rábanos rojos gigantes",
+   "Calabazas de peregrino secas",
+   "Batatas moradas",
+   "Raíces de nabo blanco"
+  ]
+ },
+ "q2622": {
+  "q": "En la tradicional carrera anual de la localidad inglesa de Olney, ¿qué deben voltear los participantes en una sartén mientras corren?",
+  "a": [
+   "Un panqueque",
+   "Un huevo frito",
+   "Una salchicha",
+   "Una tortita de patata"
+  ]
+ },
+ "q2623": {
+  "q": "¿Qué físico austriaco ideó un famoso experimento mental de mecánica cuántica con un gato en una caja sellada?",
+  "a": [
+   "Erwin Schrödinger",
+   "Werner Heisenberg",
+   "Max Planck",
+   "Niels Bohr"
+  ]
+ },
+ "q2624": {
+  "q": "¿Cómo se llama la partícula elemental de la luz que transporta la radiación electromagnética?",
+  "a": [
+   "Fotón",
+   "Electrón",
+   "Neutrón",
+   "Quark"
+  ]
+ },
+ "q2625": {
+  "q": "¿Qué físico alemán formuló el principio de incertidumbre en la mecánica cuántica en 1927?",
+  "a": [
+   "Werner Heisenberg",
+   "Max Born",
+   "Wolfgang Pauli",
+   "Erwin Schrödinger"
+  ]
+ },
+ "q2626": {
+  "q": "¿Qué físico alemán introdujo el cuanto de acción en 1900, fundando la teoría cuántica?",
+  "a": [
+   "Max Planck",
+   "Albert Einstein",
+   "Heinrich Hertz",
+   "Wilhelm Röntgen"
+  ]
+ },
+ "q2627": {
+  "q": "¿Cómo se llama la unidad básica de información cuántica en la computación cuántica?",
+  "a": [
+   "Cúbit",
+   "Byte",
+   "Píxel",
+   "Hercio"
+  ]
+ },
+ "q2628": {
+  "q": "¿Qué fenómeno cuántico describió Albert Einstein como «acción fantasmal a distancia»?",
+  "a": [
+   "Entrelazamiento cuántico",
+   "Efecto túnel",
+   "Dualidad onda-partícula",
+   "Efecto fotoeléctrico"
+  ]
+ },
+ "q2629": {
+  "q": "¿Por explicar qué fenómeno mediante cuantos de luz ganó Albert Einstein el Premio Nobel de Física de 1921?",
+  "a": [
+   "Efecto fotoeléctrico",
+   "Movimiento browniano",
+   "Relatividad general",
+   "Fisión nuclear"
+  ]
+ },
+ "q2630": {
+  "q": "¿Qué físico danés desarrolló en 1913 un primer modelo cuántico del átomo de hidrógeno con órbitas electrónicas cuantizadas?",
+  "a": [
+   "Niels Bohr",
+   "Ernest Rutherford",
+   "Max Planck",
+   "Enrico Fermi"
+  ]
+ },
+ "q2631": {
+  "q": "¿Cómo se llama el principio cuántico según el cual un sistema existe en múltiples estados a la vez hasta ser medido?",
+  "a": [
+   "Superposición",
+   "Entrelazamiento",
+   "Decoherencia",
+   "Aniquilación"
+  ]
+ },
+ "q2632": {
+  "q": "¿Qué partículas subatómicas componen los protones y neutrones en el Modelo Estándar de la física de partículas?",
+  "a": [
+   "Quarks",
+   "Fotones",
+   "Positrones",
+   "Neutrinos"
+  ]
+ },
+ "q2633": {
+  "q": "¿Cómo se llama el fenómeno cuántico por el cual una partícula atraviesa una barrera de energía que clásicamente no podría superar?",
+  "a": [
+   "Efecto túnel",
+   "Entrelazamiento cuántico",
+   "Efecto fotoeléctrico",
+   "Dispersión Compton"
+  ]
+ },
+ "q2634": {
+  "q": "¿Qué partícula elemental, confirmada en el CERN en 2012, otorga masa a otras partículas fundamentales?",
+  "a": [
+   "Bosón de Higgs",
+   "Gravitón",
+   "Taquión",
+   "Muon"
+  ]
+ },
+ "q2635": {
+  "q": "¿Qué físico austriaco formuló el principio de exclusión según el cual dos fermiones idénticos no pueden ocupar el mismo estado cuántico?",
+  "a": [
+   "Wolfgang Pauli",
+   "Erwin Schrödinger",
+   "Lise Meitner",
+   "Ludwig Boltzmann"
+  ]
+ },
+ "q2636": {
+  "q": "¿Qué experimento clásico de física demuestra que la luz y la materia exhiben propiedades tanto de onda como de partícula?",
+  "a": [
+   "Experimento de la doble rendija",
+   "Experimento de Michelson-Morley",
+   "Experimento de la gota de aceite",
+   "Experimento de Cavendish"
+  ]
+ },
+ "q2637": {
+  "q": "¿Qué físico francés propuso en 1924 que todas las partículas de materia, como los electrones, también tienen propiedades ondulatorias?",
+  "a": [
+   "Louis de Broglie",
+   "Henri Becquerel",
+   "Pierre Curie",
+   "Paul Langevin"
+  ]
+ },
+ "q2638": {
+  "q": "¿Cómo se llama la antipartícula del electrón, que tiene la misma masa pero carga eléctrica positiva?",
+  "a": [
+   "Positrón",
+   "Neutrón",
+   "Protón",
+   "Gluón"
+  ]
+ },
+ "q2639": {
+  "q": "¿Qué dispositivo óptico cotidiano se basa en el proceso cuántico de emisión estimulada de radiación?",
+  "a": [
+   "Láser",
+   "Telescopio",
+   "Periscopio",
+   "Barómetro"
+  ]
+ },
+ "q2640": {
+  "q": "¿Cómo se llama la forma intrínseca de momento angular que poseen las partículas elementales en mecánica cuántica?",
+  "a": [
+   "Espín",
+   "Torque",
+   "Inercia",
+   "Precesión"
+  ]
+ },
+ "q2641": {
+  "q": "¿Qué físico estadounidense inventó los diagramas gráficos utilizados para representar interacciones entre partículas subatómicas?",
+  "a": [
+   "Richard Feynman",
+   "Robert Oppenheimer",
+   "Murray Gell-Mann",
+   "Enrico Fermi"
+  ]
+ },
+ "q2642": {
+  "q": "¿Qué fuerza fundamental del Modelo Estándar es mediada por gluones dentro de los núcleos atómicos?",
+  "a": [
+   "Fuerza nuclear fuerte",
+   "Fuerza nuclear débil",
+   "Electromagnetismo",
+   "Gravedad"
+  ]
+ },
+ "q2643": {
+  "q": "¿Qué estado de la materia se forma cuando un gas de bosones se enfría a temperaturas muy cercanas al cero absoluto?",
+  "a": [
+   "Condensado de Bose-Einstein",
+   "Plasma de quarks y gluones",
+   "Fluido supercrítico",
+   "Gas degenerado de neutrones"
+  ]
+ },
+ "q2644": {
+  "q": "¿Cómo se llama la pérdida de coherencia cuántica cuando un sistema cuántico interactúa con su entorno?",
+  "a": [
+   "Decoherencia",
+   "Superposición",
+   "Entrelazamiento",
+   "Teletransportación"
+  ]
+ },
+ "q2645": {
+  "q": "¿Qué físico norirlandés formuló un teorema en 1964 demostrando que las teorías de variables ocultas locales no pueden reproducir la mecánica cuántica?",
+  "a": [
+   "John Stewart Bell",
+   "David Bohm",
+   "Hugh Everett",
+   "Roger Penrose"
+  ]
+ },
+ "q2646": {
+  "q": "¿Qué interpretación de la mecánica cuántica propone que todos los resultados posibles de una medición se realizan en universos paralelos ramificados?",
+  "a": [
+   "Interpretación de los muchos mundos",
+   "Interpretación de Copenhague",
+   "Teoría de la onda piloto",
+   "Teoría del colapso objetivo"
+  ]
+ },
+ "q2647": {
+  "q": "¿Qué físico teórico británico formuló en 1928 una ecuación de onda relativista que predijo la existencia de la antimateria?",
+  "a": [
+   "Paul Dirac",
+   "James Chadwick",
+   "J. J. Thomson",
+   "Stephen Hawking"
+  ]
+ },
+ "q2648": {
+  "q": "¿Qué algoritmo cuántico, publicado en 1994, puede factorizar números enteros grandes exponencialmente más rápido que los algoritmos clásicos?",
+  "a": [
+   "Algoritmo de Shor",
+   "Algoritmo de Grover",
+   "Algoritmo de Dijkstra",
+   "Algoritmo PageRank"
+  ]
+ },
+ "q2649": {
+  "q": "¿Qué fenómeno cuántico explica el aumento en la longitud de onda de los rayos X o gamma al dispersarse por electrones?",
+  "a": [
+   "Dispersión Compton",
+   "Dispersión de Rayleigh",
+   "Dispersión Raman",
+   "Efecto Tyndall"
+  ]
+ },
+ "q2650": {
+  "q": "¿Qué experimento de 1922 demostró la cuantización espacial del momento angular al hacer pasar átomos de plata por un campo magnético?",
+  "a": [
+   "Experimento de Stern-Gerlach",
+   "Experimento de Franck-Hertz",
+   "Experimento de Davisson-Germer",
+   "Experimento de Geiger-Marsden"
+  ]
+ },
+ "q2651": {
+  "q": "¿En qué dos clases principales se dividen todas las partículas elementales según tengan espín semientero o entero?",
+  "a": [
+   "Fermiones y bosones",
+   "Quarks y leptones",
+   "Hadrones y mesones",
+   "Protones y neutrones"
+  ]
+ },
+ "q2652": {
+  "q": "¿Cómo se llama la unidad teórica mínima de energía que puede poseer una onda electromagnética a una frecuencia dada?",
+  "a": [
+   "Un fotón",
+   "Un electronvoltio",
+   "Un julio",
+   "Un kelvin"
+  ]
+ },
+ "q2653": {
+  "q": "¿Qué teorema de la información cuántica establece que es imposible crear una copia idéntica de un estado cuántico desconocido arbitrario?",
+  "a": [
+   "Teorema de no clonación",
+   "Teorema de Bell",
+   "Teorema de Noether",
+   "Teorema de incompletitud de Gödel"
+  ]
+ },
+ "q2654": {
+  "q": "¿Qué comida compró el programador Laszlo Hanyecz por 10.000 bitcoins en mayo de 2010?",
+  "a": [
+   "Dos pizzas",
+   "Una hamburguesa con queso",
+   "Una taza de café",
+   "Un cubo de pollo frito"
+  ]
+ },
+ "q2655": {
+  "q": "¿En qué ciudad galesa lleva años el informático James Howells intentando excavar un vertedero para recuperar un disco duro con 8.000 bitcoins?",
+  "a": [
+   "Newport",
+   "Cardiff",
+   "Swansea",
+   "Wrexham"
+  ]
+ },
+ "q2656": {
+  "q": "¿Cuántos intentos de contraseña le quedaban en 2021 al programador Stefan Thomas en su unidad IronKey con 7.002 bitcoins antes de borrarse?",
+  "a": [
+   "2",
+   "1",
+   "3",
+   "5"
+  ]
+ },
+ "q2657": {
+  "q": "¿Cuántos bitcoins regalaba inicialmente por visitante el desarrollador Gavin Andresen en su web gratuita Bitcoin Faucet en 2010?",
+  "a": [
+   "5",
+   "1",
+   "10",
+   "50"
+  ]
+ },
+ "q2658": {
+  "q": "¿Qué ocurrió en televisión en directo en diciembre de 2013 cuando el presentador de Bloomberg Matt Miller mostró el código QR de la clave privada de un cupón de Bitcoin?",
+  "a": [
+   "Un espectador lo escaneó y lo robó",
+   "La cadena censuró la pantalla",
+   "El precio del bitcoin se desplomó",
+   "El código QR estaba al revés"
+  ]
+ },
+ "q2659": {
+  "q": "En agosto de 2010, ¿cuántos bitcoins se crearon accidentalmente de la nada debido a un error de desbordamiento de enteros antes de que fuera corregido?",
+  "a": [
+   "184.400 millones",
+   "21 millones",
+   "1 billón",
+   "500 millones"
+  ]
+ },
+ "q2660": {
+  "q": "¿Qué ocurrió con los 1.400 bitcoins que el estudiante noruego Kristoffer Koch compró por unos 27 dólares en 2009 y olvidó hasta 2013?",
+  "a": [
+   "Compró un apartamento en Oslo",
+   "Perdió la contraseña para siempre",
+   "Su compañero borró la billetera",
+   "Los cambió por una bicicleta usada"
+  ]
+ },
+ "q2661": {
+  "q": "¿Dónde escondió el narcotraficante irlandés Clifton Collins los códigos de acceso a 53 millones de euros en bitcoins que su casero tiró por error en febrero de 2020?",
+  "a": [
+   "En una funda de caña de pescar",
+   "Bajo una tabla suelta del suelo",
+   "Dentro de un gnomo de jardín hueco",
+   "Pegados detrás de un microondas"
+  ]
+ },
+ "q2662": {
+  "q": "¿Qué simple error de programación hizo que la plataforma Mt. Gox perdiera accidentalmente 2.609 bitcoins en octubre de 2011 al enviarlos a direcciones irrecuperables?",
+  "a": [
+   "Usar claves públicas en lugar de hashes",
+   "Dividir los saldos entre cero",
+   "Olvidar un punto decimal",
+   "Invertir remitente y destinatario"
+  ]
+ },
+ "q2663": {
+  "q": "En septiembre de 2023, ¿qué empresa cripto pagó por error una comisión récord de 510.000 dólares en Bitcoin para enviar solo 2.000 dólares?",
+  "a": [
+   "Paxos",
+   "Coinbase",
+   "Binance",
+   "Kraken"
+  ]
+ },
+ "q2664": {
+  "q": "¿Qué ocurrió en septiembre de 2023 después de que un usuario pagara por error una comisión de Bitcoin de 510.000 dólares al grupo de minería F2Pool?",
+  "a": [
+   "F2Pool reembolsó la comisión",
+   "El usuario demandó a la cadena",
+   "F2Pool lo donó a la caridad",
+   "La transacción se revirtió sola"
+  ]
+ },
+ "q2665": {
+  "q": "¿Por qué el primer desarrollador de Bitcoin Martti Malmi vendió 5.050 bitcoins por solo 5,02 dólares en octubre de 2009?",
+  "a": [
+   "Para mantener su web universitaria",
+   "Para comprar un ratón de ordenador",
+   "Para pagar una multa de tráfico",
+   "Para pedir sushi a domicilio"
+  ]
+ },
+ "q2666": {
+  "q": "¿Cómo recuperó un inversor 200.000 dólares en bitcoins de una cartera física en 2017 tras olvidar su código PIN?",
+  "a": [
+   "Contratando a un hipnotizador",
+   "Congelando el aparato con nitrógeno",
+   "Adivinando el cumpleaños de su perro",
+   "Agitando la memoria USB"
+  ]
+ },
+ "q2667": {
+  "q": "¿Qué plataforma de criptomonedas envió por error 10,5 millones de dólares australianos a una mujer en lugar de un reembolso de 100 dólares?",
+  "a": [
+   "Crypto.com",
+   "Binance",
+   "Coinbase",
+   "Bitstamp"
+  ]
+ },
+ "q2668": {
+  "q": "¿Cómo enviaron por error empleados de Crypto.com 10,5 millones de dólares australianos en lugar de 100 a una clienta en 2021?",
+  "a": [
+   "Pusieron el número de cuenta en el importe",
+   "Un gato caminó sobre el teclado",
+   "Falló el conversor de divisas",
+   "Pulsaron la tecla cero cinco veces de más"
+  ]
+ },
+ "q2669": {
+  "q": "¿Por qué afirmó en 2021 el inversor Stefan Qin que no podía devolver 90 millones de dólares en fondos cripto robados?",
+  "a": [
+   "Dijo que prestamistas chinos se los quitaron",
+   "Olvidó su portátil en un tren",
+   "Su perro se comió el papel con las claves",
+   "Quemó por accidente la memoria USB"
+  ]
+ },
+ "q2670": {
+  "q": "¿Cómo protestó en broma el pionero del Bitcoin Roger Ver contra el gobierno de EE. UU. en 2014 tras renunciar a su ciudadanía?",
+  "a": [
+   "Se grabó quemando billetes de dólar",
+   "Envió un Bitcoin de latón a Hacienda",
+   "Llamó Satoshi a su cabra mascota",
+   "Pagó una multa con 10.000 centavos"
+  ]
+ },
+ "q2671": {
+  "q": "¿Por qué perdió la plataforma canadiense QuadrigaCX el acceso a 190 millones de dólares de sus clientes en 2018?",
+  "a": [
+   "Su fundador murió con la única contraseña",
+   "Un rayo frió su único servidor",
+   "Un conserje desenchufó el ordenador",
+   "La contraseña estaba en tinta invisible"
+  ]
+ },
+ "q2672": {
+  "q": "¿Cómo rastrearon agentes de EE. UU. en febrero de 2022 los 3.600 millones de dólares en bitcoins robados de Bitfinex a Ilya Lichtenstein y Heather Morgan?",
+  "a": [
+   "Hallaron las claves privadas en la nube",
+   "Heather Morgan presumió en una valla",
+   "Adivinaron la contraseña 'bitcoin123'",
+   "Un loro repitió la frase semilla en voz alta"
+  ]
+ },
+ "q2673": {
+  "q": "¿Bajo qué excéntrico nombre artístico de rap grababa vídeos musicales Heather Morgan antes de ser arrestada por blanquear miles de millones en Bitcoin?",
+  "a": [
+   "Razzlekhan",
+   "CryptoQueen",
+   "BitBabe",
+   "SatoshiGirl"
+  ]
+ },
+ "q2674": {
+  "q": "¿Qué hacía el usuario anónimo de Reddit 'BitcoinTip' en 2013 antes de que el Bitcoin alcanzara precios elevados?",
+  "a": [
+   "Daba propinas en fracciones de Bitcoin",
+   "Compraba todas las insignias de oro",
+   "Vendió un submarino por 50 bitcoins",
+   "Cambiaba bitcoins por fotos de gatos"
+  ]
+ },
+ "q2675": {
+  "q": "En mayo de 2013, un estudiante mostró un cartel que decía 'Hola mamá, envía Bitcoin' con un código QR en ESPN y recibió más de 22.000 dólares; ¿qué hizo con la mayoría?",
+  "a": [
+   "Lo donó a una organización benéfica",
+   "Se compró un coche deportivo",
+   "Pagó toda su matrícula universitaria",
+   "Lo perdió en una apuesta deportiva"
+  ]
+ },
+ "q2676": {
+  "q": "¿Cómo robaron unos hackers 1,5 millones de dólares en Bitcoin a la empresa canadiense Flexcoin en 2014?",
+  "a": [
+   "Las transferencias eran más rápidas que la actualización de saldos",
+   "La contraseña estaba en la página de inicio",
+   "Dejaron abierta la sala de servidores",
+   "Un empleado publicó las claves en Twitter"
+  ]
+ },
+ "q2677": {
+  "q": "En junio de 2020, alguien pagó por error 2,6 millones de dólares en comisiones de Bitcoin dos veces en un día; ¿cuánto valía la primera transferencia en sí?",
+  "a": [
+   "134 dólares",
+   "50.000 dólares",
+   "1 millón de dólares",
+   "10.000 dólares"
+  ]
+ },
+ "q2678": {
+  "q": "¿Por qué perdió el escritor Mark Frauenfelder durante meses el acceso a su cartera física Trezor con 7,4 bitcoins?",
+  "a": [
+   "Tiró a la basura el papel con su PIN",
+   "Su hijo pequeño la tiró por el inodoro",
+   "La derritió en una gofrera",
+   "La enterró bajo cemento"
+  ]
+ },
+ "q2679": {
+  "q": "¿Cómo logró un adolescente británico de 15 años desbloquear en 2017 la cartera Trezor de Mark Frauenfelder con 7,4 bitcoins?",
+  "a": [
+   "Explotando un fallo de voltaje en el chip",
+   "Adivinando el PIN '1111'",
+   "Horneando el aparato en un horno",
+   "Conectándolo a una tostadora"
+  ]
+ },
+ "q2680": {
+  "q": "¿Qué ocurrió en mayo de 2019 cuando un hacker robó 40 millones de dólares en Bitcoin de Binance y su director Changpeng Zhao planteó revertir la cadena de bloques?",
+  "a": [
+   "La comunidad lo rechazó por inviable y dañino",
+   "Los mineros retrocedieron la cadena dos días",
+   "Satoshi Nakamoto apareció y lo vetó",
+   "El hacker devolvió el dinero por culpa"
+  ]
+ },
+ "q2681": {
+  "q": "¿Qué ocurrió en noviembre de 2017 con una cartera física de papel con 1.000 dólares en Bitcoin mostrada en directo en el canal CNBC?",
+  "a": [
+   "Un espectador vació los fondos en minutos",
+   "El presentador la rompió por accidente",
+   "Se incendió con los focos del plató",
+   "Un invitado se la comió como truco de magia"
+  ]
+ },
+ "q2682": {
+  "q": "¿Cómo ganó el escolar británico Benyamin Ahmed unos 400.000 dólares en criptomonedas durante sus vacaciones de verano de 2021?",
+  "a": [
+   "Vendiendo NFT de ballenas pixeladas",
+   "Minando Bitcoin en los PC de su escuela",
+   "Cambiando cripto por deberes hechos",
+   "Hallando un disco duro perdido en la playa"
+  ]
+ },
+ "q2683": {
+  "q": "¿Qué ocurrió después de que un hombre en Gales tirara un disco duro con 8.000 bitcoins y ofreciera al ayuntamiento de Newport parte del dinero para excavar el vertedero?",
+  "a": [
+   "El ayuntamiento denegó el permiso varias veces",
+   "Lo hallaron dentro de una lavadora",
+   "Una gaviota se llevó el disco volando",
+   "El vertedero ardió al día siguiente"
+  ]
+ },
+ "q2684": {
+  "q": "¿Qué insólita oferta hizo la plataforma Bitfinex a los hackers que robaron 119.756 bitcoins en 2016 para que los devolvieran?",
+  "a": [
+   "Una recompensa de 400 millones de dólares",
+   "Pizza gratis a domicilio de por vida",
+   "Un puesto en la junta directiva",
+   "Una isla privada en el Pacífico"
+  ]
+ },
+ "q2685": {
+  "q": "¿Cómo estafó un adolescente neerlandés más de 200.000 euros en Bitcoin en febrero de 2021 mediante una web falsa?",
+  "a": [
+   "Vendía resultados falsos de pruebas de COVID-19",
+   "Afirmaba vender capas de invisibilidad",
+   "Prometía billetes de viaje a Marte",
+   "Vendía fotos autografiadas de Satoshi"
+  ]
+ },
+ "q2686": {
+  "q": "¿Qué mensaje publicaron unos hackers en julio de 2020 desde las cuentas de Twitter de Barack Obama, Elon Musk y Bill Gates en una famosa estafa de Bitcoin?",
+  "a": [
+   "Envía Bitcoin y te devolveremos el doble",
+   "El Bitcoin es la nueva moneda de EE. UU.",
+   "Haz retuit para ganar un Tesla gratis",
+   "Twitter cerrará mañana para siempre"
+  ]
+ },
+ "q2687": {
+  "q": "¿Cuánto dinero en Bitcoin lograron recaudar los hackers tras tomar las cuentas de famosos en Twitter en julio de 2020 antes de ser bloqueados?",
+  "a": [
+   "Unos 120.000 dólares",
+   "Más de 500 millones de dólares",
+   "Exactamente 1.000 millones",
+   "Cero, nadie cayó en la trampa"
+  ]
+ },
+ "q2688": {
+  "q": "¿Por qué enterró un entusiasta del Bitcoin monedas físicas con claves criptográficas en su jardín y luego olvidó el lugar exacto?",
+  "a": [
+   "Para protegerlas de los piratas informáticos",
+   "Para comprobar si existen los viajeros en el tiempo",
+   "Porque pensó que eran monedas de chocolate",
+   "Porque perdió una apuesta en un bar"
+  ]
+ },
+ "q2689": {
+  "q": "¿Qué hizo Jeremy Sturdivant con los 10.000 bitcoins que recibió en 2010 por entregar dos pizzas a Laszlo Hanyecz?",
+  "a": [
+   "Los gastó en un viaje por carretera con su novia",
+   "Compró un rascacielos en Manhattan",
+   "Los perdió en un incendio doméstico",
+   "Los enmarcó en la pared de su cuarto"
+  ]
+ },
+ "q2690": {
+  "q": "¿Por qué destrozó un operador cripto coreano su propio monitor en una transmisión en vivo en enero de 2018?",
+  "a": [
+   "Perdió millones en un desplome del Bitcoin",
+   "Salió una araña de su teclado",
+   "Derramó sopa caliente sobre su ratón",
+   "Borró por accidente su currículum"
+  ]
+ },
+ "q2691": {
+  "q": "¿Qué le ocurrió a la periodista Kashmir Hill en 2013 cuando intentó vivir una semana entera en San Francisco pagando solo con bitcoins?",
+  "a": [
+   "Casi pasó hambre porque pocos locales lo aceptaban",
+   "Se compró un yate al segundo día",
+   "Encontró una moneda de oro en el metro",
+   "Pagó su alquiler con una sandía"
+  ]
+ },
+ "q2692": {
+  "q": "¿Cómo engañaron unos estafadores en febrero de 2024 a un empleado financiero en Hong Kong para que transfiriera 25 millones de dólares usando deepfakes?",
+  "a": [
+   "En una videollamada con copias falsas de sus jefes",
+   "Mediante un telegrama cantado en la oficina",
+   "Con un loro parlante en una tienda",
+   "Por una carta escrita a mano por 'Satoshi'"
+  ]
+ },
+ "q2693": {
+  "q": "¿Qué país se convirtió en 2021 en el primero del mundo en adoptar el Bitcoin como moneda de curso legal junto al dólar estadounidense?",
+  "a": [
+   "El Salvador",
+   "Suiza",
+   "Estonia",
+   "Singapur"
+  ]
+ },
+ "q2694": {
+  "q": "¿Qué pidió originalmente el programador Laszlo Hanyecz a cambio de 10.000 bitcoins en un foro en mayo de 2010 antes de recibir dos pizzas?",
+  "a": [
+   "Comida a domicilio",
+   "Un billete de ida a la Luna",
+   "Un pingüino vivo de mascota",
+   "Un submarino dado de baja"
+  ]
  }
 }

@@ -19,7 +19,7 @@
     "telegram",
     "bot"
   ],
-  "version": "1.2.0",
+  "version": "1.2.1",
   "min_core_version": "1.20.0",
   "description": "Every Apps Hub profile connects its own Telegram bots: an Apps Hub bot with notifications from all apps, bots for a single app, and custom menu bots.",
   "entry": "main.js",

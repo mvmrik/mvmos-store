@@ -57,6 +57,7 @@ The official Store keeps the same tree in `source/apps/<app-id>/` and ships each
 | `tags`             |          | 1–5 lowercase kebab-case discovery tags for Store search, not extra Start menu categories |
 | `version`          | ✓        | Semver — bump it for every change that ships, including premium-only changes |
 | `min_core_version` |          | The oldest mvmOS that has everything the app uses |
+| `system_requires`  |          | Programs of the Linux system the app needs (ids known to Core or objects with `id`, `cmds`, `packages`); the desktop offers to install what is missing before the app opens. Needs Core 1.32.0 or newer. See [DEVELOPER.md](DEVELOPER.md) |
 | `description`      | ✓        | Short description |
 | `entry`            |          | Entry JS file in `public/` (default `main.js`) |
 | `css`              |          | CSS file in `public/` loaded with the app |

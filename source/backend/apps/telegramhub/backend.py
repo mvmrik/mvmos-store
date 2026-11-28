@@ -33,18 +33,22 @@ install never receives.
 
 import asyncio
 import contextlib
+import fcntl
 import hmac
 import hashlib
 import html
+import importlib.util
 import json
 import os
 import re
 import secrets
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qsl, quote
 
@@ -176,9 +180,34 @@ def get_public_base_url() -> Optional[str]:
 
 # ── Token encryption ────────────────────────────────────────────
 
+def _fernet_class():
+    try:
+        importlib.import_module("cryptography")
+    except ModuleNotFoundError as exc:
+        if exc.name != "cryptography":
+            raise
+        try:
+            if sys.prefix == sys.base_prefix:
+                raise OSError("mvmOS virtual environment is required")
+            # Core SSH uses the same lock when provisioning this package.
+            with (Path(sys.prefix) / ".cryptography-install.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                importlib.invalidate_caches()
+                if importlib.util.find_spec("cryptography") is None:
+                    subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                                    "--no-input", "cryptography>=43"], check=True, timeout=120)
+                    importlib.invalidate_caches()
+        except (OSError, subprocess.SubprocessError) as error:
+            raise HTTPException(503, detail="dependency_failed") from error
+    try:
+        return importlib.import_module("cryptography.fernet").Fernet
+    except ImportError as error:
+        raise HTTPException(503, detail="dependency_failed") from error
+
+
 def _fernet():
-    from cryptography.fernet import Fernet
     with _release():
+        Fernet = _fernet_class()
         if not os.path.isfile(_KEY_PATH):
             os.makedirs(os.path.dirname(_KEY_PATH), exist_ok=True)
             fd = os.open(_KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -787,6 +816,8 @@ async def create_bot(body: BotBody, x_pub_token: Optional[str] = Header(default=
     tg_id = str(me["result"]["id"])
     if _bot_by("tg_id", tg_id):
         _fail("bot_in_use")
+    await asyncio.to_thread(_fernet_class)
+    encrypted_token = _enc(token)
 
     bot = {
         "id": secrets.token_urlsafe(8), "user_id": user["id"], "token": token, "tg_id": tg_id,
@@ -801,7 +832,7 @@ async def create_bot(body: BotBody, x_pub_token: Optional[str] = Header(default=
         conn.execute(
             "INSERT INTO bots(id,user_id,token,tg_id,username,mode,app_id,secret,pair_code,created_at) "
             "VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (bot["id"], bot["user_id"], _enc(token), tg_id, bot["username"], bot["mode"], app_id,
+            (bot["id"], bot["user_id"], encrypted_token, tg_id, bot["username"], bot["mode"], app_id,
              bot["secret"], bot["pair_code"], datetime.now(timezone.utc).isoformat()),
         )
         conn.commit()

@@ -5,16 +5,14 @@ public/tracks.json (Zandvoort from TUMFTM / OpenStreetMap, and the expanded
 catalog from Tomislav Bacinger's MIT-licensed f1-circuits coordinates).
 The own circuit is drawn by the player as
 control points; this module turns it into a drivable closed centre line,
-checks it, prices it and measures it with the same simulation code the browser
-runs (track_ref.mjs), so the lap-time floor and the race model of every
-circuit come from one source.
+checks it, prices it and measures it with trackmodel.py, which builds the circuit
+and its speed profile exactly as public/sim.js does, so the race model of every
+circuit comes from one source and nothing besides Python is needed.
 """
 import hashlib
 import json
 import math
 import os
-import subprocess
-import tempfile
 
 _DIR = os.path.dirname(os.path.realpath(__file__))
 _FILE = os.path.join(_DIR, "public", "tracks.json")
@@ -327,17 +325,8 @@ def maintenance_per_day(own: dict) -> int:
 _measured = {}
 
 
-def _helper(name):
-    """A node helper of this app. A Store install puts everything but .py files into public/, so look there too."""
-    for folder in (_DIR, os.path.join(_DIR, "public")):
-        p = os.path.join(folder, name)
-        if os.path.isfile(p):
-            return p
-    return os.path.join(_DIR, name)
-
-
 def measure(definition: dict):
-    """Run the simulator on a circuit definition in a separate process: start line, best lap, race profile."""
+    """Measure a circuit definition: start line, best lap, race profile."""
     key = hashlib.sha1(json.dumps(definition, sort_keys=True).encode()).hexdigest()
     if key in _measured:
         return _measured[key]
@@ -362,21 +351,24 @@ def drive_check(q: dict) -> dict:
 
 
 def _measure(definition: dict):
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-        json.dump(definition, f)
-        path = f.name
+    """Measure a circuit definition (start line, best lap, race profile) with the circuit model of this app."""
     try:
-        r = subprocess.run(["node", _helper("track_ref.mjs"), path], capture_output=True, text=True, timeout=90, cwd=_DIR)
-        if r.returncode != 0:
-            return None
-        return json.loads(r.stdout)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return _model().measure(definition)
+    except (ValueError, KeyError, ZeroDivisionError, TypeError):
         return None
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+
+
+def _model():
+    global _trackmodel
+    if _trackmodel is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("racelandia_trackmodel", os.path.join(_DIR, "trackmodel.py"))
+        _trackmodel = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_trackmodel)
+    return _trackmodel
+
+
+_trackmodel = None
 
 
 def make_own(ctrl, width, seats, name, lat, lon):

@@ -1498,3 +1498,40 @@
 .md-field-info { display: flex; align-items: center; gap: 6px; }
 .md-field-info .md-field { flex: 1; min-width: 0; }
 .md-field-info .md-icon { width: 28px; height: 28px; padding: 0; border-radius: 50%; flex: none; }
+
+/* Tracks panel sizes to its content so the preview keeps the space it needs. */
+.md-bottom {
+  height: auto;
+  min-height: 200px;
+  max-height: 45vh;
+  flex: 0 1 auto;
+}
+.md-stage { min-height: 40vh; }
+.md-timeline { min-height: 0; overflow: auto; flex: 0 1 auto; }
+@media (max-width: 650px) {
+  .md-bottom { height: auto; min-height: 200px; max-height: 45vh; }
+  .md-stage { min-height: 30vh; }
+}
+
+/* The timeline hint lives behind the info icon; each mode shows only its own tracks. */
+.md-help { display: none; }
+.md-bottom[data-mode=video] [data-track-label=subtitles],
+.md-bottom[data-mode=video] .md-subtitle-track,
+.md-bottom[data-mode=subtitles] [data-track-label=audio],
+.md-bottom[data-mode=subtitles] .md-wave,
+.md-bottom[data-mode=subtitles] [data-track-label=pages],
+.md-bottom[data-mode=subtitles] .md-clips { display: none; }
+
+/* One compact top row: name, state dot, size, icon actions and mode tabs. */
+.md-header { flex-wrap: wrap; gap: 4px; padding: 6px 8px; }
+.md-header .md-actions { display: flex; gap: 2px; padding: 0; border: 0; background: none; flex-wrap: wrap; }
+.md-header input { width: 150px; }
+.md-state {
+  display: inline-block !important;
+  width: 10px; height: 10px; border-radius: 50%;
+  font-size: 0; margin-right: 0; opacity: 1;
+  background: #2e9e5b; flex: none;
+}
+.md-state[data-dirty='1'] { background: #e69a1f; }
+.md-document-size { margin-left: 0; }
+.md-header .md-tabs { margin-left: auto; }

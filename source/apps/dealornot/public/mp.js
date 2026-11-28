@@ -141,11 +141,11 @@
         '<div class="dn-top"><div class="dn-row1"><div class="dn-players"></div>' +
           '<div class="dn-tools"><button class="dn-snd" data-snd title="' + _esc(_t('dn_sound')) + '"></button>' +
           '<button class="dn-snd" data-exit title="' + _esc(_t('gh_save_exit') !== 'gh_save_exit' ? _t('gh_save_exit') : 'Save & exit') + '" hidden>⏸</button></div></div>' +
-          '<div class="dn-status"><div class="dn-msg"></div><div class="dn-bar"><i></i></div>' +
+          '<div class="dn-status"><div class="dn-bar"><i></i></div>' +
           '<div class="dn-act"></div></div></div>' +
         '<div class="dn-main">' +
           '<div class="dn-vals dn-low"></div>' +
-          '<div class="dn-center"><div class="dn-grid"></div><div class="dn-mine"></div></div>' +
+          '<div class="dn-center"><div class="dn-grid"></div><div class="dn-mine"></div><div class="dn-msg"></div></div>' +
           '<div class="dn-vals dn-high"></div>' +
         '</div>' +
       '</div>';
@@ -180,6 +180,7 @@
   function init() {
     const sm = _sm, gen = ++_gen;
     clearLater();
+    _inflight = false;      // its reset timer was just cleared with the others
     _ready = false;
     if (el.banker) { el.banker.remove(); el.banker = null; }
     if (el.over) { el.over.remove(); el.over = null; }
@@ -200,8 +201,8 @@
     S.pendingTotal = S.order.filter(id => S.players[id].status === 'playing').length;
     _deadline = sm.left > 0 ? performance.now() + sm.left * 1000 : 0;
     buildBoard();
+    _ready = true;      // before the first paint: whether a box can be opened depends on it
     paintAll();
-    _ready = true;
     if (sm.offer) showOffer(sm.offer);
     if (sm.over && sm.results) showOver(sm.results);
     const q = _queue; _queue = [];
@@ -244,6 +245,7 @@
       const b = S.box[n], slot = slotOf(n);
       slot.classList.toggle('empty', b.st !== 'closed');
       slot.firstChild.classList.toggle('can', can && b.st === 'closed');
+      slot.firstChild.classList.toggle('beckon', canPickSwap() && b.st === 'closed');   // asks to be chosen
       slot.firstChild.disabled = !(can && b.st === 'closed');
     }
   }
@@ -277,11 +279,10 @@
     const has = st.status === 'playing' && st.box != null;
     let txt = '';
     if (st.status === 'dealt') txt = '<div class="dn-mine-chq' + (st.landed === false ? ' hold' : '') + '">' + chequeHtml(playerOf(me).display_name, st.amount) + '</div>';
-    else if (has) txt = '<b>' + _esc(_t('dn_box_n', { n: st.box })) + '</b>';
     el.mine.innerHTML =
       '<div class="dn-mine-box"><div class="dn-slot' + (has ? '' : ' empty') + '">' +
         '<div class="dn-box"><span class="dn-num">' + (has ? st.box : '') + '</span></div></div></div>' +
-      '<div class="dn-mine-t">' + _esc(_t('dn_your_box')) + txt + '</div><div class="dn-draw"></div>';
+      '<div class="dn-mine-t">' + txt + '</div><div class="dn-draw"></div>';
     paintDraw();
   }
 
@@ -310,10 +311,11 @@
       text = mine ? _t('dn_draw_you') : _t('dn_draw_other', { name: playerOf(S.turn).display_name });
     } else if (S.phase === 'open' && S.turn) {
       mine = S.turn === me;
-      text = mine ? _t('dn_open_you', { n: S.toOpen }) : _t('dn_open_other', { name: playerOf(S.turn).display_name, n: S.toOpen });
+      text = _esc(_t(S.toOpen === 1 ? 'dn_until_offer_1' : 'dn_until_offer', { n: '\u0001' })).replace('\u0001', '<span class="dn-n">' + S.toOpen + '</span>');
     } else if (S.phase === 'offer') text = S.final ? _t('dn_final_call') + ' 📞' : _t('dn_calling');
+    if (text != null && !(S.phase === 'open' && S.turn && !S.over)) text = _esc(text);
     if (text != null) _msgText = text;
-    el.msg.textContent = _msgText;
+    el.msg.innerHTML = _msgText;
     el.msg.classList.toggle('me', mine);
     paintClock();
   }
@@ -335,14 +337,11 @@
   function paintAct() {
     el.act.innerHTML = '';
     if (!S.over && S.phase === 'offer' && S.swapPick && !S.answered) {
-      const msg = document.createElement('div');
-      msg.className = 'dn-pick';
-      msg.textContent = _t('dn_swap_pick');
       const back = document.createElement('button');
       back.className = 'dn-btn plain';
       back.textContent = _t('dn_swap_back');
       back.onclick = () => { S.swapPick = false; paintBoxes(); paintAct(); if (S.offer) showOffer(S.offer, true); };
-      el.act.appendChild(msg); el.act.appendChild(back);
+      el.act.appendChild(back);
       return;
     }
     paintDraw();
@@ -354,6 +353,7 @@
   function tryOpen(n) {
     if (canPickSwap() && S.box[n].st === 'closed') {
       S.answered = true; S.swapPick = false;
+      paintBoxes();
       mp.send({ type: 'dn_answer', accept: true, box: n });
       afterAnswer();
       return;
@@ -657,13 +657,22 @@
         toast('🔁 ' + _esc(_t('dn_swap_event', { name: '§N§', a: w.give, b: w.take })).replace('§N§', _esc(name)), 3000);
         const dest = w.pid === meId() ? el.mine.querySelector('.dn-mine-box') : chipOf(w.pid);
         const p = S.players[w.pid];
-        slotOf(w.take).classList.add('empty');
-        fly(slotOf(w.take), dest, w.take, () => {
-          S.box[w.give] = { st: 'closed', v: null };
-          S.box[w.take] = { st: 'held', v: null, by: w.pid };
-          p.box = w.take;
-          paintBoxes(); paintPlayers(); paintMine();
-        });
+        later(() => {
+          // the chosen box travels to the player's place and the player's box to the board
+          const from = slotOf(w.take), home = slotOf(w.give);
+          const hide = w.pid === meId() && dest;
+          if (hide) dest.style.visibility = 'hidden';
+          sfx.draw();
+          fly(dest, home, w.give);
+          fly(from, dest, w.take, () => {
+            if (hide) dest.style.visibility = '';
+            S.box[w.give] = { st: 'closed', v: null };
+            S.box[w.take] = { st: 'held', v: null, by: w.pid };
+            p.box = w.take;
+            paintBoxes(); paintPlayers(); paintMine();
+          });
+          from.classList.add('empty');
+        }, 250);
       }, 700 + i * 3200);
       i++;
     });

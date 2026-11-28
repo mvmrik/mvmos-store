@@ -71,6 +71,7 @@ The one exception is an app that must genuinely reach the system — `subprocess
 | `tags` | no | Array of 1–5 lowercase discovery tags (for example `["notes", "planning"]`). Use short, stable kebab-case terms; tags are for Store search/filters, not extra Start Menu categories. |
 | `version` | yes | Semver version |
 | `min_core_version` | no | Minimum mvmOS core version required |
+| `system_requires` | no | Programs of the Linux system the app needs, an array of ids known to Core (`mysql-client`, `postgresql-client`, `openssh-server`, `openssh-client`, `smartmontools`, `ntfs-3g`, `imagemagick`, `git`, `ping`, `unzip`, `zip`, `tar`, `tmux`, `cron`, `curl`) or objects `{"id", "cmds", "packages": {"apt", "dnf", "pacman", "zypper"}}` of your own. Opening the app first checks them and, when something is missing, shows a window that installs it and then starts the app. A backend that finds a program missing later raises `sys.modules["backend.deps"].missing_dependency("<id>")` (HTTP 424) and the desktop installs it and repeats the request. Requires the Core release that introduced it. |
 | `beta` | no | `true` while the app is not ready for people. Its source can be committed to `source/`, but `make-zip.sh` refuses to release it, so it gets no zip and no category entry and neither the App Store nor mvmos.org shows it. An app already released keeps its last released version. Remove the field to release it. |
 | `entry` | no | JS file (default: `main.js`) |
 | `css` | no | CSS file |

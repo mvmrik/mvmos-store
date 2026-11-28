@@ -106,7 +106,7 @@
     _root = root; _ready = false;
     root.innerHTML =
       '<div class="rm-wrap">' +
-        '<div class="rm-top"><span class="rm-cat" hidden></span><span class="rm-sums" hidden></span><div class="rm-players"></div><div class="rm-tools">' +
+        '<div class="rm-top"><span class="rm-sums" hidden></span><div class="rm-players"></div><div class="rm-tools"><span class="rm-cat" hidden></span>' +
           '<button class="rm-snd" data-snd title="' + _esc(_t('rm_sound')) + '"></button></div></div>' +
         '<div class="rm-body">' +
           '<aside class="rm-ladder"></aside>' +
@@ -144,7 +144,7 @@
       specs: [], countries: [], used: new Set(), removed: new Set(), log: [],
       players: {}, q: null, text: null, sel: null, done: false, n: sm.n || 0,
       reveal: null, pickSpecs: [], pickCountries: [], picked: new Set(sm.picked || []),
-      tray: null, compassPending: false, quitArm: false, over: !!sm.over,
+      tray: null, compassPending: false, over: !!sm.over,
     };
     sm.players.forEach(p => { S.players[p.pid] = { status: p.status, amount: p.amount, answered: p.answered, ready: !!p.ready, jokers: p.jokers || [] }; });
     if (sm.mine) {
@@ -286,7 +286,7 @@
   // ── A question ─────────────────────────────────────────────────────────────
   async function startQuestion(q, resume) {
     S.phase = 'question'; S.q = q; S.n = q.n; S.sel = null; S.done = false; S.reveal = null;
-    S.tray = null; S.compassPending = false; S.quitArm = false;
+    S.tray = null; S.compassPending = false;
     if (!resume) { S.removed = new Set(); S.log = []; S.advice = {}; }
     S.advice = {}; S.adv = null;
     S.text = q.text || null;      // the server sends it in this player's language
@@ -305,15 +305,58 @@
 
   const canAct = () => S && S.phase === 'question' && !S.done && S.players[meId()] && S.players[meId()].status === 'playing';
 
+  // The two sums in the top bar. Red is what the player holds and would lose on a wrong answer; it is also the
+  // way out: tapping it asks for confirmation and takes that sum. Green is the safe sum. When they are equal
+  // only the green one is shown, and it takes the money in the same way.
+  function paintSums() {
+    if (!S || !S.q) return;
+    const held = amountFor(S.q.n - 1), safeAmt = amountFor(Math.floor((S.q.n - 1) / S.safe) * S.safe);
+    el.sums.replaceChildren();
+    const add = (cls, amount) => {
+      const b = document.createElement(amount > 0 && canAct() ? 'button' : 'b');
+      b.className = cls;
+      if (b.tagName === 'BUTTON') {
+        b.type = 'button';
+        b.textContent = _t('rm_take', { amount: fmt(amount) });
+        b.onclick = () => confirmQuit(amount);
+      } else {
+        b.textContent = fmt(amount);
+      }
+      el.sums.appendChild(b);
+    };
+    if (held === safeAmt) { add('safe', safeAmt); }
+    else {
+      add('risk', held);
+      const g = document.createElement('b'); g.className = 'safe'; g.textContent = fmt(safeAmt); el.sums.appendChild(g);
+    }
+    el.sums.hidden = false;
+  }
+
+  function closeConfirm() { const c = el.wrap && el.wrap.querySelector('.rm-confirm'); if (c) c.remove(); }
+
+  function confirmQuit(amount) {
+    if (!canAct() || el.wrap.querySelector('.rm-confirm')) return;
+    const ov = document.createElement('div');
+    ov.className = 'rm-confirm';
+    ov.innerHTML = '<div class="rm-confirm-card"><div class="rm-confirm-t">' + _esc(_t('rm_quit_confirm', { amount: fmt(amount) })) + '</div>' +
+      '<div class="rm-confirm-b"><button type="button" class="rm-btn plain" data-no>' + _esc(_t('rm_no')) + '</button>' +
+      '<button type="button" class="rm-btn" data-yes>' + _esc(_t('rm_yes')) + '</button></div></div>';
+    ov.querySelector('[data-no]').onclick = closeConfirm;
+    ov.onclick = e => { if (e.target === ov) closeConfirm(); };
+    ov.querySelector('[data-yes]').onclick = () => {
+      closeConfirm();
+      if (!canAct()) return;
+      mp.send({ type: 'rm_quit' }); S.done = true; sfx.quit(); paintStage();
+    };
+    el.wrap.appendChild(ov);
+  }
+
   // Category, held/safe sums and the golden stage of a safe-sum question.
   function paintHead(q) {
     const cat = q.cat || 'everyday';
     el.cat.hidden = false;
     el.cat.textContent = (CAT_ICON[cat] || '❓') + ' ' + _t('rm_cat_' + cat);
-    // What is held now (lost on a wrong answer, red) and what is safe (green).
-    const held = amountFor(q.n - 1), safeAmt = amountFor(Math.floor((q.n - 1) / S.safe) * S.safe);
-    el.sums.innerHTML = '<b class="risk">' + _esc(fmt(held)) + '</b><b class="safe">' + _esc(fmt(safeAmt)) + '</b>';
-    el.sums.hidden = false;
+    paintSums();
     // A question that leads to a safe sum gets a golden stage.
     el.wrap.classList.toggle('safeq', q.n % S.safe === 0);
   }
@@ -409,6 +452,8 @@
     const me = S.players[meId()];
     const inactive = !me || me.status !== 'playing' || S.phase !== 'question' || S.done;
     const jokersLocked = inactive || S.removed.size >= 3;
+    paintSums();
+    if (inactive) closeConfirm();
     if (jokersLocked) S.tray = null;
     const jk = document.createElement('div');
     jk.className = 'rm-jokers';
@@ -431,21 +476,6 @@
     });
     host.appendChild(jk);
     paintOver();
-    const row = document.createElement('div');
-    row.className = 'rm-row';
-    const gain = amountFor(S.q.n - 1);
-    {
-      const q = document.createElement('button');
-      q.className = 'rm-btn plain rm-quit' + (S.quitArm ? ' arm' : '');
-      q.disabled = inactive || gain <= 0;
-      q.textContent = S.quitArm ? _t('rm_quit_sure', { amount: fmt(gain) }) : _t('rm_quit', { amount: fmt(gain) });
-      q.onclick = () => {
-        if (!S.quitArm) { S.quitArm = true; paintActions(); later(() => { S.quitArm = false; if (canAct()) paintActions(); }, 3000); return; }
-        mp.send({ type: 'rm_quit' }); S.done = true; sfx.quit(); paintStage();
-      };
-      row.appendChild(q);
-    }
-    if (row.children.length) host.appendChild(row);
   }
 
   // The choice of a specialist/country and their answers appear over the

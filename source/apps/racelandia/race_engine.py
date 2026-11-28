@@ -8,7 +8,6 @@ import json
 import math
 import os
 import random
-import subprocess
 
 DT=.1
 PIT_LANE=1.6           # the fast lane of the pit lane is this far from its centre on one side, the working lane at the garages on the other
@@ -16,15 +15,6 @@ BOX_SPACING=12
 TYRES={'S':(1.018,.000015),'M':(1.0,.000009),'H':(.986,.000005),'I':(.91,.000011),'W':(.86,.000008)}
 # How much water on the track each compound can take: speed is scaled by 1/sqrt(1+(water/WD)^1.2).
 WD={'S':.7,'M':.7,'H':.7,'I':2.2,'W':4.5}
-
-
-def _node_helper(name):
-    """A Store install puts everything but .py files into public/, so look there as well as beside this file."""
-    here=os.path.dirname(os.path.realpath(__file__))
-    for folder in (here,os.path.join(here,'public')):
-        p=os.path.join(folder,name)
-        if os.path.isfile(p):return p
-    return os.path.join(here,name)
 
 
 def water_at(cfg,t):
@@ -560,18 +550,88 @@ class Race:
                     service_stops={i:c.get('service_stops',[]) for i,c in self.by_id.items() if c['e'].get('mine')})
 
 
+DNF_REASONS=(None,'crash','failure','recovery','fuel','dsq')
+
+
+def _number(value,low,high):
+    """A finite number inside [low, high], or None."""
+    if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or not low<=value<=high:return None
+    return float(value)
+
+
+def check_result(cfg,commands,claimed,elapsed,floor_lap):
+    """The result of a race the browser has played, checked for plausibility, or None when it cannot be right.
+
+    The server does not run the race again. It checks that the result has the shape of this race (the same cars,
+    one place each, in order, finishers by their time), that no car was faster than the circuit allows, that the race
+    did not take more time than has passed since it began, and that what the team's own cars report (pit stops,
+    laps, damage) fits the pit calls the server has accepted. The classification is rebuilt from the checked fields only."""
+    if not isinstance(claimed,dict) or not isinstance(claimed.get('classification'),list):return None
+    entries={e['id']:e for e in cfg['entries']}
+    rows=claimed['classification']
+    laps_total=int(cfg['laps']);limit=float(cfg.get('max_time') or 20000)+120
+    if len(rows)!=len(entries):return None
+    duration=_number(claimed.get('duration'),1,limit)
+    if duration is None or elapsed<duration*.9-5:return None
+    seen=set();classification=[];finish_times=[];dnfs=0;ended_finishers=False
+    for i,row in enumerate(rows):
+        if not isinstance(row,dict) or row.get('id') not in entries or row['id'] in seen or row.get('position')!=i+1:return None
+        seen.add(row['id'])
+        laps=_number(row.get('laps'),0,laps_total)
+        stops=_number(row.get('stops'),0,40)
+        penalty=_number(row.get('penalty',0),0,600)
+        pen_due=_number(row.get('pen_due',0),0,600)
+        dnf=row.get('dnf')
+        if None in (laps,stops,penalty,pen_due) or dnf not in DNF_REASONS or int(laps)!=laps or int(stops)!=stops:return None
+        time_=row.get('time')
+        clean=time_ is not None and not dnf
+        if time_ is not None:
+            time_=_number(time_,1,limit)
+            # A car with a time completed every lap (a disqualified one too), in no less time than the circuit allows.
+            if time_ is None or dnf not in (None,'dsq') or laps!=laps_total or (floor_lap and time_<laps_total*floor_lap*.95):return None
+            time_=round(time_,3)
+        elif dnf=='dsq':return None
+        # Cars that finished cleanly come first, fastest first.
+        if clean:
+            if ended_finishers or (finish_times and time_<finish_times[-1]):return None
+            finish_times.append(time_)
+        else:ended_finishers=True
+        dnfs+=bool(dnf)
+        entry=entries[row['id']]
+        classification.append(dict(name_identity=entry.get('name_identity'),id=row['id'],name=entry['name'],position=i+1,time=time_,laps=int(laps),
+                                   dnf=dnf or ('recovery' if time_ is None else None),stops=int(stops),pen_due=pen_due,penalty=penalty))
+    if dnfs>len(entries)*.6:return None
+    own=[e['id'] for e in cfg['entries'] if e.get('mine')]
+    calls={k:[c for c in commands if (c.get('car') or 'player')==k] for k in own}
+    laps_by={};wings={};services={};damage={}
+    given=claimed.get('laps_by') if isinstance(claimed.get('laps_by'),dict) else {}
+    for key in own:
+        laps=given.get(key,[])
+        if not isinstance(laps,list) or len(laps)>laps_total+1 or not all(isinstance(l,dict) for l in laps):return None
+        laps_by[key]=laps
+        stops=(claimed.get('wing_replacements') or {}).get(key,[]) if isinstance(claimed.get('wing_replacements'),dict) else []
+        if not isinstance(stops,list) or len(stops)>sum(1 for c in calls[key] if c.get('wing')) or any(_number(x,-1e6,1e9) is None for x in stops):return None
+        wings[key]=[float(x) for x in stops]
+        service=(claimed.get('service_stops') or {}).get(key,[]) if isinstance(claimed.get('service_stops'),dict) else []
+        if not isinstance(service,list) or len(service)>sum(1 for c in calls[key] if c.get('service')):return None
+        clean=[]
+        for stop in service:
+            if not isinstance(stop,dict) or _number(stop.get('p'),-1e6,1e9) is None or not isinstance(stop.get('swap'),dict):return None
+            if not all(isinstance(k,str) and isinstance(v,str) for k,v in stop['swap'].items()):return None
+            clean.append(dict(p=float(stop['p']),swap=dict(stop['swap'])))
+        services[key]=clean
+        hit=_number((claimed.get('contact_damage') or {}).get(key,0) if isinstance(claimed.get('contact_damage'),dict) else 0,0,2)
+        if hit is None:return None
+        damage[key]=hit
+    cars=claimed.get('safety_cars') if isinstance(claimed.get('safety_cars'),list) else []
+    flags=claimed.get('red_flags') if isinstance(claimed.get('red_flags'),list) else []
+    if len(cars)>30 or len(flags)>10 or len(json.dumps([cars,flags]))>4000:return None
+    return dict(classification=classification,laps=laps_by.get('player',[]),laps_by=laps_by,duration=round(duration,3),safety_cars=cars,red_flags=flags,
+                events=[],contact_damage=damage,wing_replacements=wings,service_stops=services)
+
+
 def simulate_python(cfg,commands):
+    """Runs a race to its end. The server does not use it to settle races (see check_result); it is for tests."""
     race=Race(cfg,commands)
     while not race.done:race.step()
     return race.result()
-
-
-def simulate(cfg,commands):
-    """The result of a race. A full-distance race takes minutes in Python, so the same engine the browser runs
-    (public/race.js) is run by node when it is there; Python is the fallback and gives the same result."""
-    try:
-        out=subprocess.run(['node',_node_helper('race_node.mjs')],input=json.dumps(dict(cfg=cfg,commands=list(commands))),
-                           capture_output=True,text=True,timeout=300)
-        if out.returncode==0 and out.stdout:return json.loads(out.stdout)
-    except (OSError,ValueError,subprocess.TimeoutExpired):pass
-    return simulate_python(cfg,commands)

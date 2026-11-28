@@ -2046,7 +2046,10 @@ def settle_session(player_id: str, token: str, msg: dict):
             # Only paid tyre choices acknowledged by the server are replayed.
             paid=run.get('race_commands',[])
             if commands!=paid:return None
-            result=race_engine.simulate(run['race_config'],paid)
+            # The race was played in the browser; the server checks that its result can be true instead of running it again.
+            water=(run.get('forecast') or [{}])[run.get('hour',0)].get('water',0) if isinstance(run.get('forecast'),list) else 0
+            result=race_engine.check_result(run['race_config'],paid,msg.get('race_result'),time.time()-session['started'],min_lap(water,(run.get('ref') or {}).get('floor')))
+            if result is None:return None
             run['race_result']=result
             weekend_result=season.settle(conn,d,run,[],None,False,specialists.regen(conn,player_id))
             out=_settle_race(conn,player_id,token,session,run,d,msg,result,weekend_result)

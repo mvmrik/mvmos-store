@@ -35,9 +35,9 @@
       "name": "Game Hub",
       "icon": "🎮",
       "category": "Games",
-      "version": "1.22.0",
+      "version": "1.22.1",
       "description": "Central hub for player profiles and game statistics. Tracks sessions, scores and leaderboards across all games.",
-      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/gamehub-1.22.0.zip",
+      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/gamehub-1.22.1.zip",
       "tags": [
         "multiplayer",
         "social",
@@ -323,7 +323,7 @@
       "name": "Racelandia",
       "icon": "🏁",
       "category": "Games",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "description": "Manage a two-car racing team, recruit and train drivers, develop parts and setups, and run private tests or a twenty-round Division 5 championship with practice, qualifying, pit stops and changing weather.",
       "tags": [
         "racing",
@@ -332,7 +332,7 @@
         "games"
       ],
       "min_core_version": "1.17.0",
-      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/racelandia-1.4.0.zip",
+      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/racelandia-1.5.0.zip",
       "name_i18n": {
         "en": "Racelandia",
         "bg": "Racelandia",
@@ -350,7 +350,7 @@
       "name": "Deal or Not",
       "icon": "💼",
       "category": "Games",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "description": "Draw one of 36 numbered boxes, open the others and answer the banker's calls: take his offer or keep your box. Up to six players share one board and the banker calls each of them in private. Amounts go up to one million and bonuses for smart play keep the top score open.",
       "tags": [
         "multiplayer",
@@ -359,7 +359,7 @@
         "games"
       ],
       "min_core_version": "1.16.0",
-      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/dealornot-1.1.0.zip",
+      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/dealornot-1.1.1.zip",
       "name_i18n": {
         "en": "Deal or Not",
         "bg": "Сделка или не",
@@ -377,7 +377,7 @@
       "name": "The Road to Millions",
       "icon": "💎",
       "category": "Games",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "description": "Answer questions, use your lifelines and decide when to take your winnings. Play on past the million solo, or face 20 questions with friends.",
       "tags": [
         "multiplayer",
@@ -386,7 +386,7 @@
         "games"
       ],
       "min_core_version": "1.16.0",
-      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/roadtomillion-1.4.0.zip",
+      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/roadtomillion-1.5.0.zip",
       "name_i18n": {
         "en": "The Road to Millions",
         "bg": "Пътят към милионите",

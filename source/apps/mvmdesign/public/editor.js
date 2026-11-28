@@ -51,6 +51,10 @@
     assets: { ...p.assets },
   });
   const icons = {
+    projects: 'M3 6h6l2 2h10v11H3z',
+    aiChat: 'M4 4h16v12H9l-5 4zM9 10h.01M12 10h.01M15 10h.01',
+    videoPreview: 'M3 5h18v14H3zM10 9l5 3-5 3z',
+    export: 'M12 15V3m-5 5 5-5 5 5M4 15v6h16v-6',
     renamePage: 'm15 4 5 5M4 16l-1 5 5-1L21 7l-5-5z',
     shareProject:
       'M8 12 17 5M8 12l9 7M8 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0M22 4a3 3 0 1 1-6 0 3 3 0 0 1 6 0M22 20a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
@@ -194,21 +198,8 @@
       return this.p.sequence.find((c) => c.id === this.clipIds[0]);
     }
     build() {
-      this.root.innerHTML = `<div class="md-header"><input data-name aria-label="${esc(t('projectName'))}" placeholder="${esc(t('untitled'))}"><span class="md-state"></span><button type="button" class="md-document-size" data-action="settings"></button><div class="md-tabs">${['design', 'video', 'subtitles'].map((k) => btn('mode-' + k, k)).join('')}</div></div>
-      <div class="md-actions">${[
-        ['projects', 'projects'],
-        ['new', 'new'],
-        ['save', 'save'],
-        ['share-project', 'shareProject'],
-        ['ai-chat', 'aiChat'],
-        ['undo', 'undo'],
-        ['redo', 'redo'],
-        ['settings', 'settings'],
-        ['preview', 'videoPreview'],
-        ['export', 'export'],
-      ]
-        .map(([a, b]) => btn(a, b))
-        .join('')}</div>
+      this.root.innerHTML = `<div class="md-header"><input data-name aria-label="${esc(t('projectName'))}" placeholder="${esc(t('untitled'))}"><span class="md-state"></span><button type="button" class="md-document-size" data-action="settings"></button><div class="md-actions">${[  ['projects', 'projects'],  ['new', 'new'],  ['save', 'save'],  ['share-project', 'shareProject'],  ['ai-chat', 'aiChat'],  ['undo', 'undo'],  ['redo', 'redo'],  ['settings', 'settings'],  ['preview', 'videoPreview'],  ['export', 'export'],]  .map(([a, b]) => btn(a, b))  .join('')}</div><div class="md-tabs">${['design', 'video', 'subtitles'].map((k) => btn('mode-' + k, k)).join('')}</div></div>
+
       <div class="md-body"><aside class="md-pages" aria-label="${esc(t('pages'))}"></aside><main class="md-work"><div class="md-tools">${[
         ['text', 'text'],
         ['image', 'image'],
@@ -221,7 +212,7 @@
         .map(([a, b]) => btn(a, b))
         .join(
           '',
-        )}</div><div class="md-stage"><canvas class="md-canvas" tabindex="0" aria-label="${esc(t('canvas'))}"></canvas></div><div class="md-help"></div><section class="md-bottom" hidden><div class="md-transport">${btn('play', 'play')}${btn('rewind', 'rewind')}${btn('preview-timeline', 'videoPreview')}${btn('audio', 'audio')}${btn('time-music', 'timeMusic')}${btn('next', 'next')}${btn('finish-timing', 'finishTiming')}${btn('cancel-timing', 'cancel')}<output data-time>0:00</output><input data-scrub type="range" min="0" max="5" step=".01" value="0" aria-label="${esc(t('seek'))}">${btn('zoom-out', 'zoomOut')}${btn('zoom-in', 'zoomIn')}</div><div class="md-timeline" title="${esc(t('timelineScrollHint'))}"><div class="md-track"><div class="md-time-ticks" aria-label="${esc(t('seek'))}"></div><div class="md-track-label" data-track-label="audio"></div><canvas class="md-wave"></canvas><div class="md-track-label" data-track-label="pages"></div><div class="md-clips"></div><div class="md-track-label" data-track-label="subtitles"></div><div class="md-subtitle-track" role="group" aria-label="${esc(t('subtitles'))}"></div><div class="md-playhead"></div></div></div></section></main><aside class="md-inspector"></aside></div>`;
+        )}</div><div class="md-stage"><canvas class="md-canvas" tabindex="0" aria-label="${esc(t('canvas'))}"></canvas></div><div class="md-help"></div><section class="md-bottom" hidden><div class="md-transport">${btn('play', 'play')}${btn('rewind', 'rewind')}${btn('preview-timeline', 'videoPreview')}${btn('audio', 'audio')}${btn('time-music', 'timeMusic')}${btn('next', 'next')}${btn('finish-timing', 'finishTiming')}${btn('cancel-timing', 'cancel')}<output data-time>0:00</output><input data-scrub type="range" min="0" max="5" step=".01" value="0" aria-label="${esc(t('seek'))}">${btn('zoom-out', 'zoomOut')}${btn('zoom-in', 'zoomIn')}<button type="button" class="md-icon" data-timeline-info aria-label="${esc(t('info'))}" title="${esc(t('info'))}">ⓘ</button></div><div class="md-timeline" title="${esc(t('timelineScrollHint'))}"><div class="md-track"><div class="md-time-ticks" aria-label="${esc(t('seek'))}"></div><div class="md-track-label" data-track-label="audio"></div><canvas class="md-wave"></canvas><div class="md-track-label" data-track-label="pages"></div><div class="md-clips"></div><div class="md-track-label" data-track-label="subtitles"></div><div class="md-subtitle-track" role="group" aria-label="${esc(t('subtitles'))}"></div><div class="md-playhead"></div></div></div></section></main><aside class="md-inspector"></aside></div>`;
       this.canvas = this.root.querySelector('.md-canvas');
       this.stage = this.root.querySelector('.md-stage');
       this.inspector = this.root.querySelector('.md-inspector');
@@ -244,6 +235,11 @@
         event.preventDefault();
         this.timeline[vertical ? 'scrollTop' : 'scrollLeft'] += delta * unit;
       }, { passive: false });
+      this.root.querySelector('[data-timeline-info]').onclick = () => {
+        const info = this.modal('info', `<p class="md-note">${esc(this.root.querySelector('.md-help').textContent)}</p>`, () => {});
+        info.querySelector('[data-apply]').hidden = true;
+        info.querySelector('[data-cancel]').textContent = t('close');
+      };
       this.timeline.addEventListener('lostpointercapture', event => {
         if (event.pointerId === this.rulerPointer) this.stopRulerScroll();
       });
@@ -2042,6 +2038,7 @@
       this.root.querySelector('.md-state').textContent = this.dirty
         ? t('unsaved')
         : t('saved');
+      this.root.querySelector('.md-state').dataset.dirty = this.dirty ? '1' : '0';
       this.root.querySelector('.md-state').title =
         this.source || t('projectFileHint');
       this.root.querySelector('[data-action=save]').title =
@@ -2066,6 +2063,7 @@
       this.renderPages();
       this.renderInspector();
       this.root.querySelector('.md-bottom').hidden = this.mode === 'design';
+      this.root.querySelector('.md-bottom').dataset.mode = this.mode;
       this.renderTimeline();
       for (const k of ['design', 'video', 'subtitles'])
         this.root
@@ -2738,6 +2736,7 @@
           .setAttribute('aria-pressed', String(k === this.mode));
       this.root.querySelector('.md-tools').hidden = true;
       this.root.querySelector('.md-bottom').hidden = false;
+      this.root.querySelector('.md-bottom').dataset.mode = 'subtitles';
       this.root.querySelector('.md-help').textContent = t(
         'subtitleTimelineHint',
       );

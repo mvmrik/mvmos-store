@@ -64,6 +64,7 @@ ROUND_BASE = (6, 5, 5, 4, 4, 3, 3, 2, 2)
 DRAW_PAUSE = 2.2          # the box travels to its player
 OPEN_PAUSE = 0.1          # between two boxes: the next one can be opened at once
 OPEN_PAUSE_LAST = 3.0     # after the last box of a round: the amount is shown before the banker calls
+NO_DEAL_PAUSE = 0.15       # everybody refused: the game goes on at once
 CALL_PAUSE = 1.6          # before the banker's answers are shown
 EVENT_PAUSE = 3.2         # for every deal or swap that is revealed
 IDLE_SKIP = 3             # turns in a row without a move before a player is passed over
@@ -535,7 +536,9 @@ class Game:
         await self.ctx.broadcast({"type": "dn_ready", "pid": pid})
         if not self.pending:
             self._tok += 1
-            self.ctx.schedule(CALL_PAUSE, self._resolve)
+            # Somebody said yes: a short beat before it is shown. When everybody refused there is nothing to show.
+            anyone = any(self.st[p].get("answer") for p in self.order)
+            self.ctx.schedule(CALL_PAUSE if anyone else NO_DEAL_PAUSE, self._resolve)
 
     async def _resolve(self):
         if self.over or self.phase != "offer":
@@ -568,7 +571,7 @@ class Game:
             "type": "dn_resolved", "round": rnd, "deals": deals, "swaps": swaps,
         })
         final = self.round_idx >= len(self.sizes) - 1
-        wait = 0.8 + EVENT_PAUSE * (len(deals) + len(swaps))
+        wait = 0.8 + EVENT_PAUSE * (len(deals) + len(swaps)) if (deals or swaps) else 0.2
         if final or not self._playing():
             self.ctx.schedule(wait + 0.6, self._finish)
             return

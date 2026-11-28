@@ -1692,7 +1692,7 @@
           <div class="ap-cams" id="h-cams">${['chase', 'cockpit', 'tv', 'heli', 'nose', 'orbit'].map(c => `<button data-cam="${c}">${esc(_t('ap_cam_' + c))}</button>`).join('')}</div>
           ${cars.length > 1 ? `<div class="ap-watch" id="h-cars">${cars.map((c, i) => `<button data-car="${i}" data-team-car="${esc(c.key)}" title="${esc(_t('ap_watch_car'))}">${esc(personName(c))}</button>`).join('')}</div>` : ''}
           <button class="ap-boxbtn" id="h-box"></button><button class="ap-boxbtn" id="h-through">${esc(_t('ap_pit_through'))}</button>
-          <div class="ap-speeds" id="h-speeds">${[1, 2, 4, 8].map(s => `<button data-sp="${s}">×${s}</button>`).join('')}<button data-sp="skip">${esc(_t('ap_skip'))}</button><button id="h-snd">${sndOn ? '🔊' : '🔇'}</button></div>
+          <div class="ap-speeds" id="h-speeds"><button id="h-snd">${sndOn ? '🔊' : '🔇'}</button></div>
         </div>
       </div>`;
     if (view) { view.destroy(); view = null; }

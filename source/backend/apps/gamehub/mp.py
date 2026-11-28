@@ -1225,12 +1225,19 @@ async def room_ws(websocket: WebSocket, room_id: str):
             hb_task.cancel()
         if pid and room_id in _rooms:
             entry = room["players"].get(pid)
+            # A page that was reloaded, or a phone that came back from the background, has already joined on a
+            # newer socket by the time the old one is seen to be closed. Only the socket that is still the
+            # player's current one may mark them as gone; otherwise the live connection is cut off and the
+            # player stops receiving the game.
+            if entry and entry.get("ws") is not websocket:
+                entry = None
             if entry:
                 entry["connected"] = False
                 entry["ws"] = None
             if not any(p["connected"] for p in room["players"].values()):
                 room["empty_since"] = time.time()
-            await _broadcast_roster(room)
+            if entry:
+                await _broadcast_roster(room)
             if room["status"] == "playing" and room["game"] is not None and entry:
                 try:
                     await room["game"].on_leave(entry)

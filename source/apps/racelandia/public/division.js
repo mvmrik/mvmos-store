@@ -260,7 +260,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
     <div class="ap-hud-r"><canvas data-race-map width="170" height="120"></canvas><button class="ap-wxbox" data-race-wx title="${esc(t('ap_wx_tap'))}"></button></div><div class="ap-lights" data-race-lights></div><div class="ap-banner" data-race-msg hidden></div>
     </div><div class="ap-ctl"><div class="ap-cams">${['chase','cockpit','tv','heli','nose','orbit'].map(c=>`<button data-race-cam="${c}">${esc(t('ap_cam_'+c))}</button>`).join('')}</div>
     <div class="ap-race-pit">${ownIds.length>1?`<div class="ap-watch">${ownIds.map(id=>`<button data-race-watch="${id}" title="${esc(t('ap_watch_car'))}">${esc(personName(payload.entries?.[id])||id)}</button>`).join('')}</div>`:''}<button class="ap-boxbtn" data-race-box>${esc(t('ap_box'))}</button><button class="ap-boxbtn" data-race-through>${esc(t('ap_pit_through'))}</button></div>
-    <div class="ap-speeds"><button data-race-sound>${sound?.enabled===false?'🔇':'🔊'}</button>${[1,2,4,8,64].map(v=>`<button data-race-speed-set="${v}">${v===64?esc(t('ap_skip')):'×'+v}</button>`).join('')}</div></div></div>`;
+    <div class="ap-speeds"><button data-race-sound>${sound?.enabled===false?'🔇':'🔊'}</button></div></div></div>`;
   const FACT=[.92,1.10,.96,1.02];                       // a left-handed circuit works the right-hand tyres harder
   const asked=new Set();
   const mountedSet=()=>new Set([entryOf().tyre_set.id,...race.commands.filter(c=>(c.car||'player')===watched).map(c=>c.set)]);
@@ -329,8 +329,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
     finally { pending=false; }
   };
   host.querySelectorAll('[data-race-cam]').forEach(b=>b.onclick=()=>view.setCamera(b.dataset.raceCam));
-  host.querySelectorAll('[data-race-speed-set]').forEach(b=>b.onclick=()=>{speed=+b.dataset.raceSpeedSet;host.querySelectorAll('[data-race-speed-set]').forEach(x=>x.classList.toggle('on',x===b));});
-  const pose=(c)=>{
+    const pose=(c)=>{
     const f=mod(c.p,L)/L*track.N,i=Math.floor(f)%track.N,j=(i+1)%track.N,k=f-Math.floor(f),path=c.pit?track.pit.line:track.line;
     const off=c.dnf?track.half+3:c.lane;
     let dp=path.psi[j]-path.psi[i];while(dp>Math.PI)dp-=2*Math.PI;while(dp<-Math.PI)dp+=2*Math.PI;
@@ -420,7 +419,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
       g.clearRect(0,0,170,120);g.strokeStyle='#c2cad7';g.lineWidth=2;g.beginPath();for(let i=0;i<track.N;i+=4){const [x,y]=xy({x:track.x[i],y:track.y[i]});i?g.lineTo(x,y):g.moveTo(x,y);}g.closePath();g.stroke();for(const c of race.cars){if(c===own)continue;const [x,y]=xy(pose(c));g.fillStyle=c.dnf?'#888':c.e.mine?'#ffd166':c.pit?'rgba(111,168,255,.55)':'#6fa8ff';g.beginPath();g.arc(x,y,3.6,0,7);g.fill();g.strokeStyle='rgba(8,12,20,.9)';g.lineWidth=1.2;g.stroke();}{const [x,y]=xy(pose(own));g.fillStyle='rgba(255,76,84,.28)';g.beginPath();g.arc(x,y,9+2*Math.sin(performance.now()/260),0,7);g.fill();g.fillStyle='#ff3b3b';g.beginPath();g.arc(x,y,5.2,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=2;g.stroke();}
     }
     checkpoint();
-    if(race.done&&!reported){closePitDialog();checkpoint(true);reported=true;onFinish({race_commands:race.commands,laps:race.player_laps,duration:race.t-6,dnf:own.dnf});}
+    if(race.done&&!reported){closePitDialog();checkpoint(true);reported=true;onFinish({race_commands:race.commands,laps:race.player_laps,duration:race.t-6,dnf:own.dnf,race_result:race.result()});}
   }
   view.onTick=draw;draw(.01);
   return {race,pause(){paused=true;engine?.update({playing:false});},resume(){paused=false;engine?.resume();},destroy(){checkpoint(true);dead=true;closePitDialog();window.removeEventListener('pagehide',flushProgress);document.removeEventListener('visibilitychange',flushProgress);engine?.destroy();view.destroy();},showResult(m){
