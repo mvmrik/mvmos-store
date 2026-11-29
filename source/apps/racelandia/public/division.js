@@ -84,21 +84,45 @@ function phoneHudBuild(view,t){
   const toggle=cls=>{const on=!view.classList.contains(cls);view.classList.remove('ap-menu-open','ap-tw-open','ap-hud-open');if(on)view.classList.add(cls);};
   menu.addEventListener('click',()=>toggle('ap-menu-open'));
   ph.querySelector('.ap-ph-pos').addEventListener('click',()=>toggle('ap-tw-open'));
-  const tw=view.querySelector('.ap-tower');if(tw)tw.addEventListener('click',e=>{if(e.target.closest('.ap-tower-head')&&!e.target.closest('button'))view.classList.remove('ap-tw-open');});
+  const tw=view.querySelector('.ap-tower');
+  const hd=tw?.querySelector('.ap-tower-head');
+  if(hd&&!hd.querySelector('.ap-tw-close')){const x=document.createElement('button');x.type='button';x.className='ap-tw-close';x.textContent='✕';x.setAttribute('aria-label','×');x.addEventListener('click',e=>{e.stopPropagation();view.classList.remove('ap-tw-open');});hd.appendChild(x);}
+  if(tw)tw.addEventListener('click',e=>{if(e.target.closest('.ap-tower-head')&&!e.target.closest('button'))view.classList.remove('ap-tw-open');});
   panel.addEventListener('click',e=>{if(e.target.closest('button'))setTimeout(()=>view.classList.remove('ap-menu-open'),160);});
   const timer=view.querySelector('.ap-hud-t');
-  if(timer)timer.addEventListener('click',()=>toggle('ap-hud-open'));
+  if(timer){
+    ph._timerTap=e=>{
+      const current=timer.querySelector('.ap-sector-expanded');
+      const wasOpen=view.classList.contains('ap-hud-open');
+      const primary=timer.querySelector('.ap-sectors:not(.ap-mate-part)');
+      const mate=timer.querySelector('#h-mate-secs');
+      // The space beside the name and time belongs to the same row as the sector bars.
+      const onMate=e.target.closest('.ap-mate-part') ||
+        (e.target===timer && mate && primary && e.clientY>=primary.getBoundingClientRect().bottom);
+      const sectors=wasOpen&&current ? current : onMate ? mate : primary;
+      view.querySelector('.ap-rival-card.open')?.classList.remove('open');
+      current?.classList.remove('ap-sector-expanded');
+      toggle('ap-hud-open');
+      if(view.classList.contains('ap-hud-open'))sectors?.classList.add('ap-sector-expanded');
+    };
+    timer.addEventListener('click',ph._timerTap);
+  }
   return ph;
 }
 function phoneHudRestore(view,ph){
   for(const {el,parent,next} of (ph._moved||[]).slice().reverse())parent.insertBefore(el,next&&next.parentNode===parent?next:null);
   for(const n of ph._menu||[])n.remove();
-  view.querySelector('.ap-hud-t>.ap-ph-who')?.remove();
+  const timer=view.querySelector('.ap-hud-t');
+  timer?.removeEventListener('click',ph._timerTap);
+  timer?.querySelector('.ap-sector-expanded')?.classList.remove('ap-sector-expanded');
+  timer?.querySelector('.ap-ph-who:not(.ap-mate-part)')?.remove();view.querySelector('.ap-tw-close')?.remove();
   view.querySelector(':scope > .ap-phone-switch')?.remove();
   view.classList.remove('ap-has-laps','ap-has-team');
   view.style.removeProperty('--ap-team-height');
   ph.remove();view.classList.remove('ap-menu-open','ap-tw-open','ap-hud-open');
 }
+// the first three letters of a name, without its flag and never cutting a character in half
+const short=s=>Array.from(String(s||'').replace(/[\u{1F1E6}-\u{1F1FF}]/gu,'').trim()).slice(0,3).join('');
 export function phoneHud(view,t){
   if(!view)return false;
   let ph=view.querySelector(':scope>.ap-ph');
@@ -106,12 +130,12 @@ export function phoneHud(view,t){
   if(!ph)ph=phoneHudBuild(view,t);
   // the player's position and the first three letters of the name, from the classification itself
   const row=view.querySelector('.ap-tower .ap-order-row.watched:not(.ap-order-pin)')||view.querySelector('.ap-tower .ap-order-row.mine:not(.ap-order-pin)')||view.querySelector('.ap-tower .ap-order-row.mine');
-  const pos=row?.querySelector('b')?.textContent.trim()||'–',name=(row?.querySelector('span')?.textContent||'').trim().slice(0,3);
+  const pos=row?.querySelector('b')?.textContent.trim()||'–',name=short(row?.querySelector('span')?.textContent);
   // the small classification is in race order: the leader on top, the car being watched only marked in its place
   const order=[...view.querySelectorAll('.ap-tower .ap-order-row:not(.ap-order-pin)')]
     .filter(r=>r===row||!['pit','finished','dnf'].includes(r.dataset.trackStatus))
     .sort((a,b)=>Number(a.querySelector('b')?.textContent)-Number(b.querySelector('b')?.textContent));
-  const top=order[0]||row,topPos=top?.querySelector('b')?.textContent.trim()||'–',topName=((top?.querySelector('.ap-rival-name')||top?.querySelector('span'))?.textContent||'').trim().slice(0,3);
+  const top=order[0]||row,topPos=top?.querySelector('b')?.textContent.trim()||'–',topName=short((top?.querySelector('.ap-rival-name')||top?.querySelector('span'))?.textContent);
   const chip=ph.querySelector('.ap-ph-pos');
   chip.removeAttribute('title');chip.setAttribute('aria-label',topPos+' '+topName);chip.classList.toggle('watched',top===row);chip.setAttribute('aria-expanded',String(view.classList.contains('ap-tw-open')));
   const html=`<b>${esc(topPos)}</b><span>${esc(topName)}</span>`;
@@ -125,7 +149,7 @@ export function phoneHud(view,t){
     if(!button){button=document.createElement('button');button.type='button';runners.appendChild(button);}
     const driver=(entry.querySelector('.ap-rival-name')||entry.querySelector('span'))?.textContent.trim()||'';
     const rank=entry.querySelector('b')?.textContent.trim()||'–';
-    const html=`<b>${esc(rank)}</b><span>${esc(driver.slice(0,3))}</span>`;
+    const html=`<b>${esc(rank)}</b><span>${esc(short(driver))}</span>`;
     if(button._html!==html){button.innerHTML=html;button._html=html;}
     button.classList.toggle('watched',entry===row);button.title=driver;button.onclick=()=>{view.classList.add('ap-tw-open');entry.scrollIntoView({block:'nearest'});};
   });
@@ -142,7 +166,7 @@ export function phoneHud(view,t){
   }else switcher?.remove();
   // the lap timer on the right names its driver: position and three letters before the time
   const timer=view.querySelector('.ap-hud-t');
-  if(timer){let who=timer.querySelector(':scope>.ap-ph-who');
+  if(timer){let who=timer.querySelector(':scope>.ap-ph-who:not(.ap-mate-part)');
     if(!who){who=document.createElement('div');who.className='ap-ph-who';timer.insertBefore(who,timer.firstChild);}
     const w=pos+' '+name;if(who.textContent!==w)who.textContent=w;}
   // above the names of the classification: which lap it is and how long the session lasts (a race has its own status bar)

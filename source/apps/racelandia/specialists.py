@@ -97,7 +97,7 @@ def person(rnd, now):
 
 
 def _public_offer(o, now):
-    return dict(**D['name_source'].public(o), id=o['id'], role=o['role'], name=o['name'], age=int(age_of(o, now)), retire=o['retire'], level=round(o['level'], 1),
+    return dict(**D['name_source'].public(o), id=o['id'], role=o['role'], name=o['name'], age=int(age_of(o, now)), age_days=int((age_of(o, now) % 1) * 365), retire=o['retire'], level=round(o['level'], 1),
                 stars=stars(o, now), salary=salary(o, now), price=price(o, now), years=round(years_left(o, now), 1))
 
 
@@ -260,7 +260,7 @@ def daily_cost(conn, pid):
 
 def public_member(row, p, now, regen_rate):
     m = member_at(p, now, regen_rate)
-    return dict(**D['name_source'].public(p), id=row['id'], role=row['role'], name=p['name'], age=int(age_of(p, now)), retire=p['retire'], years=round(years_left(p, now), 1),
+    return dict(**D['name_source'].public(p), id=row['id'], role=row['role'], name=p['name'], age=int(age_of(p, now)), age_days=int((age_of(p, now) % 1) * 365), retire=p['retire'], years=round(years_left(p, now), 1),
                 level=round(p['level'], 2), energy=math.floor(m['energy'] * 100) / 100, salary=salary(p, now), stars=stars(p, now),
                 headroom=round(max(0.0, p['potential'] - p['level']), 1))
 

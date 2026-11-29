@@ -244,7 +244,7 @@ function focus(box, tr, done, d = 0) {
 function composure(box, tr, done, d = 0) {
   const S = stage(box, .85), { g, W, H } = S;
   const N = 6, LIMIT = 3;
-  let th = 0, om = 0, ptr = 0, wait = 1.4, evT = -1, calm = 0, times = [], note = '', noteT = 0, finished = false;
+  let th = 0, om = 0, ptr = 0, wait = 1.4, evT = -1, calm = 0, times = [], kicks = [], note = '', noteT = 0, finished = false;
   const K = keysOf();
   // steer by holding the side the nose should turn towards: ← → or the left or right half of the screen
   const down = e => { ptr = S.pt(e).x < W / 2 ? -1 : 1; }, up = () => { ptr = 0; };
@@ -255,7 +255,7 @@ function composure(box, tr, done, d = 0) {
     noteT = Math.max(0, noteT - dt);
     if (evT < 0) {
       wait -= dt;
-      if (wait <= 0 && times.length < N) { evT = 0; calm = 0; om += (Math.random() < .5 ? -1 : 1) * rnd(55, 95) * (1 + .5 * d); }
+      if (wait <= 0 && times.length < N) { const kick = rnd(55, 95) * (1 + .5 * d); evT = 0; calm = 0; kicks.push(Math.round(kick * 10) / 10); om += (Math.random() < .5 ? -1 : 1) * kick; }
     } else {
       evT += dt;
       if (Math.abs(th) < 6 / (1 + .4 * d) && Math.abs(om) < 14 / (1 + .4 * d)) calm += dt; else calm = 0;
@@ -263,7 +263,7 @@ function composure(box, tr, done, d = 0) {
         const took = calm >= .35 ? Math.max(.2, evT - calm) : LIMIT;
         times.push(Math.round(took * 100) / 100); note = took >= LIMIT ? '✗' : took.toFixed(2) + ' s'; noteT = 1.1; evT = -1; wait = rnd(1.2, 2.2);
         beep(took < 1.5 ? 650 : 250, .08, .05);
-        if (times.length >= N && !finished) { finished = true; done({ times }); }
+        if (times.length >= N && !finished) { finished = true; done({ times, kicks }); }
       }
     }
     th = clamp(th, -75, 75);
@@ -309,7 +309,7 @@ function tyreCare(box, tr, done, d = 0) {
   return { destroy() { stop(); K.off(); S.c.removeEventListener('pointerdown', zone); window.removeEventListener('pointerup', rel); } };
 }
 
-// ── wet: five practice stops, the sixth counts ───────────────────────────────
+// ── wet: six stops in different rain, the average error counts ───────────────────────────────
 function wet(box, tr, done, d = 0) {
   const S = stage(box, .62), { g, W, H } = S;
   const V = 60 * (1 + .25 * d), D0 = 560, TS = 2, MPX = .56, CARX = 60;
@@ -347,7 +347,7 @@ function wet(box, tr, done, d = 0) {
     g.fillStyle = '#ff5a4d'; g.fillRect(CARX, roadY - 11, 46, 22); g.fillStyle = '#fff'; g.fillRect(CARX + 30, roadY - 5, 10, 10);
     g.strokeStyle = 'rgba(160,200,255,.55)'; g.lineWidth = 1; const drops = Math.round(rain * 2.2); for (let i = 0; i < drops; i++) { const x = (i * 53.7 + performance.now() * .35) % W, y = (i * 97.3 + performance.now() * .9) % H; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 3, y + 9); g.stroke(); }
     text(g, tr('ap_tg_wet_rain', { n: rain }), 80, 22, 16, '#bcd7ff');
-    text(g, k < 5 ? tr('ap_tg_wet_practice', { n: k + 1 }) : tr('ap_tg_wet_final'), W - 90, 22, 14, k < 5 ? '#aab4c8' : '#ffd166');
+    text(g, tr('ap_tg_wet_practice', { n: Math.min(k + 1, rains.length) }), W - 90, 22, 14, '#aab4c8');
     text(g, msg, W / 2, 232, 26, '#e8ecf4');
     text(g, tr('ap_tg_wet_hint'), W / 2, 262, 12, '#8a95ab', 'center', '500');
   });

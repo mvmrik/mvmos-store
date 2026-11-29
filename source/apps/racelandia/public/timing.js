@@ -2,7 +2,7 @@
 // Sector colours are always relative to the bests that exist right now: purple belongs to
 // the single fastest sector of the whole session (the player and the field), green to the
 // driver's own best sector, and a faster time later takes the colour away from the older one.
-function overallBests(field, ownMarks, time, offset = 0) {
+function overallBests(field, ownMarks, time, offset = 0, mateMarks = []) {
   const out = [null, null, null];
   const consider = (i, value, at, who, key) => {
     if (!(value > 0) || at > time + 1e-6) return;
@@ -10,6 +10,8 @@ function overallBests(field, ownMarks, time, offset = 0) {
     if (!b || value < b.time - 1e-9 || (Math.abs(value - b.time) <= 1e-9 && at < b.at)) out[i] = { time: value, at, who, key };
   };
   for (const m of ownMarks) if (m.valid) consider(m.sec, m.time, m.t, 'player', m.lap);
+  // the team's other car in the same session counts as well: its fastest sector can be the purple one
+  for (const m of mateMarks) if (m.valid) consider(m.sec, m.time, m.t, 'mate', m.lap);
   for (const r of field || []) for (const l of r.laps) if (l.valid && Array.isArray(l.sectors)) {
     let at = (l.start ?? l.at - l.time) + offset;
     l.sectors.forEach((v, i) => { at += v; consider(i, v, at, r.id, l.at); });
@@ -36,7 +38,7 @@ export function qualifyingTiming(run, time, lap, baseline = {}) {
     marks.push({ ...e, valid });
   }
   const own = baseline.own || null;
-  const overall = withOwn(overallBests(baseline.field, marks, time, baseline.offset || 0), own);
+  const overall = withOwn(overallBests(baseline.field, marks, time, baseline.offset || 0, (baseline.mates || []).flat()), own);
   const personal = [0, 1, 2].map(i => marks.filter(m => m.valid && m.sec === i).reduce((b, m) => !b || m.time < b.time - 1e-9 || (Math.abs(m.time - b.time) <= 1e-9 && m.t < b.t) ? m : b, null));
   const colors = {};
   for (const m of marks) {
@@ -85,7 +87,7 @@ export function sessionClassification(field,elapsed,player,best,own=[],teammates
   });
   rows.push({pid:playerId,name:player,best:Number.isFinite(best)&&best>0?best:null,mine:true});
   // the team's other car stands in the garage: its best of this session so far, if it has run
-  for(const t of teammates)rows.push({pid:t.id,name:t.name,best:Number.isFinite(t.best)&&t.best>0?t.best:null,mine:false,teammate:true,compound:t.compound,status:t.status||'pit',cells:[]});
+  for(const t of teammates)rows.push({pid:t.id,name:t.name,best:Number.isFinite(t.best)&&t.best>0?t.best:null,mine:false,teammate:true,compound:t.compound,status:t.status||'pit',cells:t.cells||[]});
   rows.sort((a,b)=>(a.best??Infinity)-(b.best??Infinity)||String(a.pid).localeCompare(String(b.pid)));
   const lead=rows.find(r=>r.best!=null)?.best;
   return rows.map((r,i)=>({...r,position:i+1,gap:lead!=null&&r.best!=null?r.best-lead:null,toPlayer:best!=null&&r.best!=null?r.best-best:null}));

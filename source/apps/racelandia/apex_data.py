@@ -394,7 +394,7 @@ def public_driver(d: dict) -> dict:
     return {
         **name_source.public(d),
         "character":dict(d.get("character") or {}) if d["has_driver"] else {},
-        "name": d["name"] if d["has_driver"] else "", "age": d["age"] if d["has_driver"] else None,
+        "name": d["name"] if d["has_driver"] else "", "age": d["age"] if d["has_driver"] else None, "age_days": int(((time.time()-d["age_origin"])/AGE_YEAR_SECONDS % 1)*365) if d["has_driver"] and d.get("age_origin") else 0,
         "start_reaction_ms":round(training_rules.start_delay(d["skills"]["reaction"],d["energy"])*1000), "driving_energy_factor":training_rules.driving_energy(1,d["skills"]["fitness"]),
         "car_level":d["car_level"] if d["has_car"] else 0, "has_driver": bool(d["has_driver"]), "has_car": bool(d["has_car"]), "pilot_id": d["pilot_id"], "car_id": d["car_id"],
         "aging": d["has_driver"] and d["age"] >= 32, "skills": {k: round(sk[k], 2) for k in SKILLS} if d["has_driver"] else {},
@@ -2436,16 +2436,17 @@ def public_own(own) -> dict | None:
         return None
     host = tracks.hosting(own)
     out = {k: own[k] for k in ("id", "name", "lat", "lon", "points", "width", "runoff", "sectors", "start", "length", "corners", "cost",
-                               "seats", "seats_cost", "ref", "ctrl", "grandstands") if k in own}
+                               "seats", "seats_cost", "ref", "ctrl", "grandstands", "stands") if k in own}
     out.update(venue_bounds=grandstands.bounds(own),host=host, value=tracks.value(own), upkeep=tracks.maintenance_per_day(own))
     return out
 
 
-def own_quote(d: dict, ctrl, width, seats) -> dict:
-    q = tracks.quote(ctrl, width, seats)
-    demolition = int(round(tracks.value(d["own"]) * tracks.DEMOLITION / 1000.0)) * 1000 if d.get("own") else 0
-    q["demolition"] = demolition
-    q["total"] = q["cost"] + q["seats_cost"] + demolition
+def own_quote(d: dict, ctrl, width, stands) -> dict:
+    q = tracks.quote(ctrl, width, stands)
+    q.pop("pieces", None)
+    credit = tracks.value(d["own"]) if d.get("own") else 0   # the current circuit with its stands counts toward the new one; only the increase is paid
+    q["credit"] = credit
+    q["total"] = max(0, q["cost"] + q["seats_cost"] - credit)
     q["budget"] = d["budget"]
     return q
 
@@ -2458,19 +2459,18 @@ def own_verify(d: dict, ctrl, width) -> dict:
     return tracks.drive_check(q)
 
 
-def own_build(player_id: str, ctrl, width, seats, name, lat, lon):
+def own_build(player_id: str, ctrl, width, stands, name, lat, lon):
     """Build (or rebuild) the own circuit. Returns an error code or None."""
     d = get_driver(player_id)
     lat, lon = _coord(lat, -90, 90), _coord(lon, -180, 180)
     if lat is None or lon is None:
         return "location"
-    if any(tracks.clean_seats(seats).values()): return "stand_invalid"
-    q = own_quote(d, ctrl, width, {})
+    q = own_quote(d, ctrl, width, stands)
     if not q["ok"]:
         return q["error"]
     if d["budget"] < q["total"]:
         return "budget"
-    own, error = tracks.make_own(ctrl, width, seats, name, lat, lon)    # runs the simulator: a few seconds, no money taken yet
+    own, error = tracks.make_own(ctrl, width, stands, name, lat, lon)    # runs the simulator: a few seconds, no money taken yet
     if error:
         return error
     conn = _connect()
@@ -2480,18 +2480,20 @@ def own_build(player_id: str, ctrl, width, seats, name, lat, lon):
         if conn.execute("SELECT 1 FROM career_session WHERE player_id=? AND status=0", (player_id,)).fetchone():
             return "busy"
         _settle_track_upkeep(conn,row)
-        demolition = int(round(tracks.value(row["own"]) * tracks.DEMOLITION / 1000.0)) * 1000 if row.get("own") else 0
-        total = own["cost"] + own["seats_cost"] + demolition
+        credit = tracks.value(row["own"]) if row.get("own") else 0   # only the increase over the current circuit and stands is paid, a cheaper one costs nothing and refunds nothing
+        total = max(0, own["cost"] + own["seats_cost"] - credit)
         if row["budget"] < total:
             return "budget"
         key = tkey(player_id, tracks.OWN)
-        for table in ("lap_log", "laps"):
-            try:
-                conn.execute(f"DELETE FROM {table} WHERE player_id=? AND track=?", (player_id, key))
-            except sqlite3.Error:
-                pass
         setups = dict(row["setups"])
-        setups.pop(tracks.OWN, None)
+        before = row.get("own") or {}
+        if not (before.get("ctrl") == own["ctrl"] and before.get("width") == own["width"]):   # only stands changed: the lap times and the setup still hold
+            for table in ("lap_log", "laps"):
+                try:
+                    conn.execute(f"DELETE FROM {table} WHERE player_id=? AND track=?", (player_id, key))
+                except sqlite3.Error:
+                    pass
+            setups.pop(tracks.OWN, None)
         team.note(conn,player_id,"track_build")
         conn.execute("UPDATE driver SET budget=budget-?, own=?, setups=?, maint_at=? WHERE player_id=?",
                      (total, json.dumps(own), json.dumps(setups), time.time(), player_id))
@@ -2499,20 +2501,6 @@ def own_build(player_id: str, ctrl, width, seats, name, lat, lon):
     finally:
         conn.close()
     return None
-
-
-def stands_quote(d, raw):
-    own = d.get('own')
-    if not own: return {'ok':False,'error':'no_track'}
-    layout,error = grandstands.validate(raw,own)
-    if error: return {'ok':False,'error':error}
-    seats=grandstands.totals(layout)
-    value=tracks.seats_cost(seats)
-    if value>2**53-1: return {'ok':False,'error':'stand_invalid'}
-    projected=dict(own,grandstands=layout,seats=seats,seats_cost=value)
-    price=grandstands.invoice(own,layout,tracks.SEAT_COST)
-    return dict(ok=True,error=None,grandstands=layout,seats=seats,price=price,
-                upkeep=tracks.maintenance_per_day(projected),host=tracks.hosting(projected),budget=d['budget'])
 
 
 def _settle_track_upkeep(conn,row):
@@ -2524,27 +2512,6 @@ def _settle_track_upkeep(conn,row):
             conn.execute('UPDATE driver SET budget=budget-? WHERE player_id=?',(due,row['player_id']))
             row['budget']-=due
     conn.execute('UPDATE driver SET maint_at=? WHERE player_id=?',(now,row['player_id']))
-
-
-def own_stands(player_id: str, layout):
-    """Pay for added capacity and save validated physical placements atomically. Demolition has no refund."""
-    get_driver(player_id)
-    conn = _connect()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-        row = _load_for_update(conn,player_id)
-        if _busy(conn,player_id): return 'busy'
-        q=stands_quote(row,layout)
-        if not q['ok']: return q['error']
-        _settle_track_upkeep(conn,row)
-        if row['budget']<q['price']: return 'budget'
-        own=dict(row['own'],grandstands=q['grandstands'],seats=q['seats'],seats_cost=tracks.seats_cost(q['seats']))
-        team.note(conn,player_id,'grandstands')
-        conn.execute('UPDATE driver SET budget=budget-?,own=? WHERE player_id=?',
-                     (q['price'],json.dumps(own),player_id))
-        conn.commit()
-        return None
-    finally: conn.close()
 
 
 def circuit_menu(d: dict) -> list:

@@ -120,7 +120,7 @@ def roster(conn, d):
     pilots=[]
     for r in conn.execute('SELECT * FROM team_pilot WHERE player_id=? ORDER BY created,id',(pid,)):
         p=pilot_at(json.loads(r['profile']),now,regen)
-        pilots.append(dict(**D['name_source'].public(p),id=r['id'],name=p['name'],age=p['age'],overall=round(sum(p['skills'].values())/len(D['SKILLS']),1),
+        pilots.append(dict(**D['name_source'].public(p),id=r['id'],name=p['name'],age=p['age'],age_days=int(((now-p['age_origin'])/D['AGE_YEAR_SECONDS']%1)*365),overall=round(sum(p['skills'].values())/len(D['SKILLS']),1),
                            energy=p['energy'],salary=salary(p),stars=round(min(5,max(1,2+(sum(p["potential"].values())/len(D["SKILLS"])-70)/8)),1)))
     return dict(cars=cars,pilots=pilots,active_car=d['car_id'],active_pilot=d['pilot_id'],team_name=d.get('team_name',''))
 
@@ -241,7 +241,7 @@ def new_offer(pid,cap=98):
     overall=sum(skills.values())/len(skills);headroom=sum(potential[k]-skills[k] for k in skills)/len(skills)
     person=D['name_source'].person(rnd)
     ident=uuid.uuid4().hex
-    return dict(id=ident,youth_version=1,cap=int(cap//5*5),**person,age=age,skills=skills,potential=potential,
+    return dict(id=ident,youth_version=1,cap=int(cap//5*5),**person,age=age,age_days=0,skills=skills,potential=potential,
                 character={k:rnd.randint(0,100) for k in ('aggression','defence','patience')},
                 overall=round(overall,1),stars=round(min(5,max(1,2+(sum(potential.values())/len(potential)-70)/8)),1),
                 price=int(round((20000+overall**2*45+headroom*2500)/1000)*1000),salary=salary({'skills':skills}))

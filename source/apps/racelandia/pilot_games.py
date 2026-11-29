@@ -104,7 +104,7 @@ def metric(game, res):
         return None if errs is None else sum(abs(e) for e in errs) / len(errs)
     if game == 'wet':
         errs = _list(res, 'errors', 6, -400, 400, 400)
-        return None if errs is None else abs(errs[5])           # five practice runs, the sixth counts
+        return None if errs is None else sum(abs(e) for e in errs) / len(errs)   # every stop counts, as in braking
     if game in ('cornering', 'traction', 'focus', 'tyreCare', 'feedback'):
         value = res.get('error')
         if value is None:
@@ -118,11 +118,23 @@ def metric(game, res):
         return min(abs(x - goal) for x in stops) / 1000.0        # the best stop counts, in seconds off target
     if game == 'composure':
         times = _list(res, 'times', 6, 0, 6, 6)
-        return None if times is None else sum(times) / len(times)
+        if times is None:
+            return None
+        # A bigger kick takes longer to catch whatever the driver does, so each time is moved to the
+        # average kick (75): a lucky small kick no longer flatters it and a big one no longer punishes it.
+        # A slide that was not caught (the 3 s limit) stays at the limit.
+        kicks = _list(res, 'kicks', 6, 40, 150, COMPOSURE_KICK)
+        kicks = kicks or [COMPOSURE_KICK] * 6
+        times = [t if t >= 3 else max(.2, min(3.0, t - COMPOSURE_SLOPE * (k - COMPOSURE_KICK))) for t, k in zip(times, kicks)]
+        return sum(times) / len(times)
     if game == 'fitness':
         taps = _list(res, 'buckets', 6, 0, 1000, 0)
         return None if taps is None else sum(taps) / 60.0         # taps per second over the whole minute
     return None
+
+
+COMPOSURE_KICK = 75.0       # the middle of the random kicks (55-95)
+COMPOSURE_SLOPE = .0135    # extra seconds a human needs for each extra unit of kick
 
 
 def curve(x):

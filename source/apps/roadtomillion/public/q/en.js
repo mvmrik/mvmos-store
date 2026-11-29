@@ -24244,5 +24244,284 @@
    "The Tulip Tantrum",
    "The Satoshi Sneeze"
   ]
+ },
+ "q2695": {
+  "q": "Which famous painting did Vincenzo Peruggia steal from the Louvre in Paris in 1911 and hide in his apartment for two years?",
+  "a": [
+   "Mona Lisa",
+   "The Raft of the Medusa",
+   "Liberty Leading the People",
+   "The Wedding at Cana"
+  ]
+ },
+ "q2696": {
+  "q": "Under what alias did the unidentified man who hijacked a Boeing 727 in the US in 1971 and parachuted out with 200,000 dollars buy his ticket?",
+  "a": [
+   "Dan Cooper",
+   "John Doe",
+   "Frank Morris",
+   "George Metesky"
+  ]
+ },
+ "q2697": {
+  "q": "Which shoemaker gained notoriety in Germany in 1906 by posing as a Prussian army officer and seizing the municipal treasury of Köpenick?",
+  "a": [
+   "Wilhelm Voigt",
+   "Matthias Kneißl",
+   "Karl Denke",
+   "Fritz Haarmann"
+  ]
+ },
+ "q2698": {
+  "q": "Which Irishman attempted to steal the Crown Jewels of England from the Tower of London in 1671 and was subsequently pardoned by King Charles II?",
+  "a": [
+   "Thomas Blood",
+   "Dick Turpin",
+   "Jack Sheppard",
+   "Jonathan Wild"
+  ]
+ },
+ "q2699": {
+  "q": "Which stone, used for centuries in the coronation of Scottish and British monarchs, was stolen from Westminster Abbey by Scottish students on Christmas Day 1950?",
+  "a": [
+   "Stone of Scone",
+   "Rosetta Stone",
+   "Blarney Stone",
+   "Black Stone"
+  ]
+ },
+ "q2700": {
+  "q": "Which famous Paris landmark did con artist Victor Lustig pretend to be authorized to sell for scrap metal in 1925?",
+  "a": [
+   "Eiffel Tower",
+   "Arc de Triomphe",
+   "Louvre Pyramid",
+   "Luxor Obelisk"
+  ]
+ },
+ "q2701": {
+  "q": "Which dog sniffed out the stolen FIFA World Cup trophy wrapped in newspaper under a hedge in London in 1966?",
+  "a": [
+   "Pickles",
+   "Laika",
+   "Hachiko",
+   "Rin Tin Tin"
+  ]
+ },
+ "q2702": {
+  "q": "How much money in yen did a man disguised as a motorcycle policeman steal from a bank transport car in Tokyo in December 1968 without firing a shot?",
+  "a": [
+   "300 million yen",
+   "100 million yen",
+   "500 million yen",
+   "1 billion yen"
+  ]
+ },
+ "q2703": {
+  "q": "In which US city did thieves disguised as police officers steal 13 artworks worth hundreds of millions of dollars from the Isabella Stewart Gardner Museum in 1990?",
+  "a": [
+   "Boston",
+   "New York",
+   "Chicago",
+   "Philadelphia"
+  ]
+ },
+ "q2704": {
+  "q": "Which Belgian city's Diamond Center was robbed in 2003 by a gang led by Leonardo Notarbartolo, who bypassed ten layers of security to steal over 100 million dollars in gems?",
+  "a": [
+   "Antwerp",
+   "Brussels",
+   "Bruges",
+   "Ghent"
+  ]
+ },
+ "q2705": {
+  "q": "How many million British pounds were stolen in the 1963 Great Train Robbery in Buckinghamshire, England?",
+  "a": [
+   "2.6 million pounds",
+   "10 million pounds",
+   "500,000 pounds",
+   "15 million pounds"
+  ]
+ },
+ "q2706": {
+  "q": "From which London deposit company did an elderly gang of thieves tunnel through a concrete wall to steal millions in valuables over the Easter weekend of 2015?",
+  "a": [
+   "Hatton Garden Safe Deposit",
+   "Bishopsgate Safe Deposit",
+   "Knightsbridge Safe Deposit",
+   "Mayfair Vaults"
+  ]
+ },
+ "q2707": {
+  "q": "Which French criminal tunneled from the sewers into a Société Générale bank vault in Nice in 1976 and left a note reading 'Without weapons, without hatred, without violence'?",
+  "a": [
+   "Albert Spaggiari",
+   "Jacques Mesrine",
+   "René la Canne",
+   "François Besse"
+  ]
+ },
+ "q2708": {
+  "q": "In which Swedish city did a 1973 bank robbery give rise to the psychological term 'Stockholm syndrome'?",
+  "a": [
+   "Stockholm",
+   "Gothenburg",
+   "Malmö",
+   "Uppsala"
+  ]
+ },
+ "q2709": {
+  "q": "Which painting by Edvard Munch was stolen from the National Gallery in Oslo on the opening day of the 1994 Winter Olympics in Lillehammer?",
+  "a": [
+   "The Scream",
+   "Madonna",
+   "The Sick Child",
+   "Vampire"
+  ]
+ },
+ "q2710": {
+  "q": "Which British train robber escaped from Wandsworth Prison in 1965 and lived as a fugitive in Brazil for over three decades?",
+  "a": [
+   "Ronnie Biggs",
+   "Bruce Reynolds",
+   "Buster Edwards",
+   "Charlie Wilson"
+  ]
+ },
+ "q2711": {
+  "q": "In which Brazilian city did thieves dig a 78-meter tunnel into a Central Bank vault in August 2005 and steal over 164 million reais?",
+  "a": [
+   "Fortaleza",
+   "Recife",
+   "Salvador",
+   "Manaus"
+  ]
+ },
+ "q2712": {
+  "q": "Which 19th-century American stagecoach robber left polite poems signed 'the PO8' at the scenes of his holdups in California?",
+  "a": [
+   "Black Bart",
+   "Jesse James",
+   "Billy the Kid",
+   "Butch Cassidy"
+  ]
+ },
+ "q2713": {
+  "q": "Which American fugitive gained folk-hero status in the Pacific Northwest from 2008 to 2010 by stealing small aircraft, cars, and boats while barefoot?",
+  "a": [
+   "Colton Harris-Moore",
+   "Eric Rudolph",
+   "Christopher Knight",
+   "Ted Kaczynski"
+  ]
+ },
+ "q2714": {
+  "q": "Which toy whistle, once included in Cap'n Crunch cereal boxes, inspired the nickname of telephone hobbyist John Draper?",
+  "a": [
+   "Bo'sun whistle",
+   "Harmonica",
+   "Kazoo",
+   "Slide whistle"
+  ]
+ },
+ "q2715": {
+  "q": "Which 1971 bank burglary in London became famous because amateur radio operators overheard the thieves' walkie-talkie conversations on the roof?",
+  "a": [
+   "Baker Street robbery",
+   "Hatton Garden robbery",
+   "Brink's-Mat robbery",
+   "Securitas depot robbery"
+  ]
+ },
+ "q2716": {
+  "q": "Which prolific French art thief stole over 230 artworks from European museums in the 1990s and 2000s simply to admire them in his mother's attic rather than sell them?",
+  "a": [
+   "Stéphane Breitwieser",
+   "Vincenzo Peruggia",
+   "Vjeran Tomic",
+   "Octave Durham"
+  ]
+ },
+ "q2717": {
+  "q": "Which work did Charles Dickens give to his solicitor Thomas Mitton as a red-bound handwritten manuscript after it was published in December 1843?",
+  "a": [
+   "A Christmas Carol",
+   "Oliver Twist",
+   "Great Expectations",
+   "David Copperfield"
+  ]
+ },
+ "q2718": {
+  "q": "Which 1983 London airport warehouse heist, originally intended to steal 3 million pounds in cash, accidentally netted three tons of gold bullion instead?",
+  "a": [
+   "Brink's-Mat robbery",
+   "Securitas depot robbery",
+   "Hatton Garden robbery",
+   "Baker Street robbery"
+  ]
+ },
+ "q2719": {
+  "q": "Which pair of red footwear worn by Judy Garland in the 1939 film 'The Wizard of Oz' was stolen from a Minnesota museum in 2005 and recovered by the FBI 13 years later?",
+  "a": [
+   "Ruby slippers",
+   "Glass slippers",
+   "Silver shoes",
+   "Golden sandals"
+  ]
+ },
+ "q2720": {
+  "q": "Which Rembrandt portrait has been stolen and recovered from London's Dulwich Picture Gallery four times, earning it the nickname 'the Takeaway Rembrandt'?",
+  "a": [
+   "Jacob de Gheyn III",
+   "The Night Watch",
+   "The Anatomy Lesson",
+   "The Storm on the Sea of Galilee"
+  ]
+ },
+ "q2721": {
+  "q": "At which English money depot did a gang stage Britain's largest cash robbery in February 2006 by abducting the manager's family and stealing 53 million pounds?",
+  "a": [
+   "Securitas depot in Tonbridge",
+   "Brink's-Mat warehouse",
+   "Northern Bank in Belfast",
+   "Knightsbridge Safe Deposit"
+  ]
+ },
+ "q2722": {
+  "q": "Which former NASA intern stole a safe containing lunar rock samples from the Johnson Space Center in Houston in 2002 and spread them on a bed with his girlfriend?",
+  "a": [
+   "Thad Roberts",
+   "Gary McKinnon",
+   "Robert Hanssen",
+   "Harold Nicholson"
+  ]
+ },
+ "q2723": {
+  "q": "Which famous American computer hacker evaded the FBI for over two years in the 1990s before being arrested in Raleigh, North Carolina, in 1995?",
+  "a": [
+   "Kevin Mitnick",
+   "Adrian Lamo",
+   "Kevin Poulsen",
+   "Robert Tappan Morris"
+  ]
+ },
+ "q2724": {
+  "q": "Which famous golden-era silent film star's corpse was stolen from a Swiss cemetery in 1978 by two mechanics demanding a ransom from his widow?",
+  "a": [
+   "Charlie Chaplin",
+   "Buster Keaton",
+   "Harold Lloyd",
+   "Rudolph Valentino"
+  ]
+ },
+ "q2725": {
+  "q": "In which Canadian province did thieves pump over 3,000 tons of maple syrup worth 18.7 million Canadian dollars out of a strategic reserve warehouse in 2011 and 2012?",
+  "a": [
+   "Quebec",
+   "Ontario",
+   "New Brunswick",
+   "Nova Scotia"
+  ]
  }
 }

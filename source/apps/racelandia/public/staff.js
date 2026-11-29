@@ -30,7 +30,7 @@ function memberCard(c, car, pos, member) {
   const stars = '★'.repeat(Math.floor(member.stars)) + (member.stars % 1 >= 0.5 ? '½' : '') + '☆'.repeat(Math.max(0, 5 - Math.ceil(member.stars)));
   return `<div class="ap-card ap-crew-card"><div class="ap-bar"><h3>${c.esc(c.t('ap_pos_' + pos.id))}</h3><span class="ap-crew-tag">${c.esc(c.t('ap_crew_group_' + pos.group))}</span></div>
     <div class="ap-crew-who"><b>${c.esc(personName(c, member))}</b><span class="ap-stars">${stars}</span></div>
-    <p class="ap-hint">${c.esc(c.t('ap_age', { n: member.age }))} · ${c.esc(c.t('ap_crew_fit'))} <b>${Math.round(member.level)}%</b> · ${c.esc(c.t('ap_daily_salary'))}: <b>${c.money(member.salary)}</b></p>
+    <p class="ap-hint">${c.esc(c.t(member.age_days!=null?'ap_age_days':'ap_age',{n:member.age,d:member.age_days}))} · ${c.esc(c.t('ap_crew_fit'))} <b>${Math.round(member.level)}%</b> · ${c.esc(c.t('ap_daily_salary'))}: <b>${c.money(member.salary)}</b></p>
     <div class="ap-skills">${skillBars(c, member, pos)}</div>
     <div class="ap-set-h"><span>${c.esc(c.t('ap_driver_energy_label'))}</span><output>${Math.floor(member.energy)}%</output></div><div class="ap-meter ap-energy"><i style="width:${member.energy}%"></i></div>
     <p class="ap-hint">${c.esc(c.t('ap_crew_drill_skills'))}</p><div class="ap-tags ap-crew-trained">${trained.map(([k,w])=>`<span class="${w>=.3 ? 'key' : ''}">${c.esc(c.t('ap_k_'+k))} ×${w}</span>`).join('')}</div><div class="ap-crew-actions"><button class="ap-btn ap-sm" data-crew-train="${c.esc(game)}" data-member="${c.esc(member.id)}" ${member.energy >= c.G.crew.train_energy && !busy && c.G.training_hall?.remaining ? '' : 'disabled'}>${c.esc(c.t('ap_train'))}<small>⚡ ${c.G.crew.train_energy}%</small></button>
@@ -42,7 +42,7 @@ function offerCard(c, car, pos, offers) {
   const busy = !!c.G.career.active_session, budget = c.G.driver.budget;
   const rows = offers.map(o => {
     const stars = '★'.repeat(Math.floor(o.stars)) + (o.stars % 1 >= 0.5 ? '½' : '') + '☆'.repeat(Math.max(0, 5 - Math.ceil(o.stars)));
-    return `<div class="ap-offer"><div><b>${c.esc(personName(c, o))}</b> <span class="ap-stars">${stars}</span><div class="ap-hint">${c.esc(c.t('ap_age', { n: o.age }))} · ${c.esc(c.t('ap_crew_fit'))} ${Math.round(o.level)}% · ${c.esc(c.t('ap_overall'))} ${o.overall.toFixed(1)}</div>
+    return `<div class="ap-offer"><div><b>${c.esc(personName(c, o))}</b> <span class="ap-stars">${stars}</span><div class="ap-hint">${c.esc(c.t(o.age_days!=null?'ap_age_days':'ap_age',{n:o.age,d:o.age_days}))} · ${c.esc(c.t('ap_crew_fit'))} ${Math.round(o.level)}% · ${c.esc(c.t('ap_overall'))} ${o.overall.toFixed(1)}</div>
       <div class="ap-hint">${c.esc(c.t('ap_daily_salary'))}: ${c.money(o.salary)}</div></div>
       <button class="ap-btn ap-sm" data-crew-hire="${c.esc(o.id)}" data-position="${c.esc(pos.id)}" ${!busy && budget >= o.price ? '' : 'disabled'}>${c.esc(c.t('ap_crew_hire'))} · ${c.money(o.price)}</button></div>`;
   }).join('');
@@ -113,7 +113,7 @@ function specialistCard(c, role, m, offers) {
   const title = `<div class="ap-bar"><h3>${ROLE_ICON[role]} ${c.esc(c.t('ap_role_' + role))}</h3><span class="ap-crew-tag">${c.esc(c.t('ap_spec_alone'))}</span></div>`;
   if (!m) {
     const rows = offers.map(o => `<div class="ap-offer"><div><b>${c.esc(personName(c, o))}</b> <span class="ap-stars">${stars(o.stars)}</span>
-      <div class="ap-hint">${c.esc(c.t('ap_age', { n: o.age }))} · ${c.esc(c.t('ap_spec_retires', { n: o.retire }))} · ${c.esc(c.t('ap_spec_level'))} ${Math.round(o.level)}</div>
+      <div class="ap-hint">${c.esc(c.t(o.age_days!=null?'ap_age_days':'ap_age',{n:o.age,d:o.age_days}))} · ${c.esc(c.t('ap_spec_retires', { n: o.retire }))} · ${c.esc(c.t('ap_spec_level'))} ${Math.round(o.level)}</div>
       <div class="ap-hint">${c.esc(c.t('ap_daily_salary'))}: ${c.money(o.salary)}</div></div>
       <button class="ap-btn ap-sm" data-spec-hire="${c.esc(o.id)}" data-role="${c.esc(role)}" ${!busy && c.G.driver.budget >= o.price ? '' : 'disabled'}>${c.esc(c.t('ap_crew_hire'))} · ${c.money(o.price)}</button></div>`).join('');
     return `<div class="ap-card ap-crew-card empty">${title}<p class="ap-hint">${c.esc(c.t('ap_role_' + role + '_does'))}</p><p class="ap-warn">${c.esc(c.t('ap_fx0_' + role))}</p>${rows || `<p class="ap-hint">${c.esc(c.t('ap_crew_no_offers'))}</p>`}</div>`;
@@ -122,7 +122,7 @@ function specialistCard(c, role, m, offers) {
   return `<div class="ap-card ap-crew-card">${title}
     <div class="ap-crew-who"><b>${c.esc(personName(c, m))}</b><span class="ap-stars">${stars(m.stars)}</span></div>
     <p class="ap-hint">${c.esc(c.t('ap_role_' + role + '_does'))}</p>
-    <p class="ap-hint">${c.esc(c.t('ap_age', { n: m.age }))} · ${c.esc(c.t('ap_spec_retires', { n: m.retire }))} · ${c.esc(c.t('ap_spec_years', { n: Math.floor(m.years) }))} · ${c.esc(c.t('ap_daily_salary'))}: <b>${c.money(m.salary)}</b></p>
+    <p class="ap-hint">${c.esc(c.t(m.age_days!=null?'ap_age_days':'ap_age',{n:m.age,d:m.age_days}))} · ${c.esc(c.t('ap_spec_retires', { n: m.retire }))} · ${c.esc(c.t('ap_spec_years', { n: Math.floor(m.years) }))} · ${c.esc(c.t('ap_daily_salary'))}: <b>${c.money(m.salary)}</b></p>
     <div class="ap-set-h"><label>${c.esc(c.t('ap_spec_level'))}</label><output>${m.level.toFixed(1)}</output></div><div class="ap-meter"><i style="width:${Math.min(100, m.level)}%;background:${c.skillCol(m.level)}"></i></div>
     <p class="ap-good">${c.esc(c.t('ap_fx_' + role, { n: specialistEffect(role, m.level) }))}</p>
     <div class="ap-set-h"><span>${c.esc(c.t('ap_driver_energy_label'))}</span><output>${Math.floor(m.energy)}%</output></div><div class="ap-meter ap-energy"><i style="width:${m.energy}%"></i></div>

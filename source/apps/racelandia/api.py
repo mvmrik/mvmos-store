@@ -61,7 +61,7 @@ def garage(user) -> dict:
         "licences": d["licences"],
         "track_rules": {"widths": list(data.tracks.WIDTHS), "min_length": data.tracks.MIN_LENGTH, "max_length": data.tracks.MAX_LENGTH,
                         "min_radius": data.tracks.MIN_RADIUS, "seat_cost": data.tracks.SEAT_COST, "seat_price": data.tracks.SEAT_PRICE,
-                        "require": data.tracks.REQUIRE, "demolition": data.tracks.DEMOLITION},
+                        "require": data.tracks.REQUIRE},
         "defs": [{"key": k, "group": g, "min": lo, "max": hi, "step": st, "def": df, "unit": u}
                  for k, g, lo, hi, st, df, u in data.SETUP_DEFS],
         "compounds": data.COMPOUNDS,
@@ -283,7 +283,7 @@ async def track_quote(request: Request):
     if not user:return JSONResponse({"error":"signin"},status_code=401)
     body=await _body(request)
     d=data.get_driver(user["id"],user.get("display_name",""))
-    return JSONResponse(data.own_quote(d,body.get("ctrl"),body.get("width",12),body.get("seats")))
+    return JSONResponse(data.own_quote(d,body.get("ctrl"),body.get("width",12),body.get("stands")))
 
 
 @router.post("/track/verify")
@@ -300,24 +300,8 @@ def track_build(request: Request, body: dict = None):
     user=_user(request)
     if not user:return JSONResponse({"error":"signin"},status_code=401)
     body=body or {}
-    error=data.own_build(user["id"],body.get("ctrl"),body.get("width",12),body.get("seats"),body.get("name"),body.get("lat"),body.get("lon"))
+    error=data.own_build(user["id"],body.get("ctrl"),body.get("width",12),body.get("stands"),body.get("name"),body.get("lat"),body.get("lon"))
     return _answer(user,error)
-
-
-@router.post("/track/stands/quote")
-async def stands_quote(request: Request):
-    user=_user(request)
-    if not user:return JSONResponse({"error":"signin"},status_code=401)
-    body=await _body(request)
-    return JSONResponse(data.stands_quote(data.get_driver(user['id']),body.get('grandstands')))
-
-
-@router.post("/track/stands")
-async def track_stands(request: Request):
-    user=_user(request)
-    if not user:return JSONResponse({"error":"signin"},status_code=401)
-    body=await _body(request)
-    return _answer(user,data.own_stands(user["id"],body.get("grandstands")))
 
 
 _geo={}

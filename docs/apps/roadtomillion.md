@@ -29,7 +29,7 @@ Your score is your winnings plus percentage bonuses: a bonus for using few or no
 
 ## The question bank
 
-The questions come with the app, in all nine mvmOS languages, and the server decides which ones appear and how hard they are. The browsers only receive what is needed for the question on screen. In the desktop app, the owner can open the question manager: browse and filter the bank, edit a question and its answers in every language, import questions from a text file, and add new ones. When mvmAI is set up and its App API is enabled, the manager can fill in a draft, suggest questions, finish a half-written one and review a question's answer. New questions that the owner adds are kept in the installation's own data and are not overwritten when the app is updated.
+The app comes with more than 2,700 questions in all nine mvmOS languages, and the server decides which ones appear and how hard they are. The browsers only receive what is needed for the question on screen. In the desktop app, the owner can open the question manager: browse and filter the bank, edit a question and its answers in every language, import questions from a text file, and add new ones. When mvmAI is set up and its App API is enabled, the manager can fill in a draft, suggest questions, finish a half-written one and review a question's answer. New questions that the owner adds are kept in the installation's own data and are not overwritten when the app is updated.
 
 ## Availability
 

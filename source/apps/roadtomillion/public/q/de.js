@@ -24244,5 +24244,284 @@
    "Einen echten lebenden Pinguin",
    "Ein ausgemustertes U-Boot"
   ]
+ },
+ "q2695": {
+  "q": "Welches berühmte Gemälde stahl Vincenzo Peruggia 1911 aus dem Pariser Louvre und versteckte es zwei Jahre in seiner Wohnung?",
+  "a": [
+   "Mona Lisa",
+   "Das Floß der Medusa",
+   "Die Freiheit führt das Volk",
+   "Die Hochzeit zu Kana"
+  ]
+ },
+ "q2696": {
+  "q": "Unter welchem Decknamen kaufte der unbekannte Mann sein Ticket, der 1971 in den USA eine Boeing 727 entführte und mit 200.000 Dollar absprang?",
+  "a": [
+   "Dan Cooper",
+   "John Doe",
+   "Frank Morris",
+   "George Metesky"
+  ]
+ },
+ "q2697": {
+  "q": "Welcher Schuhmacher erlangte 1906 in Deutschland Berühmtheit, indem er sich als preußischer Offizier ausgab und die Stadtkasse von Köpenick beschlagnahmte?",
+  "a": [
+   "Wilhelm Voigt",
+   "Matthias Kneißl",
+   "Karl Denke",
+   "Fritz Haarmann"
+  ]
+ },
+ "q2698": {
+  "q": "Welcher Ire versuchte 1671, die englischen Kronjuwelen aus dem Tower of London zu stehlen, und wurde anschließend von König Karl II. begnadigt?",
+  "a": [
+   "Thomas Blood",
+   "Dick Turpin",
+   "Jack Sheppard",
+   "Jonathan Wild"
+  ]
+ },
+ "q2699": {
+  "q": "Welcher Stein, der jahrhundertelang bei der Krönung schottischer und britischer Monarchen verwendet wurde, wurde am 1. Weihnachtstag 1950 von schottischen Studenten aus der Westminster Abbey gestohlen?",
+  "a": [
+   "Stein von Scone",
+   "Stein von Rosette",
+   "Stein von Blarney",
+   "Schwarzer Stein"
+  ]
+ },
+ "q2700": {
+  "q": "Bei welchem berühmten Pariser Wahrzeichen gab der Hochstapler Victor Lustig 1925 vor, zum Verkauf als Altmetall befugt zu sein?",
+  "a": [
+   "Eiffelturm",
+   "Triumphbogen",
+   "Louvre-Pyramide",
+   "Obelisk von Luxor"
+  ]
+ },
+ "q2701": {
+  "q": "Welcher Hund erschnüffelte 1966 in London den gestohlenen FIFA-WM-Pokal, der in Zeitungspapier gewickelt unter einer Hecke lag?",
+  "a": [
+   "Pickles",
+   "Laika",
+   "Hachiko",
+   "Rin Tin Tin"
+  ]
+ },
+ "q2702": {
+  "q": "Wie viele Yen erbeutete im Dezember 1968 in Tokio ein als Motorradpolizist verkleideter Mann aus einem Geldtransporter, ohne einen Schuss abzugeben?",
+  "a": [
+   "300 Millionen Yen",
+   "100 Millionen Yen",
+   "500 Millionen Yen",
+   "1 Milliarde Yen"
+  ]
+ },
+ "q2703": {
+  "q": "In welcher US-Stadt stahlen als Polizisten verkleidete Diebe 1990 im Isabella Stewart Gardner Museum 13 Kunstwerke im Wert von Hunderten Millionen Dollar?",
+  "a": [
+   "Boston",
+   "New York",
+   "Chicago",
+   "Philadelphia"
+  ]
+ },
+ "q2704": {
+  "q": "In welcher belgischen Stadt wurde 2003 das Diamantenzentrum von einer Bande um Leonardo Notarbartolo ausgeraubt, die zehn Sicherheitsstufen umging und Edelsteine im Wert von über 100 Millionen Dollar stahl?",
+  "a": [
+   "Antwerpen",
+   "Brüssel",
+   "Brügge",
+   "Gent"
+  ]
+ },
+ "q2705": {
+  "q": "Wie viele Millionen britische Pfund wurden 1963 beim Großen Postzugraub in der englischen Grafschaft Buckinghamshire erbeutet?",
+  "a": [
+   "2,6 Millionen Pfund",
+   "10 Millionen Pfund",
+   "500.000 Pfund",
+   "15 Millionen Pfund"
+  ]
+ },
+ "q2706": {
+  "q": "Bei welchem Londoner Schließfachunternehmen bohrte sich eine Bande älterer Diebe am Osterwochenende 2015 durch eine Betonwand, um Wertsachen in Millionenhöhe zu stehlen?",
+  "a": [
+   "Hatton Garden Safe Deposit",
+   "Bishopsgate Safe Deposit",
+   "Knightsbridge Safe Deposit",
+   "Mayfair Vaults"
+  ]
+ },
+ "q2707": {
+  "q": "Welcher französische Verbrecher grub 1976 in Nizza einen Tunnel aus der Kanalisation in den Tresorraum der Société Générale und hinterließ die Nachricht „Ohne Waffen, ohne Hass, ohne Gewalt“?",
+  "a": [
+   "Albert Spaggiari",
+   "Jacques Mesrine",
+   "René la Canne",
+   "François Besse"
+  ]
+ },
+ "q2708": {
+  "q": "In welcher schwedischen Stadt führte ein Banküberfall im Jahr 1973 zur Prägung des psychologischen Begriffs „Stockholm-Syndrom“?",
+  "a": [
+   "Stockholm",
+   "Göteborg",
+   "Malmö",
+   "Uppsala"
+  ]
+ },
+ "q2709": {
+  "q": "Welches Gemälde von Edvard Munch wurde am Eröffnungstag der Olympischen Winterspiele 1994 in Lillehammer aus der Nationalgalerie in Oslo gestohlen?",
+  "a": [
+   "Der Schrei",
+   "Madonna",
+   "Das kranke Kind",
+   "Vampir"
+  ]
+ },
+ "q2710": {
+  "q": "Welcher britische Postzugräuber floh 1965 aus dem Gefängnis Wandsworth und lebte über drei Jahrzehnte lang als Flüchtiger in Brasilien?",
+  "a": [
+   "Ronnie Biggs",
+   "Bruce Reynolds",
+   "Buster Edwards",
+   "Charlie Wilson"
+  ]
+ },
+ "q2711": {
+  "q": "In welcher brasilianischen Stadt gruben Diebe im August 2005 einen 78 Meter langen Tunnel in einen Tresorraum der Zentralbank und stahlen über 164 Millionen Reais?",
+  "a": [
+   "Fortaleza",
+   "Recife",
+   "Salvador",
+   "Manaus"
+  ]
+ },
+ "q2712": {
+  "q": "Welcher amerikanische Postkutschenräuber des 19. Jahrhunderts hinterließ an den Tatorten seiner Überfälle in Kalifornien höfliche Gedichte, unterzeichnet mit „the PO8“?",
+  "a": [
+   "Black Bart",
+   "Jesse James",
+   "Billy the Kid",
+   "Butch Cassidy"
+  ]
+ },
+ "q2713": {
+  "q": "Welcher amerikanische Flüchtige erlangte von 2008 bis 2010 im pazifischen Nordwesten Kultstatus, indem er barfuß Kleinflugzeuge, Autos und Boote stahl?",
+  "a": [
+   "Colton Harris-Moore",
+   "Eric Rudolph",
+   "Christopher Knight",
+   "Ted Kaczynski"
+  ]
+ },
+ "q2714": {
+  "q": "Welche Spielzeugpfeife, die früher den Müslipackungen von Cap'n Crunch beilag, inspirierte den Spitznamen des Telefonbastlers John Draper?",
+  "a": [
+   "Bootsmannspfeife",
+   "Mundharmonika",
+   "Kazoo",
+   "Lotosflöte"
+  ]
+ },
+ "q2715": {
+  "q": "Welcher Londoner Bankeinbruch aus dem Jahr 1971 wurde berühmt, weil Funkamateure die Walkie-Talkie-Gespräche der Diebe auf dem Dach mithörten?",
+  "a": [
+   "Baker-Street-Raub",
+   "Hatton-Garden-Raub",
+   "Brink's-Mat-Raub",
+   "Securitas-Depot-Raub"
+  ]
+ },
+ "q2716": {
+  "q": "Welcher französische Kunstdieb stahl in den 1990er- und 2000er-Jahren über 230 Kunstwerke aus europäischen Museen, nur um sie auf dem Dachboden seiner Mutter zu bewundern, statt sie zu verkaufen?",
+  "a": [
+   "Stéphane Breitwieser",
+   "Vincenzo Peruggia",
+   "Vjeran Tomic",
+   "Octave Durham"
+  ]
+ },
+ "q2717": {
+  "q": "Welches Werk schenkte Charles Dickens seinem Anwalt Thomas Mitton als rot gebundenes handschriftliches Manuskript, nachdem es im Dezember 1843 veröffentlicht worden war?",
+  "a": [
+   "Eine Weihnachtsgeschichte",
+   "Oliver Twist",
+   "Große Erwartungen",
+   "David Copperfield"
+  ]
+ },
+ "q2718": {
+  "q": "Bei welchem Raubüberfall auf ein Londoner Flughafenlagerhaus im Jahr 1983 erbeuteten die Täter statt der geplanten 3 Millionen Pfund Bargeld versehentlich drei Tonnen Goldbarren?",
+  "a": [
+   "Brink's-Mat-Raub",
+   "Securitas-Depot-Raub",
+   "Hatton-Garden-Raub",
+   "Baker-Street-Raub"
+  ]
+ },
+ "q2719": {
+  "q": "Welches Paar roter Schuhe, die Judy Garland 1939 im Film „Der Zauberer von Oz“ trug, wurde 2005 aus einem Museum in Minnesota gestohlen und 13 Jahre später vom FBI wiedergefunden?",
+  "a": [
+   "Rubinrote Pantoffeln",
+   "Gläserne Pantoffeln",
+   "Silberne Schuhe",
+   "Goldene Sandalen"
+  ]
+ },
+ "q2720": {
+  "q": "Welches Rembrandt-Porträt wurde viermal aus der Londoner Dulwich Picture Gallery gestohlen und wiedergefunden, was ihm den Spitznamen „Takeaway-Rembrandt“ einbrachte?",
+  "a": [
+   "Jacob de Gheyn III.",
+   "Die Nachtwache",
+   "Die Anatomie des Dr. Tulp",
+   "Christus im Sturm auf dem See Genezareth"
+  ]
+ },
+ "q2721": {
+  "q": "In welchem englischen Gelddepot verübte eine Bande im Februar 2006 den größten Bargeldraub Großbritanniens, indem sie die Familie des Managers entführte und 53 Millionen Pfund stahl?",
+  "a": [
+   "Securitas-Depot in Tonbridge",
+   "Brink's-Mat-Lagerhaus",
+   "Northern Bank in Belfast",
+   "Knightsbridge Safe Deposit"
+  ]
+ },
+ "q2722": {
+  "q": "Welcher ehemalige NASA-Praktikant stahl 2002 einen Tresor mit Mondgesteinsproben aus dem Johnson Space Center in Houston und verteilte sie mit seiner Freundin auf einem Bett?",
+  "a": [
+   "Thad Roberts",
+   "Gary McKinnon",
+   "Robert Hanssen",
+   "Harold Nicholson"
+  ]
+ },
+ "q2723": {
+  "q": "Welcher berühmte amerikanische Computerhacker entzog sich in den 1990er-Jahren über zwei Jahre lang dem FBI, bevor er 1995 in Raleigh, North Carolina, festgenommen wurde?",
+  "a": [
+   "Kevin Mitnick",
+   "Adrian Lamo",
+   "Kevin Poulsen",
+   "Robert Tappan Morris"
+  ]
+ },
+ "q2724": {
+  "q": "Der Leichnam welches berühmten Stummfilmstars wurde 1978 von zwei Mechanikern aus einem Schweizer Friedhof gestohlen, um von seiner Witwe Lösegeld zu erpressen?",
+  "a": [
+   "Charlie Chaplin",
+   "Buster Keaton",
+   "Harold Lloyd",
+   "Rudolph Valentino"
+  ]
+ },
+ "q2725": {
+  "q": "In welcher kanadischen Provinz pumpten Diebe 2011 und 2012 über 3.000 Tonnen Ahornsirup im Wert von 18,7 Millionen Kanadischen Dollar aus einem strategischen Reservelager?",
+  "a": [
+   "Québec",
+   "Ontario",
+   "New Brunswick",
+   "Nova Scotia"
+  ]
  }
 }

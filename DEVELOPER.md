@@ -101,7 +101,7 @@ Do not create a narrow category for one app. Put the app in the closest broad ca
 
 `manifest.json`'s `description` is the one-paragraph blurb the desktop App Store shows on a card. `store.json` is the long form, and it is what [mvmos.org](https://mvmos.org/store) renders on the app's own page. Core 1.29.0 also reads the localized short and full descriptions and capabilities from this file in the desktop App Store, and localized Premium details from `premium.json`. These texts are fetched from the selected store repository and cached for one hour.
 
-The site reads it straight from this repository (`source/apps/<app-id>/store.json`) — there is no upload step and no admin form. Commit the file and the site picks it up on its next sync. It is **English only**, because the site is English.
+The site reads it straight from this repository (`source/apps/<app-id>/store.json`) — there is no upload step and no admin form. Commit the file and the site picks it up on its next sync. Write the base listing in English and put the other eight languages in the optional `i18n` object. Use the same paragraph breaks and match translated capability, requirement and integration entries to the English entries by position.
 
 ```json
 {
@@ -134,6 +134,7 @@ The site reads it straight from this repository (`source/apps/<app-id>/store.jso
 | `capabilities` | yes | Array of short capability lines |
 | `requirements` | no | External prerequisites. Omit the key when there are none |
 | `integrations` | no | Array of integration objects. Omit the key when the app has none |
+| `i18n` | no | Localized listing objects keyed by language |
 
 ### Writing integrations
 

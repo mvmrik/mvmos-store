@@ -24244,5 +24244,284 @@
    "Un vrai manchot vivant",
    "Un sous-marin réformé"
   ]
+ },
+ "q2695": {
+  "q": "Quel célèbre tableau Vincenzo Peruggia a-t-il volé au Louvre à Paris en 1911 et caché dans son appartement pendant deux ans ?",
+  "a": [
+   "La Joconde",
+   "Le Radeau de La Méduse",
+   "La Liberté guidant le peuple",
+   "Les Noces de Cana"
+  ]
+ },
+ "q2696": {
+  "q": "Sous quel pseudonyme l'homme non identifié qui a détourné un Boeing 727 aux États-Unis en 1971 et sauté en parachute avec 200 000 dollars a-t-il acheté son billet ?",
+  "a": [
+   "Dan Cooper",
+   "John Doe",
+   "Frank Morris",
+   "George Metesky"
+  ]
+ },
+ "q2697": {
+  "q": "Quel cordonnier s'est rendu célèbre en Allemagne en 1906 en se faisant passer pour un officier de l'armée prussienne et en s'emparant de la caisse municipale de Köpenick ?",
+  "a": [
+   "Wilhelm Voigt",
+   "Matthias Kneißl",
+   "Karl Denke",
+   "Fritz Haarmann"
+  ]
+ },
+ "q2698": {
+  "q": "Quel Irlandais a tenté de voler les joyaux de la Couronne d'Angleterre à la Tour de Londres en 1671 et a ensuite été gracié par le roi Charles II ?",
+  "a": [
+   "Thomas Blood",
+   "Dick Turpin",
+   "Jack Sheppard",
+   "Jonathan Wild"
+  ]
+ },
+ "q2699": {
+  "q": "Quelle pierre, utilisée pendant des siècles lors du couronnement des monarques écossais et britanniques, a été volée à l'abbaye de Westminster par des étudiants écossais le jour de Noël 1950 ?",
+  "a": [
+   "Pierre du destin",
+   "Pierre de Rosette",
+   "Pierre de Blarney",
+   "Pierre noire"
+  ]
+ },
+ "q2700": {
+  "q": "Quel célèbre monument parisien l'escroc Victor Lustig a-t-il prétendu être autorisé à vendre comme ferraille en 1925 ?",
+  "a": [
+   "La tour Eiffel",
+   "L'Arc de triomphe",
+   "La pyramide du Louvre",
+   "L'obélisque de Louxor"
+  ]
+ },
+ "q2701": {
+  "q": "Quel chien a retrouvé en 1966 à Londres le trophée volé de la Coupe du monde de la FIFA, enveloppé dans du papier journal sous une haie ?",
+  "a": [
+   "Pickles",
+   "Laïka",
+   "Hachikō",
+   "Rintintin"
+  ]
+ },
+ "q2702": {
+  "q": "Combien de yens un homme déguisé en motard de la police a-t-il dérobés dans un fourgon bancaire à Tokyo en décembre 1968 sans tirer un seul coup de feu ?",
+  "a": [
+   "300 millions de yens",
+   "100 millions de yens",
+   "500 millions de yens",
+   "1 milliard de yens"
+  ]
+ },
+ "q2703": {
+  "q": "Dans quelle ville américaine des voleurs déguisés en policiers ont-ils dérobé 13 œuvres d'art d'une valeur de plusieurs centaines de millions de dollars au musée Isabella Stewart Gardner en 1990 ?",
+  "a": [
+   "Boston",
+   "New York",
+   "Chicago",
+   "Philadelphie"
+  ]
+ },
+ "q2704": {
+  "q": "Dans quelle ville belge le Diamond Center a-t-il été cambriolé en 2003 par une bande menée par Leonardo Notarbartolo, qui a déjoué dix niveaux de sécurité pour dérober plus de 100 millions de dollars de pierres précieuses ?",
+  "a": [
+   "Anvers",
+   "Bruxelles",
+   "Bruges",
+   "Gand"
+  ]
+ },
+ "q2705": {
+  "q": "Combien de millions de livres sterling ont été dérobés lors de l'attaque du train postal Glasgow-Londres en 1963 dans le Buckinghamshire, en Angleterre ?",
+  "a": [
+   "2,6 millions de livres",
+   "10 millions de livres",
+   "500 000 livres",
+   "15 millions de livres"
+  ]
+ },
+ "q2706": {
+  "q": "Dans quelle société londonienne de coffres-forts un gang de voleurs âgés a-t-il percé un mur en béton pour dérober des millions d'objets de valeur durant le week-end de Pâques 2015 ?",
+  "a": [
+   "Hatton Garden Safe Deposit",
+   "Bishopsgate Safe Deposit",
+   "Knightsbridge Safe Deposit",
+   "Mayfair Vaults"
+  ]
+ },
+ "q2707": {
+  "q": "Quel malfaiteur français a creusé un tunnel depuis les égouts jusqu'au coffre de la Société Générale à Nice en 1976 en laissant un mot « Sans armes, ni haine, ni violence » ?",
+  "a": [
+   "Albert Spaggiari",
+   "Jacques Mesrine",
+   "René la Canne",
+   "François Besse"
+  ]
+ },
+ "q2708": {
+  "q": "Dans quelle ville suédoise un braquage de banque survenu en 1973 a-t-il donné naissance au terme psychologique « syndrome de Stockholm » ?",
+  "a": [
+   "Stockholm",
+   "Göteborg",
+   "Malmö",
+   "Uppsala"
+  ]
+ },
+ "q2709": {
+  "q": "Quel tableau d'Edvard Munch a été volé à la Galerie nationale d'Oslo le jour de l'ouverture des Jeux olympiques d'hiver de Lillehammer en 1994 ?",
+  "a": [
+   "Le Cri",
+   "Madone",
+   "L'Enfant malade",
+   "Vampire"
+  ]
+ },
+ "q2710": {
+  "q": "Quel braqueur de train britannique s'est évadé de la prison de Wandsworth en 1965 et a vécu en cavale au Brésil pendant plus de trois décennies ?",
+  "a": [
+   "Ronnie Biggs",
+   "Bruce Reynolds",
+   "Buster Edwards",
+   "Charlie Wilson"
+  ]
+ },
+ "q2711": {
+  "q": "Dans quelle ville brésilienne des voleurs ont-ils creusé un tunnel de 78 mètres jusqu'au coffre de la Banque centrale en août 2005 pour dérober plus de 164 millions de reais ?",
+  "a": [
+   "Fortaleza",
+   "Recife",
+   "Salvador",
+   "Manaus"
+  ]
+ },
+ "q2712": {
+  "q": "Quel bandit américain de diligences du XIXe siècle laissait des poèmes polis signés « the PO8 » sur les lieux de ses braquages en Californie ?",
+  "a": [
+   "Black Bart",
+   "Jesse James",
+   "Billy the Kid",
+   "Butch Cassidy"
+  ]
+ },
+ "q2713": {
+  "q": "Quel fugitif américain a acquis une notoriété dans le Nord-Ouest Pacifique entre 2008 et 2010 en volant pieds nus de petits avions, des voitures et des bateaux ?",
+  "a": [
+   "Colton Harris-Moore",
+   "Eric Rudolph",
+   "Christopher Knight",
+   "Ted Kaczynski"
+  ]
+ },
+ "q2714": {
+  "q": "Quel sifflet jouet, autrefois offert dans les boîtes de céréales Cap'n Crunch, a inspiré le surnom de John Draper, passionné de téléphonie ?",
+  "a": [
+   "Sifflet de bosco",
+   "Harmonica",
+   "Kazoo",
+   "Flûte à coulisse"
+  ]
+ },
+ "q2715": {
+  "q": "Quel cambriolage de banque survenu à Londres en 1971 est devenu célèbre parce que des radioamateurs ont intercepté les conversations par talkie-walkie des voleurs sur le toit ?",
+  "a": [
+   "Braquage de Baker Street",
+   "Casse de Hatton Garden",
+   "Braquage Brink's-Mat",
+   "Braquage du dépôt Securitas"
+  ]
+ },
+ "q2716": {
+  "q": "Quel prolifique voleur d'art français a dérobé plus de 230 œuvres dans des musées européens dans les années 1990 et 2000 simplement pour les admirer dans le grenier de sa mère plutôt que de les vendre ?",
+  "a": [
+   "Stéphane Breitwieser",
+   "Vincenzo Peruggia",
+   "Vjeran Tomic",
+   "Octave Durham"
+  ]
+ },
+ "q2717": {
+  "q": "Quelle œuvre Charles Dickens a-t-il offerte à son avoué Thomas Mitton sous la forme d'un manuscrit relié en rouge après sa publication en décembre 1843 ?",
+  "a": [
+   "Un chant de Noël",
+   "Oliver Twist",
+   "De grandes espérances",
+   "David Copperfield"
+  ]
+ },
+ "q2718": {
+  "q": "Lors de quel braquage d'un entrepôt aéroportuaire londonien en 1983, initialement prévu pour dérober 3 millions de livres en espèces, les voleurs ont-ils accidentellement mis la main sur trois tonnes de lingots d'or ?",
+  "a": [
+   "Braquage Brink's-Mat",
+   "Braquage du dépôt Securitas",
+   "Casse de Hatton Garden",
+   "Braquage de Baker Street"
+  ]
+ },
+ "q2719": {
+  "q": "Quelle paire de chaussures rouges portée par Judy Garland dans le film de 1939 « Le Magicien d'Oz » a été volée dans un musée du Minnesota en 2005 et retrouvée par le FBI 13 ans plus tard ?",
+  "a": [
+   "Souliers rubis",
+   "Pantoufles de verre",
+   "Chaussures d'argent",
+   "Sandales d'or"
+  ]
+ },
+ "q2720": {
+  "q": "Quel portrait de Rembrandt a été volé et retrouvé quatre fois à la Dulwich Picture Gallery de Londres, lui valant le surnom de « Rembrandt à emporter » ?",
+  "a": [
+   "Jacob de Gheyn III",
+   "La Ronde de nuit",
+   "La Leçon d'anatomie",
+   "Le Christ dans la tempête sur la mer de Galilée"
+  ]
+ },
+ "q2721": {
+  "q": "Dans quel dépôt de fonds anglais un gang a-t-il commis le plus grand vol d'argent liquide de Grande-Bretagne en février 2006 en enlevant la famille du directeur et en dérobant 53 millions de livres ?",
+  "a": [
+   "Dépôt Securitas à Tonbridge",
+   "Entrepôt Brink's-Mat",
+   "Northern Bank à Belfast",
+   "Knightsbridge Safe Deposit"
+  ]
+ },
+ "q2722": {
+  "q": "Quel ancien stagiaire de la NASA a volé en 2002 un coffre-fort contenant des échantillons de roches lunaires au Centre spatial Johnson de Houston et les a étalés sur un lit avec sa petite amie ?",
+  "a": [
+   "Thad Roberts",
+   "Gary McKinnon",
+   "Robert Hanssen",
+   "Harold Nicholson"
+  ]
+ },
+ "q2723": {
+  "q": "Quel célèbre pirate informatique américain a échappé au FBI pendant plus de deux ans dans les années 1990 avant d'être arrêté à Raleigh, en Caroline du Nord, en 1995 ?",
+  "a": [
+   "Kevin Mitnick",
+   "Adrian Lamo",
+   "Kevin Poulsen",
+   "Robert Tappan Morris"
+  ]
+ },
+ "q2724": {
+  "q": "Le corps de quelle célèbre star du cinéma muet a été volé dans un cimetière suisse en 1978 par deux mécaniciens réclamant une rançon à sa veuve ?",
+  "a": [
+   "Charlie Chaplin",
+   "Buster Keaton",
+   "Harold Lloyd",
+   "Rudolph Valentino"
+  ]
+ },
+ "q2725": {
+  "q": "Dans quelle province canadienne des voleurs ont-ils siphonné plus de 3 000 tonnes de sirop d'érable d'une valeur de 18,7 millions de dollars canadiens dans un entrepôt de réserve stratégique en 2011 et 2012 ?",
+  "a": [
+   "Québec",
+   "Ontario",
+   "Nouveau-Brunswick",
+   "Nouvelle-Écosse"
+  ]
  }
 }

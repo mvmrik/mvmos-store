@@ -451,7 +451,7 @@
 .ap-part-a select, label.ap-hint select { background: var(--surface2); color: var(--fg); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; font: inherit; }
 
 /* The circuit designer */
-.ap-tb-canvas { display: block; width: 100%; height: min(58vh, 520px); min-height: 280px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); touch-action: none; cursor: crosshair; }
+.ap-tb-canvas { touch-action: none; display: block; width: 100%; height: min(58vh, 520px); min-height: 280px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); touch-action: none; cursor: crosshair; }
 .ap-tb-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
 .ap-tb select { background: var(--surface2); color: var(--fg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font: inherit; }
 .ap-tb-field { display: flex; flex-direction: column; gap: 4px; }
@@ -503,7 +503,7 @@
 .ap-order-pin[hidden] { display: none !important; }
 
 .ap-rival-card { overflow: hidden; box-sizing: border-box; }
-.ap-rival-chip { display: none; }
+.ap-rival-timer { display: none; }
 .ap-rival-card.entering { animation: ap-card-in .6s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--enter-delay,0s); }
 .ap-rival-card.leaving { animation: ap-card-out .9s ease-in forwards; pointer-events: none; }
 @keyframes ap-card-in { from { opacity: 0; transform: translateX(90px); max-width: 0; padding-left: 0; padding-right: 0; margin-right: -7px; } 35% { max-width: 175px; padding-left: 7px; padding-right: 7px; margin-right: 0; opacity: 0; } to { opacity: 1; transform: none; max-width: 175px; } }
@@ -880,17 +880,6 @@
 .ap-trackcard:has(.ap-circuit-map)::after { content: ''; display: block; clear: both; }
 @media (max-width: 480px) { .ap-circuit-map { float: none; width: 100%; height: 105px; margin: 10px 0; } }
 
-.ap-venue-map { display: block; width: 100%; height: clamp(330px,55vh,660px); touch-action: none; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); }
-.ap-venue-tools { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
-.ap-venue-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-top: 12px; }
-.ap-venue-fields label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--fg2); }
-.ap-venue-fields input { min-width: 0; width: 100%; padding: 10px; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--fg); font: inherit; }
-.ap-venue-save { width: 100%; min-height: 44px; margin-top: 12px; }
-.ap-venue [data-venue-status] { min-height: 2.8em; }
-.ap-venue .ap-cond { flex-wrap: wrap; }
-.ap-venue .ap-cond > div { min-width: 115px; }
-.ap-venue > .ap-col:first-child { position: sticky; top: 0; align-self: start; z-index: 2; }
-@media(max-width:760px) { .ap-venue { display: block; } .ap-venue > .ap-col:first-child { position: static; } .ap-venue > .ap-col + .ap-col { margin-top: 16px; } .ap-venue-map { height: 44vh; min-height: 300px; } .ap-venue-fields { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 
 .ap-sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin:14px 0 24px}
 .ap-sp-contract{display:flex;flex-direction:column;gap:8px;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
@@ -901,7 +890,7 @@
 .ap-hall-main{display:flex;align-items:center;gap:14px}.ap-hall-main>div{flex:1;min-width:0}.ap-hall h2{font-size:16px;margin:0 0 5px}.ap-hall-main p{margin:0;color:var(--fg2);font-size:13px;line-height:1.5}
 .ap-hall-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--surface2);font-size:24px;flex-shrink:0}
 .ap-hall-main>strong{font-size:26px;letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}.ap-hall .ap-hint{margin:10px 0 0;line-height:1.6}
-.ap-hall-slots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-top:14px}.ap-hall-slots i{height:5px;border-radius:4px;background:var(--surface2)}.ap-hall-slots .available{background:var(--green,#28b487)}
+.ap-hall-slots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-top:14px}.ap-hall-slots i{height:5px;border-radius:4px;background:var(--surface2)}.ap-hall-slots .available{background:var(--green,#28b487)}.ap-hall-slots .filling{background:linear-gradient(90deg,var(--green,#28b487) var(--fill,0%),var(--surface2) var(--fill,0%))}
 .ap-pilot-choice{display:flex;flex-direction:column;width:100%;padding:0;color:var(--fg);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s}
 .ap-pilot-choice:hover:not(:disabled){border-color:var(--accent);box-shadow:0 5px 20px #00000012;transform:translateY(-2px)}.ap-pilot-choice:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.ap-pilot-choice:disabled{cursor:default;opacity:.6}
 .ap-pilot-identity{display:flex;align-items:center;gap:12px;padding:18px;background:var(--surface2);width:100%;min-width:0}.ap-pilot-avatar{display:grid;place-items:center;flex:0 0 66px;height:66px;border-radius:14px;background:#192d40}.ap-pilot-avatar .ap-art{width:75px;height:66px;max-width:none;object-fit:contain}
@@ -990,9 +979,10 @@
   .ap-view .ap-ph-pos u s.green { background: #4fd18b; }
   .ap-view .ap-ph-pos u s.yellow { background: #f2c230; }
   .ap-view .ap-ph-pos u s.cur { background: #5aa9ff; }
-  .ap-view .ap-hud-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: 5px; }
-  .ap-view .ap-hud-t > .ap-ph-who { font-size: 10px; font-weight: 700; line-height: 1.2; white-space: nowrap; opacity: .85; }
-  .ap-view .ap-hud-t > .ap-laptxt, .ap-view .ap-hud-t > .ap-session-clock, .ap-view .ap-hud-t > .ap-sectors, .ap-view .ap-hud-t > #h-last { flex-basis: 100%; }
+  .ap-view :is(.ap-hud-t, .ap-rival-timer) { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: 5px; }
+  .ap-view :is(.ap-hud-t, .ap-rival-timer) > .ap-ph-who { font-size: 10px; font-weight: 700; line-height: 1.2; white-space: nowrap; opacity: .85; }
+  .ap-view .ap-hud-t > :is(.ap-laptxt, .ap-session-clock, .ap-sectors), .ap-view .ap-hud-t > #h-last,
+  .ap-view .ap-rival-timer > .ap-sectors { flex-basis: 100%; }
   .ap-view.ap-menu-open .ap-ctl .ap-ph-menu, .ap-view.ap-tw-open .ap-ph-pos { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .ap-view .ap-ph-panel { display: none; position: absolute; left: 8px; bottom: calc(100% + 4px); width: calc(100vw - 16px); max-width: 360px; box-sizing: border-box; padding: 8px; gap: 8px; flex-direction: column; background: rgba(8,12,20,.94); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; pointer-events: auto; }
   .ap-view.ap-menu-open .ap-ph-panel { display: flex; }
@@ -1011,22 +1001,25 @@
   /* map and, under it, the lap time with the sector colours */
   .ap-view .ap-hud-r { display: contents; }
   .ap-view .ap-hud-r canvas { position: absolute; top: 8px; right: 8px; width: 138px; height: 84px; }
-  .ap-view .ap-hud-t { position: absolute; top: 98px; right: 8px; left: auto; bottom: auto; transform: none; width: 138px; min-width: 0; max-width: none; box-sizing: border-box; padding: 4px 6px 6px; text-align: center; pointer-events: auto; cursor: pointer; }
+  .ap-view :is(.ap-hud-t, .ap-rival-timer) { width: 138px; box-sizing: border-box; padding: 4px 6px 6px; text-align: center; pointer-events: auto; cursor: pointer; }
+  .ap-view .ap-hud-t { position: absolute; top: 98px; right: 8px; left: auto; bottom: auto; transform: none; min-width: 0; max-width: none; }
   .ap-view .ap-hud-t .ap-laptxt, .ap-view .ap-hud-t .ap-session-clock, .ap-view .ap-hud-t #h-last { display: none; }
-  .ap-view .ap-hud-t .ap-laptime { font-size: 13px; line-height: 1.2; }
-  .ap-view .ap-hud-t .ap-sectors { display: flex; gap: 3px; margin-top: 3px; }
-  .ap-view .ap-hud-t .ap-sectors .sc { flex: 1; min-width: 0; height: 5px; padding: 0; border-radius: 2px; border-bottom: 0; overflow: hidden; }
-  .ap-view .ap-hud-t .ap-sectors .sc > * { display: none; }
-  .ap-view .ap-hud-t .ap-sectors .sc:not(.purple):not(.green):not(.yellow) { background: #6b7385; }
+  .ap-view :is(.ap-hud-t, .ap-rival-timer) .ap-laptime { font-size: 13px; line-height: 1.2; }
+  .ap-view :is(.ap-hud-t, .ap-rival-timer) .ap-sectors { display: flex; gap: 3px; margin-top: 3px; }
+  .ap-view :is(.ap-hud-t, .ap-rival-timer) .ap-sectors .sc { flex: 1; min-width: 0; height: 5px; padding: 0; border-radius: 2px; border-bottom: 0; overflow: hidden; }
+  .ap-view :is(.ap-hud-t, .ap-rival-timer) .ap-sectors .sc > * { display: none; }
+  .ap-view :is(.ap-hud-t, .ap-rival-timer) .ap-sectors .sc:not(.purple):not(.green):not(.yellow) { background: #6b7385; }
   .ap-view .ap-hud-t .ap-sectors .sc.cur { background: #5aa9ff; }
-  .ap-view.ap-hud-open .ap-hud-t { top: 98px; left: 8px; right: 8px; width: auto; padding: 6px 10px 8px; z-index: 3; }
-  .ap-view.ap-hud-open .ap-hud-t .ap-laptxt, .ap-view.ap-hud-open .ap-hud-t .ap-session-clock { display: block; }
-  .ap-view.ap-hud-open .ap-hud-t #h-last:not(:empty) { display: block; }
-  .ap-view.ap-hud-open .ap-hud-t .ap-laptime { font-size: 26px; }
-  .ap-view.ap-hud-open .ap-hud-t .ap-sectors { gap: 5px; margin-top: 5px; }
-  .ap-view.ap-hud-open .ap-hud-t .ap-sectors .sc:not(.purple):not(.green):not(.yellow) { background: rgba(38,48,70,.9); }
-  .ap-view.ap-hud-open .ap-hud-t .ap-sectors .sc { height: auto; padding: 3px 6px; border-radius: 6px; display: grid; }
-  .ap-view.ap-hud-open .ap-hud-t .ap-sectors .sc > * { display: block; }
+  .ap-view.ap-hud-open .ap-hud-t { left: 8px; right: 8px; z-index: 3; }
+  :is(.ap-view.ap-hud-open .ap-hud-t, .ap-view .ap-rival-detail) { width: auto; padding: 6px 10px 8px; }
+  .ap-view.ap-hud-open .ap-hud-t:not(:has(#h-mate-secs.ap-sector-expanded)) > :is(.ap-laptxt, .ap-session-clock, #h-last:not(:empty)) { display: block; }
+  :is(.ap-view.ap-hud-open .ap-hud-t, .ap-view .ap-rival-detail) .ap-laptime { font-size: 26px; }
+  .ap-view.ap-hud-open .ap-hud-t:has(#h-secs.ap-sector-expanded) > .ap-mate-part,
+  .ap-view.ap-hud-open .ap-hud-t:has(#h-mate-secs.ap-sector-expanded) > :is(.ap-ph-who:not(.ap-mate-part), #h-time, #h-secs) { display: none; }
+  :is(.ap-view.ap-hud-open .ap-hud-t, .ap-view .ap-rival-detail) .ap-sector-expanded { gap: 5px; margin-top: 5px; }
+  :is(.ap-view.ap-hud-open .ap-hud-t, .ap-view .ap-rival-detail) .ap-sector-expanded .sc:not(.purple):not(.green):not(.yellow) { background: rgba(38,48,70,.9); }
+  :is(.ap-view.ap-hud-open .ap-hud-t, .ap-view .ap-rival-detail) .ap-sector-expanded .sc { height: auto; padding: 3px 6px; border-radius: 6px; display: grid; }
+  :is(.ap-view.ap-hud-open .ap-hud-t, .ap-view .ap-rival-detail) .ap-sector-expanded .sc > * { display: block; }
   /* race: the weather chip takes the place under the map */
   .ap-view.ap-race-view .ap-hud-r .ap-wxbox { position: absolute; top: 98px; right: 8px; width: 118px; box-sizing: border-box; max-height: 36px; overflow: hidden; font-size: 11px; padding: 4px 8px; pointer-events: auto; }
   /* fuel, energy and weather: one row above the strip */
@@ -1060,21 +1053,16 @@
   .ap-view .ap-race-pit { flex: 1 1 auto; flex-wrap: nowrap; gap: 6px; }
   .ap-view .ap-boxbtn { flex: 0 0 auto; }
   .ap-view #h-through, .ap-view [data-race-through] { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* the three drivers on a flying lap: small chips under the player's own, one of them open at a time */
-  .ap-view .ap-active-rivals { top: 56px; bottom: auto !important; left: 8px; right: auto; transform: none; flex-direction: column; align-items: flex-start; gap: 5px; max-width: calc(100% - 150px); pointer-events: none; }
-  .ap-view .ap-active-rivals .ap-rival-card { width: auto; min-width: 0; padding: 0; pointer-events: auto; cursor: pointer; background: rgba(8,12,20,.82); border: 1px solid rgba(255,255,255,.22); border-radius: 10px; }
-  .ap-view .ap-active-rivals .ap-rival-chip { display: grid; grid-template-columns: auto auto auto; align-items: center; column-gap: 6px; row-gap: 3px; padding: 4px 10px 5px; font-size: 12px; white-space: nowrap; }
-  .ap-view .ap-active-rivals .ap-rival-chip u { grid-column: 1 / -1; display: flex; gap: 3px; text-decoration: none; }
-  .ap-view .ap-active-rivals .ap-rival-chip u s { flex: 1; height: 4px; border-radius: 2px; background: #6b7385; text-decoration: none; }
-  .ap-view .ap-active-rivals .ap-rival-chip u s.purple { background: #b56cff; }
-  .ap-view .ap-active-rivals .ap-rival-chip u s.green { background: #4fd18b; }
-  .ap-view .ap-active-rivals .ap-rival-chip u s.yellow { background: #f2c230; }
-  .ap-view .ap-active-rivals .ap-rival-chip i { font-style: normal; font-weight: 700; }
-  .ap-view .ap-active-rivals .ap-rival-card-head, .ap-view .ap-active-rivals .ap-rival-splits { display: none; }
-  .ap-view .ap-active-rivals .ap-rival-card.open { width: 160px; padding: 5px; background: rgba(8,12,20,.94); }
-  .ap-view .ap-active-rivals .ap-rival-card.open .ap-rival-chip { display: none; }
-  .ap-view .ap-active-rivals .ap-rival-card.open .ap-rival-card-head { display: flex; }
-  .ap-view .ap-active-rivals .ap-rival-card.open .ap-rival-splits { display: grid; }
+  /* Keep the compact timers tappable while the selected driver's details span the track view below them. */
+  .ap-view .ap-active-rivals { top: 56px; bottom: auto !important; left: 8px; right: 8px; transform: none; flex-direction: column; align-items: flex-start; gap: 5px; max-width: none; pointer-events: none; }
+  .ap-view .ap-rival-card { width: auto; padding: 0; background: none; }
+  .ap-view .ap-rival-card.open { overflow: visible; animation: none; }
+  .ap-view .ap-rival-timer { background: rgba(8,12,20,.72); color: var(--fg); border-radius: 12px; }
+  .ap-view .ap-rival-card.leaving .ap-rival-timer { pointer-events: none; }
+  .ap-view .ap-rival-detail { position: absolute; top: max(calc(100% + 5px), 102px); left: 0; right: 0; }
+  .ap-view .ap-active-rivals:has(.ap-rival-card.open) { z-index: 3; }
+  .ap-view .ap-rival-card:not(.open) .ap-rival-detail,
+  .ap-view .ap-rival-card-head, .ap-view .ap-rival-splits { display: none; }
   .ap-view.ap-tw-open .ap-active-rivals, .ap-view.ap-hud-open .ap-active-rivals, .ap-view.ap-menu-open .ap-active-rivals { display: none; }
   .ap-view .ap-banner { top: 150px; max-width: calc(100% - 20px); }
   .ap-view .ap-lights { top: 150px; }
@@ -1191,7 +1179,8 @@
   .ap-view .ap-ph-runners { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; position: absolute; left: 0; top: 34px; width: min(190px, calc(100vw - 166px)); max-height: min(24vh, 180px); overflow-y: auto; pointer-events: auto; scrollbar-width: thin; }
   .ap-view.ap-has-laps .ap-ph-runners { top: 60px; }
   .ap-view .ap-ph-runners button { flex: none; display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 6px; padding: 4px 10px 5px; font-size: 12px; white-space: nowrap; }
-  .ap-view .ap-active-rivals { display: none; }
+  /* qualification: the three cars on a flying lap are the small cards above, so the plain letter list steps aside */
+  .ap-view.ap-rival-cards .ap-ph-runners { display: none; }
   .ap-view.ap-tw-open .ap-ph-runners { display: none; }
   .ap-view .ap-ph-pos::after { content: none; }
 }
@@ -1250,3 +1239,31 @@
 .ap-app :is(.ap-tg-wrap, .ap-tg-canvas, .ap-fb) { touch-action: none; }
 .ap-app :is(.ap-tg-wrap, .ap-tg-canvas) * { -webkit-user-select: none; user-select: none; }
 .ap-app canvas { -webkit-touch-callout: none; }
+
+.ap-tb-stage { position: relative; }
+.ap-tb-overlay { position: absolute; inset: 8px; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+.ap-tb-overlay > * { pointer-events: auto; max-width: 100%; }
+.ap-tb-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ap-tb-bar .ap-btn { background: color-mix(in srgb, var(--surface, #1d2029) 88%, transparent); }
+.ap-tb-bar .ap-btn:not(.ap-ghost) { background: var(--accent); color: var(--on-accent, #fff); }
+.ap-tb-chip { align-self: flex-start; padding: 5px 10px; border-radius: 8px; background: color-mix(in srgb, var(--surface, #1d2029) 88%, transparent); border: 1px solid var(--border); color: var(--fg); font-size: 12.5px; }
+.ap-tb-info { pointer-events: none; }
+.ap-tb-info small { color: var(--fg2); }
+.ap-tb-banner { align-self: flex-start; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--red, #e5484d); background: color-mix(in srgb, var(--surface, #1d2029) 90%, var(--red, #e5484d)); color: var(--fg); font-size: 12.5px; }
+
+/* the editor's buttons sit on top of the map: keep them small so the map stays visible, also on a phone */
+.ap-screen .ap-tb-bar { gap: 4px; }
+.ap-screen:not(#ap-track) .ap-tb-bar .ap-btn { min-height: 32px; padding: 4px 9px; font-size: 12px; white-space: nowrap; }
+.ap-tb-chip { padding: 3px 8px; font-size: 11.5px; }
+.ap-tb-bar .ap-tb-chip { align-self: center; }
+.ap-tb-overlay { inset: 6px; }
+.ap-tb-grp { display: inline-flex; gap: 4px; align-items: center; }
+.ap-order-row:has(> .ap-sector-bars) { grid-template-columns: 24px minmax(0,1fr) 58px auto; }
+.ap-mate-part { display: none; }
+@media (max-width: 640px) {
+  .ap-view .ap-hud-t > .ap-mate-part.ap-ph-who, .ap-view .ap-hud-t > .ap-mate-part.ap-laptime { display: block; }
+  .ap-view .ap-hud-t > .ap-mate-part.ap-sectors { display: flex; flex-basis: 100%; }
+}
+.ap-tw-close { display: none; }
+.ap-view.ap-tw-open .ap-tw-close { display: block; flex: none; width: 24px; height: 24px; margin: -3px 0 -3px 2px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(8,12,20,.9); color: #fff; font-size: 12px; line-height: 1; }
+.ap-tower-head { align-items: center; }

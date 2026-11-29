@@ -46,7 +46,6 @@ ASPHALT_PER_M2 = 28
 CORNER_COST, TIGHT_CORNER_COST = 15_000, 10_000
 SEAT_COST = {"seated": 400, "free": 60, "vip": 4_000}
 SEAT_PRICE = {"seated": 90, "free": 35, "vip": 800}
-DEMOLITION = 0.25           # share of the old circuit's value paid to tear it down
 MAINTENANCE_DAY = 0.001     # of the circuit's value, per day
 # What the own circuit must offer to be part of the championship calendar.
 REQUIRE = {"length": 5000.0, "width": 12, "seated": 2000, "vip": 20}
@@ -260,9 +259,33 @@ def clean_seats(raw) -> dict:
     return out
 
 
-def quote(ctrl, width, seats=None) -> dict:
-    """What a drawn circuit would be: ok/error, the cleaned geometry and the price. Nothing is stored."""
-    seats = clean_seats(seats)
+_grand = None
+_starts = {}
+
+
+def _grandstands():
+    global _grand
+    if _grand is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("racelandia_grandstands", os.path.join(_DIR, "grandstands.py"))
+        _grand = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_grand)
+    return _grand
+
+
+def start_of(points, width) -> int:
+    """Where the start line of a circuit goes (cached: the pit area of the stands depends on it)."""
+    key = hashlib.sha1(json.dumps([points, width]).encode()).hexdigest()
+    if key not in _starts:
+        if len(_starts) >= 24:
+            _starts.pop(next(iter(_starts)))
+        _starts[key] = int(_model().straightest_start({"points": points, "width": width, "runoff": 18, "sectors": [0.34, 0.68]}))
+    return _starts[key]
+
+
+def quote(ctrl, width, stands=None) -> dict:
+    """What a drawn circuit would be: ok/error, the cleaned geometry and the price. Nothing is stored.
+    The stands are part of it: they hang on the track, so they are checked and priced with the shape."""
     try:
         width = int(width)
     except (TypeError, ValueError):
@@ -288,9 +311,23 @@ def quote(ctrl, width, seats=None) -> dict:
     elif not info["straight"]:
         error = "straight"
     cost = build_cost(info, width)
+    points = [[round(x, 1), round(y, 1)] for x, y in pts]
+    seats, placed, pieces, pit = clean_seats({}), [], [], None
+    if error is None:
+        like = {"points": points, "width": width, "runoff": 18, "length": round(total, 1)}
+        like["start"] = start_of(points, width)
+        g = _grandstands()
+        a = g.pit_area(like)
+        c, n = math.cos(a["angle"]), math.sin(a["angle"])
+        pit = [[round(a["x"] + c * x - n * y, 1), round(a["y"] + n * x + c * y, 1)]
+               for x, y in ((-a["length"] / 2, -a["depth"] / 2), (a["length"] / 2, -a["depth"] / 2), (a["length"] / 2, a["depth"] / 2), (-a["length"] / 2, a["depth"] / 2))]
+        if stands:
+            placed, pieces, seats, error = g.build(like, stands)
+        placed, pieces, seats = placed or [], pieces or [], seats or clean_seats({})
     out = {"ok": error is None, "error": error, "length": round(total, 1), "corners": info["corners"], "tight": info["tight"],
            "min_radius": round(min(info["min_radius"], 9999.0), 1), "width": width, "cost": cost, "seats": seats,
-           "seats_cost": seats_cost(seats), "points": [[round(x, 1), round(y, 1)] for x, y in pts], "ctrl": [list(p) for p in ctrl]}
+           "seats_cost": seats_cost(seats), "points": points, "ctrl": [list(p) for p in ctrl],
+           "stands": placed, "pieces": pieces, "pit": pit}
     out["host"] = hosting(out)
     out["upkeep"] = maintenance_per_day({"cost": cost, "seats_cost": out["seats_cost"]})
     return out
@@ -371,10 +408,9 @@ def _model():
 _trackmodel = None
 
 
-def make_own(ctrl, width, seats, name, lat, lon):
+def make_own(ctrl, width, stands, name, lat, lon):
     """The finished own circuit, or (None, error)."""
-    if any(clean_seats(seats).values()): return None, "stand_invalid"
-    q = quote(ctrl, width, {})
+    q = quote(ctrl, width, stands)
     if not q["ok"]:
         return None, q["error"]
     m = measure({"points": q["points"], "width": q["width"], "runoff": 18, "sectors": [0.34, 0.68]})
@@ -383,7 +419,8 @@ def make_own(ctrl, width, seats, name, lat, lon):
     own = {"id": OWN, "name": str(name or "")[:30].strip() or "Home circuit", "lat": lat, "lon": lon, "ctrl": q["ctrl"],
            "points": q["points"], "width": q["width"], "runoff": 18, "sectors": [0.34, 0.68], "start": m["start"],
            "length": q["length"], "corners": q["corners"], "tight": q["tight"], "cost": q["cost"], "seats": q["seats"],
-           "seats_cost": q["seats_cost"], "grandstands": [], "ref": ref_from_best(m["best"]),
+           "seats_cost": q["seats_cost"], "grandstands": q["pieces"],
+           "stands": [{k: s[k] for k in ("id", "kind", "side", "t0", "t1", "rows")} for s in q["stands"]], "ref": ref_from_best(m["best"]),
            "profile": {**m["profile"], "speeds": [round(v, 3) for v in m["profile"]["speeds"]]}}
     return own, None
 
@@ -395,7 +432,12 @@ def load_own(raw):
         own = json.loads(raw) if isinstance(raw, str) else raw
     except ValueError:
         return None
-    return own if isinstance(own, dict) and own.get("points") else None
+    if not (isinstance(own, dict) and own.get("points")):
+        return None
+    if own.get("stands") is None and own.get("grandstands") and "angle" in own["grandstands"][0]:
+        own = _grandstands().migrate(own)       # stands saved as free rectangles now hang on the track
+        own["seats_cost"] = seats_cost(own.get("seats") or {})
+    return own
 
 
 def for_player(own, track_id):

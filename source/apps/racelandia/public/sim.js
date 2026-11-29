@@ -571,7 +571,7 @@ export class Run {
   // driving through each other.
   _traffic(bi, V, dt) {
     const T = this.T, N = T.N, me = this.pitId ?? 0, L = this.path, half = T.half - 1.3;
-    let want = null, cap = Infinity;
+    let want = null, cap = Infinity, held = false;
     const along = (this.x - T.x[bi]) * Math.cos(T.psi[bi]) + (this.y - T.y[bi]) * Math.sin(T.psi[bi]);
     if (!this.pitState && this.state !== 'grid') for (const p of this.trafficSnap || []) {
       if (p.id === me || p.pit || p.done) continue;
@@ -580,6 +580,7 @@ export class Run {
       if (gap > 0 && Math.abs(p.off - (L.off[bi] + this.lineErr)) < 2.4) {
         const safe = 8 + Math.max(0, V - p.v) * .45;
         cap = Math.min(cap, Math.max(0, p.v + (gap - safe) * .5));
+        if (gap < 30) held = true;
       }
       // Only the following car starts a pass. The leader must not copy its
       // teammate's move because that teammate is just behind it. Keep an
@@ -592,13 +593,18 @@ export class Run {
       if (this.passId !== p.id) {
         // Commit where the road stays open long enough to move out. Starting
         // a lane change at a tight apex only pushes both cars off the track.
+        // A driver takes the first chance he gets: the longer he has been stuck behind the
+        // car, the less straight road he needs before he pulls out.
+        const patient = (this.stuckT || 0) < 3;
+        const reach = patient ? Math.max(60, V * 2) : Math.max(35, V * 1.1), bend = patient ? 1 / 250 : 1 / 130;
         let open = true;
-        for (let metres = 0; metres <= Math.max(90, V * 3); metres += 12) {
+        for (let metres = 0; metres <= reach; metres += 8) {
           const j = (bi + Math.round(metres / T.ds)) % N;
-          if (Math.abs(L.kap[j]) > 1 / 400) { open = false; break; }
+          if (Math.abs(L.kap[j]) > bend) { open = false; break; }
         }
         if (!open) continue;
         this.passId = p.id;
+        this.stuckT = 0;
         this.passSide = p.off >= L.off[bi] + this.lineErr ? -1 : 1;
         const room = s => s > 0 ? half - L.off[bi] : half + L.off[bi];
         if (room(this.passSide) < 2) this.passSide = -this.passSide;
@@ -611,6 +617,8 @@ export class Run {
       const target = clamp(p.off + side * 2.9 - L.off[bi], -(half + L.off[bi]), half - L.off[bi]) * ease;
       if (want === null || Math.abs(target) > Math.abs(want)) want = target;
     }
+    // time spent held up by a slower car in front
+    this.stuckT = held && this.passId == null ? (this.stuckT || 0) + dt : Math.max(0, (this.stuckT || 0) - 2 * dt);
     const step = 1.8 * dt, to = want ?? 0;
     this.passOff = (this.passOff || 0) + clamp(to - (this.passOff || 0), -step, step);
     return cap;

@@ -424,6 +424,7 @@
 
   // Hattrick's bench: one substitute for each position, then an extra one.
   const BENCH = ['GK', 'CD', 'WB', 'IM', 'W', 'FW'];
+  const BENCH_SIZE = BENCH.length + 1;
   // The best substitutes for a lineup from the players left out of it, each
   // on one place only, with the starter he would replace: the weakest one
   // in that position.
@@ -731,10 +732,11 @@
     else if (view === 'training') body = trainingHtml();
     else if (view === 'arena') body = arenaHtml();
     else if (view === 'youth') body = youthHtml();
+    else if (view === 'plan') body = planHtml();
     else body = squadHtml();
 
-    const tabs = ['squad', 'lineup', 'training', 'youth', 'arena'];
-    const icons = { squad: '👥', lineup: '📋', training: '📈', youth: '🌱', arena: '🏟️' };
+    const tabs = ['squad', 'plan', 'lineup', 'training', 'youth', 'arena'];
+    const icons = { squad: '👥', plan: '🧭', lineup: '📋', training: '📈', youth: '🌱', arena: '🏟️' };
     root.innerHTML = '<div class="htc-page"><div class="htc-wrap">'
       + '<div class="htc-top">'
       + '<button class="htc-btn htc-ghost" id="htc-exit">‹ ' + esc(tr('htc_close')) + '</button>'
@@ -763,6 +765,7 @@
     else if (view === 'training') bindTraining();
     else if (view === 'arena') bindArena();
     else if (view === 'youth') bindYouth();
+    else if (view === 'plan') return;
     else bindSquad();
   }
 
@@ -795,12 +798,10 @@
   const SENIOR_OLD = 30;         // from this age skills start to drop and training barely moves
   const SENIOR_WEAK = 0.85;      // a starter below this share of the team's level is a weak spot
   const SENIOR_YOUNG = 21;       // up to this age a player outside the lineup is left to grow
-  // Three budgets: the cheapest a little better (or as good, only younger),
-  // a better one who may be older and so costs less, and the best one.
+  // Three search options: a cheaper upgrade, a stronger player who may be older, and the best option.
   const BUY_AGE = { cheap: [21, 31], younger: [21, 27], mid: [27, 31], best: [21, 27] };
   const TRAIN_SLOW = 1;          // fewer levels a season than this: training no longer pays
   const TRAIN_OLD = 27;          // from this age training takes well over twice as long as at 17
-  const TRAINEE_AGE = [17, 19];  // the age to buy a player to train
   const POS_MAIN = { GK: ['kp', 'df'], CD: ['df', 'pm'], WB: ['df', 'wi'], IM: ['pm', 'ps'], W: ['wi', 'pm'], FW: ['sc', 'ps'] };
 
   const posFull = pos => tr('htc_pos_full_' + pos);
@@ -828,165 +829,264 @@
     const backup = {};
     if (free.length) {
       const cols = free.concat(new Array(Math.max(0, BENCH.length - free.length)).fill(null));
-      hungarian(BENCH.map(pos => cols.map(p => p ? -posLevel(p, pos) : 0))).forEach((j, i) => {
+      // Each goes where he is relatively best compared with the starters there.
+      const ref = pos => { const v = starters.filter(x => x.pos === pos).map(x => x.v); return Math.min(...v, level || Infinity) || 1; };
+      hungarian(BENCH.map(pos => cols.map(p => p ? -posLevel(p, pos) / ref(pos) : 0))).forEach((j, i) => {
         if (j >= 0 && cols[j]) backup[cols[j].id] = BENCH[i];
       });
     }
-    // Youths already at least as good as a starter in his position, each
-    // against the one he outdoes by the most.
-    const youthFor = {};
-    youthPlayers().forEach(y => {
-      const now = youthAs(y, s => s.cur != null ? s.cur : 0);
-      let pick = null;
-      starters.forEach(x => {
-        const r = posLevel(now, x.pos) / x.v;
-        if (r >= 1 && (!pick || r > pick.r)) pick = { x, r };
-      });
-      if (pick && (!youthFor[pick.x.p.id] || pick.r > youthFor[pick.x.p.id].r)) youthFor[pick.x.p.id] = { y, r: pick.r };
-    });
-    const trainees = new Set(team.training.trainees.concat(team.training.cup));
-    const advice = {};
-    players.forEach(p => {
-      const st = byId[p.id], age = ageYears(p);
-      let a;
-      if (st) {
-        const vars = { pos: posFull(st.pos), age };
-        const y = youthFor[p.id];
-        const weak = level && st.v < level * SENIOR_WEAK;
-        const pct = weak ? Math.round((1 - st.v / level) * 100) : 0;
-        // A player who is already weak needs replacing regardless of age.
-        // Age by itself is a warning only while he still performs at the
-        // team's level.
-        if (weak && age >= SENIOR_OLD) {
-          a = { v: 'old', text: tr('htc_advr_old', Object.assign(vars, { pct })) };
-        } else if (weak) {
-          a = { v: 'weak', text: tr(age <= SENIOR_YOUNG ? 'htc_advr_weak_young' : 'htc_advr_weak', Object.assign(vars, { pct })) };
-        } else if (y) {
-          a = { v: 'youth', text: tr(y.y.promote === 0 ? 'htc_advr_youth_now' : 'htc_advr_youth_later',
-            { youth: String(y.y.name || ''), pos: vars.pos, days: y.y.promote }) };
-        } else if (age >= SENIOR_OLD) a = { v: 'veteran', text: tr('htc_advr_veteran', vars) };
-        else a = { v: 'core', text: tr('htc_advr_core', vars) };
-        a.pos = st.pos;
-      } else if (trainees.has(p.id)) a = { v: 'train', text: tr('htc_advr_train') };
-      else if (backup[p.id]) a = { v: 'backup', text: tr('htc_advr_backup', { pos: posFull(backup[p.id]) }) };
-      else if (age <= SENIOR_YOUNG) a = { v: 'develop', text: tr('htc_advr_develop') };
-      else a = { v: 'sell', text: tr('htc_advr_sell') };
-      advice[p.id] = a;
-    });
-    // What to buy: for every starter due to go, and every place nobody fills.
     const mains = k => median(starters.map(x => x.p.skills[POS_MAIN[x.pos][k]]));
-    const weakest = weakestStarters();
-    const prospects = youthPlayers().map(y => ({ y, v: youthVerdict(y, weakest) })).filter(x => x.v.v === 'prospect');
+    const weakest = {};
+    starters.forEach(x => {
+      if (!weakest[x.pos] || x.v < weakest[x.pos].v) weakest[x.pos] = x;
+    });
     const shop = [];
     best.slots.forEach(s => {
       const p = best.assigned[s.id];
-      const a = p && advice[p.id];
-      if (p && a.v !== 'old' && a.v !== 'weak') return;
+      const v = p && byId[p.id].v;
+      if (p && !(level && v < level * SENIOR_WEAK)) return;
+      const age = p && ageYears(p);
+      const old = age >= SENIOR_OLD;
+      const reason = p ? tr(old ? 'htc_advr_old' : age <= SENIOR_YOUNG ? 'htc_advr_weak_young' : 'htc_advr_weak',
+        { pos: posFull(s.pos), age, pct: Math.round((1 - v / level) * 100) }) : '';
       const [m1, m2] = POS_MAIN[s.pos];
-      const t1 = Math.max(Math.round(mains(0)), p ? p.skills[m1] + 1 : 1);
+      const t1 = Math.min(MAX_LEVEL, Math.max(Math.round(mains(0)), p ? p.skills[m1] + 1 : 1));
       const t2 = Math.max(Math.round(mains(1)), p ? p.skills[m2] : 1);
       const opt = (k, l1, l2, age) => ({ k, need: [[m1, Math.max(1, Math.min(t1, l1))], [m2, Math.max(1, Math.min(t2, l2))]], age });
       const c1 = p && p.skills[m1], c2 = p && p.skills[m2];
+      // A cheaper replacement should still improve on the weak starter's main skill.
       const options = p
-        ? [a.v === 'old' ? opt('cheap', c1, c2, BUY_AGE.younger) : opt('cheap', c1 + 1, c2, BUY_AGE.cheap),
-          opt('mid', Math.max(c1 + 1, Math.round((c1 + t1) / 2)), Math.round((c2 + t2) / 2), BUY_AGE.mid)]
+        ? [opt('cheap', Math.max(c1 + 1, Math.ceil(t1 * 0.7)), Math.max(c2, Math.ceil(t2 * 0.7)), old ? BUY_AGE.younger : BUY_AGE.cheap),
+          opt('mid', Math.max(c1 + 1, Math.ceil(t1 * 0.85)), Math.max(c2, Math.ceil(t2 * 0.85)), BUY_AGE.mid)]
         : [opt('cheap', t1 - 2, t2 - 2, BUY_AGE.cheap), opt('mid', t1 - 1, t2 - 1, BUY_AGE.mid)];
       options.push(opt('best', t1, t2, BUY_AGE.best));
       // Budgets that ask for the same skills are one budget.
       const same = (x, y) => x.need.every(([, n], i) => n === y.need[i][1]);
       const uniq = options.filter((o, i) => !(o.k === 'mid' && (same(o, options[0]) || same(o, options[2]))));
-      shop.push({ pos: s.pos, p, why: a ? a.v : null, options: uniq, prospect: prospects.find(x => x.v.pos === s.pos) });
+      shop.push({ pos: s.pos, p, reason, options: uniq });
     });
-    return { advice, shop, tips: trainingTips(starters, byId, advice, backup, trainees) };
+    // A full team is the starters plus a full bench (BENCH_SIZE). What is missing of it is
+    // what to look for: the free players already cover the positions where they are
+    // relatively best, the rest are holes, filled with a reserve at about the level of
+    // the starters there, or a better starter who then moves to the bench himself.
+    // Nothing is looked for when the bench is full: then only the replacements above remain.
+    const reserveAt = {};
+    players.forEach(p => { if (backup[p.id]) reserveAt[backup[p.id]] = p; });
+    const weakestAt = pos => weakest[pos];
+    const holes = BENCH.filter(pos => !reserveAt[pos]).map(pos => ({ pos, extra: false }));
+    if (free.length < BENCH_SIZE) {
+      // The extra reserve goes where the bench is thinnest compared with the starters.
+      const ratio = pos => { const r = reserveAt[pos], h = weakestAt(pos); return r && h && h.v > 0 ? posLevel(r, pos) / h.v : 9; };
+      const pos = BENCH.slice().sort((x, y) => ratio(x) - ratio(y))[0];
+      holes.push({ pos, extra: true });
+    }
+    holes.slice(0, BENCH_SIZE - free.length).forEach(({ pos, extra }) => {
+      const here = weakestAt(pos);
+      const [m1, m2] = POS_MAIN[pos];
+      const c1 = here ? here.p.skills[m1] : Math.round(mains(0)), c2 = here ? here.p.skills[m2] : Math.round(mains(1));
+      const need = (d1, d2) => [[m1, Math.max(1, Math.min(MAX_LEVEL, c1 + d1))], [m2, Math.max(1, Math.min(MAX_LEVEL, c2 + d2))]];
+      const options = [
+        { k: 'reserve', need: need(-2, -2), age: BUY_AGE.cheap },
+        { k: 'reserve', need: need(-1, -1), age: BUY_AGE.mid },
+      ];
+      // A starter who is fine as he is: a better one would push him to the bench. One already due to go has his own row above.
+      const inShop = shop.some(x => x.p && here && x.p.id === here.p.id);
+      if (here && !inShop) options.push({ k: 'upgrade', need: need(1, 1), age: BUY_AGE.best, who: here.p });
+      shop.push({ pos, bench: true, extra, options });
+    });
+    return { shop, starters, weakest, backup };
   }
 
-  // What the training says about the squad: who no longer grows enough to
-  // be worth a place in it, who is about to outgrow a starter, and who
-  // could take a slot in the training instead.
-  function trainingTips(starters, byId, advice, backup, trainees) {
+  function planRow(icon, title, details = [], followup = []) {
+    return '<article class="htc-shop-row"><h4 class="htc-shop-head">' + icon + ' ' + esc(title) + '</h4>'
+      + details.map(line => '<div class="htc-plan-detail">' + esc(line) + '</div>').join('')
+      + (followup.length ? '<div class="htc-plan-followup"><b>📈 ' + esc(followup[0]) + '</b>'
+        + followup.slice(1).map(line => '<div class="htc-plan-detail">' + esc(line) + '</div>').join('') + '</div>' : '')
+      + '</article>';
+  }
+
+  function shopRow(x) {
+    const pos = posFull(x.pos);
+    const title = x.p ? tr('htc_pl_do_replace', { out: x.p.name, pos })
+      : tr(x.extra ? 'htc_pl_buy_extra' : x.bench ? 'htc_pl_do_find' : 'htc_pl_buy_starter', { pos });
+    const options = x.options.map(o => SHOP_ICON[o.k] + ' ' + tr('htc_shop_' + o.k) + ' ' + tr('htc_shop_look', {
+      skills: o.need.map(([k, n]) => tr('htc_sk_' + k) + ' ' + n + '+ (' + levelName(n) + ')').join(' · '),
+      from: o.age[0], to: o.age[1],
+    }) + (o.who ? ' ' + tr('htc_shop_upgrade_to_bench', { name: o.who.name }) : ''));
+    if (x.promote) {
+      options.push(tr('htc_shop_youth_ready', { name: x.promote.name }));
+    } else if (x.replacement) {
+      options.push(tr('htc_pl_promote_option', { name: x.replacement.name, pos }));
+    }
+    return planRow(x.p ? '🔁' : x.bench ? '🪑' : '👥', title, [x.reason, ...options].filter(Boolean), x.training);
+  }
+  const SHOP_ICON = { cheap: '💰', mid: '⚖️', best: '⭐', reserve: '🪑', upgrade: '⬆️' };
+
+  // The league training is played in the real match, so a swap there needs the newcomer to be
+  // nearly as strong in that place. Worth it for a trainee who is no longer young or hardly grows.
+  const LEAGUE_SWAP_LEVEL = 0.9;
+  function leagueSwaps(blocked, starters) {
     const t = team.training, tt = TRAININGS[t.type];
-    const list = [...trainees].map(playerById).filter(Boolean);
-    if (!tt || !list.length) return null;
-    const sk = tt.skill;
-    const factor = teamFactor(t).factor || 1;
-    const gain = p => { const f = forecast(p, t, { factor }); return { f, n: Math.max(0, f.projected - f.level) }; };
-    const used = new Set(list.map(p => p.id));
-    const usedYouth = new Set(), taken = new Set();
-    const tips = [];
-    list.sort((a, b) => ageDays(b) - ageDays(a)).forEach(p => {
-      const g = gain(p), st = byId[p.id], lines = [];
-      let icon = null, rising = false;
-      // About to take a starter's place: now, or with this season's training.
-      if (!st) {
-        const now = Object.assign({}, p, { form: 6 });
-        const after = Object.assign({}, now, { skills: Object.assign({}, p.skills, { [sk]: Math.min(MAX_LEVEL, Math.floor(g.f.projected)) }) });
-        const rank = x => (['old', 'weak'].includes(advice[x.p.id].v) ? 0 : 1) * 1000 + x.v;
-        const fits = starters.filter(x => tt.pos[x.pos] && x.p.id !== p.id && !taken.has(x.p.id)).sort((a, b) => rank(a) - rank(b));
-        const x = fits.find(x => posLevel(now, x.pos) >= x.v) || fits.find(x => posLevel(after, x.pos) >= x.v);
-        if (x) {
-          const ready = posLevel(now, x.pos) >= x.v;
-          icon = '⬆️';
-          rising = true;
-          taken.add(x.p.id);
-          lines.push(tr(ready ? 'htc_tp_ready_now' : 'htc_tp_ready_season', {
-            name: p.name, starter: x.p.name, pos: posFull(x.pos), skill: tr('htc_sk_' + sk), level: after.skills[sk] + ' · ' + levelName(after.skills[sk]),
-          }));
-          if (['old', 'weak'].includes(advice[x.p.id].v) || (trainees.has(x.p.id) && gain(x.p).n < TRAIN_SLOW)) {
-            lines.push(tr('htc_tp_then_sell', { starter: x.p.name }));
-          }
-        }
-      }
-      if (g.n < TRAIN_SLOW || ageYears(p) >= TRAIN_OLD) {
-        icon = icon || '🐢';
-        const lvl = Math.min(MAX_LEVEL - 1, p.skills[sk]);
-        const x = modelWeeks(lvl, ageDays(p), sk, t, 1) / modelWeeks(lvl, 17 * HT_YEAR, sk, t, 1);
-        lines.push(tr('htc_tp_slow', { name: p.name, x: numFmt(x, 1), n: numFmt(g.n, 1), skill: tr('htc_sk_' + sk), age: ageYears(p) }));
-        if (st) lines.push(tr('htc_tp_keep_starter'));
-        else if (!rising && !backup[p.id]) lines.push(tr('htc_tp_sell'));
-        // Who could use his place in the training better.
-        const other = players.filter(o => !used.has(o.id) && ageYears(o) < Math.min(TRAIN_OLD, ageYears(p)) && o.skills[sk] >= 3)
-          .map(o => ({ o, n: gain(o).n })).filter(x => x.n >= Math.max(TRAIN_SLOW, g.n * 1.5)).sort((a, b) => b.n - a.n)[0];
-        const score = y => { const s = ySkill(y, sk); return Math.max(s.cur || 0, s.cap || 0); };
-        const youth = youthPlayers().filter(y => !usedYouth.has(y.htid) && score(y) >= YOUTH_RELEASE)
-          .sort((a, b) => (a.promote === 0 ? 0 : 1) - (b.promote === 0 ? 0 : 1) || score(b) - score(a))[0];
-        if (other) { used.add(other.o.id); lines.push(tr('htc_tp_swap_senior', { other: other.o.name, n: numFmt(other.n, 1) })); }
-        else if (youth) {
-          usedYouth.add(youth.htid);
-          lines.push(tr(youth.promote === 0 ? 'htc_tp_swap_youth_now' : 'htc_tp_swap_youth_later', { youth: String(youth.name || ''), days: youth.promote }));
-        } else lines.push(tr('htc_tp_swap_buy', { from: TRAINEE_AGE[0], to: TRAINEE_AGE[1] }));
-      }
-      if (lines.length) tips.push({ icon, p, lines });
+    if (!tt) return [];
+    const places = fullTrainingPositions(tt);
+    if (!places.length) return [];
+    const byId = new Map(starters.map(x => [x.p.id, x.pos]));
+    const taken = new Set([...t.trainees, ...t.cup, ...blocked, ...byId.keys()]);
+    const out = [];
+    t.trainees.map(playerById).filter(q => q && !q.out && !blocked.has(q.id)).forEach(L => {
+      const gL = trainGain(L);
+      if (gL >= TRAIN_SLOW && ageYears(L) < TRAIN_OLD) return;
+      const pos = byId.get(L.id) || places.slice().sort((x, y) => posLevel(L, y) - posLevel(L, x))[0];
+      if (!places.includes(pos)) return;
+      const base = posLevel(L, pos) || 1;
+      const pick = players.filter(q => !q.out && !taken.has(q.id) && ageYears(q) < ageYears(L) && posLevel(q, pos) / base >= LEAGUE_SWAP_LEVEL)
+        .map(q => ({ q, g: trainGain(q), lv: posLevel(q, pos) / base })).filter(x => x.g >= gL + 1).sort((a, b) => b.g - a.g)[0];
+      if (!pick) return;
+      taken.add(pick.q.id);
+      out.push({ out: L, in: pick.q, pos, gOut: gL, gIn: pick.g, lv: pick.lv });
     });
-    return tips;
+    return out;
+  }
+  // Assign each available promotion once, to the starting eleven before the bench.
+  function assignPromotions(shop, selling, starters, weakest, available) {
+    const used = new Set();
+    const first = [];
+    const startersById = new Map(starters.map(x => [x.p.id, x]));
+    const targets = [...selling.keys()].map(id => startersById.get(id))
+      .concat(Object.values(weakest).filter(x => !selling.has(x.p.id)));
+    targets.forEach(x => {
+      const pick = available.filter(a => a.pos === x.pos && !used.has(a.y.htid))
+        .map(a => ({ y: a.y, v: posLevel(a.p, x.pos) }))
+        .filter(a => a.v > 0 && a.v >= x.v)
+        .sort((a, b) => b.v - a.v)[0];
+      if (!pick) return;
+      used.add(pick.y.htid);
+      if (selling.has(x.p.id)) selling.get(x.p.id).replacement = pick.y;
+      else first.push({ y: pick.y, pos: x.pos, out: x.p });
+    });
+    const holes = shop.filter(x => x.bench);
+    const pool = available.filter(a => !used.has(a.y.htid));
+    const choices = pool.concat(holes.map(() => null));
+    const scores = holes.map(x => choices.map(a => {
+      const ref = weakest[x.pos] && weakest[x.pos].v;
+      const ratio = a && ref > 0 ? posLevel(a.p, x.pos) / ref : 0;
+      return ratio >= RESERVE_OK ? 1 + ratio : 0;
+    }));
+    if (holes.length) hungarian(scores.map(row => row.map(v => -v))).forEach((j, i) => {
+      if (j < 0 || !scores[i][j]) return;
+      holes[i].promote = choices[j].y;
+      used.add(choices[j].y.htid);
+    });
+    return { first, used };
   }
 
-  function adviceHtml(a) {
-    return '<span class="htc-adv htc-adv-' + a.v + '" title="' + esc(a.text) + '">' + esc(tr('htc_adv_' + a.v)) + '</span>';
-  }
-  function shopHtml(shop) {
-    const rows = shop.map(x => '<div class="htc-shop-row"><div class="htc-shop-head"><b>' + esc(posFull(x.pos)) + '</b> '
-      + (x.p ? '<span class="htc-adv htc-adv-' + x.why + '">' + esc(tr('htc_adv_' + x.why)) + '</span> '
-        + '<span class="htc-dim">' + esc(tr('htc_shop_replaces', { name: x.p.name })) + '</span>'
-        : '<span class="htc-dim">' + esc(tr('htc_shop_missing')) + '</span>') + '</div>'
-      + x.options.map(o => '<div class="htc-shop-opt"><span class="htc-shop-k">' + SHOP_ICON[o.k] + ' ' + esc(tr('htc_shop_' + o.k)) + '</span> '
-        + esc(tr('htc_shop_look', {
-          skills: o.need.map(([k, n]) => tr('htc_sk_' + k) + ' ' + n + '+ (' + levelName(n) + ')').join(' · '),
-          from: o.age[0], to: o.age[1],
-        })) + '</div>').join('')
-      + (x.prospect ? '<div class="htc-dim">🌱 ' + esc(tr('htc_shop_youth', { name: String(x.prospect.y.name || '') })) + '</div>' : '')
-      + '</div>').join('');
-    return '<div class="htc-card htc-shop"><h3>🛒 ' + esc(tr('htc_shop_title')) + '</h3>'
-      + (rows || '<p class="htc-dim">' + esc(tr('htc_shop_none')) + '</p>')
-      + '<p class="htc-note">' + esc(tr(rows ? 'htc_shop_budget' : 'htc_shop_note')) + (rows ? ' ' + esc(tr('htc_shop_note')) : '') + '</p></div>';
-  }
-  const SHOP_ICON = { cheap: '💰', mid: '⚖️', best: '⭐' };
-  function tipsHtml(tips) {
-    if (!tips) return '';
-    const rows = tips.map(x => '<div class="htc-shop-row"><div class="htc-shop-head"><b>' + x.icon + ' ' + esc(x.p.name) + '</b></div>'
-      + x.lines.map(l => '<div>' + esc(l) + '</div>').join('') + '</div>').join('');
-    return '<div class="htc-card htc-shop"><h3>📈 ' + esc(tr('htc_tp_title', { training: tr('htc_tr_' + team.training.type) })) + '</h3>'
-      + (rows || '<p class="htc-dim">' + esc(tr('htc_tp_none')) + '</p>')
-      + '<p class="htc-note">' + esc(tr('htc_tp_note')) + '</p></div>';
+  function planHtml() {
+    if (!players.length) {
+      return '<div class="htc-empty"><div class="htc-empty-icon">⚽</div>' + esc(tr('htc_no_players')) + '</div>' + addRow();
+    }
+    const { shop, starters, weakest, backup } = squadAdvice();
+    const imported = dayNo((pages.youth?.updated_at || '').slice(0, 10));
+    const elapsed = imported == null ? 0 : Math.max(0, dayNo(today()) - imported);
+    const academy = youthPlayers().map(y => {
+      const age = y.age && y.age.y * HT_YEAR + y.age.d + elapsed;
+      return {
+        ...y,
+        age: y.age && { y: Math.floor(age / HT_YEAR), d: age % HT_YEAR },
+        promote: y.promote == null ? null : Math.max(0, y.promote - elapsed),
+      };
+    }).filter(y => !y.age || y.age.y < 19);
+    const ready = academy.filter(y => y.promote === 0).map(y => {
+      const p = youthAs(y, s => s.cur || 0);
+      return { y, p, pos: bestPos(p) };
+    });
+    const selling = new Map(shop.filter(x => x.p).map(x => [x.p.id, x]));
+    const { first, used } = assignPromotions(shop, selling, starters, weakest, ready);
+    const blocked = new Set([...selling.keys(), ...first.map(x => x.out.id)]);
+    const inEleven = new Set(starters.map(x => x.p.id));
+    const league = leagueSwaps(blocked, starters);
+    league.forEach(x => { blocked.add(x.in.id); blocked.add(x.out.id); });
+    const room = trainRoom();
+    const training = [];
+    const waiting = new Map();
+    const shortlisted = new Set();
+    if (room) {
+      const tt = TRAININGS[team.training.type];
+      const fitOrder = (a, b) => Math.floor(b.fit.proj) - Math.floor(a.fit.proj)
+        || b.fit.strength - a.fit.strength || b.fit.proj - a.fit.proj;
+      const prospects = academy.filter(y => y.promote > 0 && y.promote <= YOUTH_WAIT_DAYS)
+        .map(y => ({ y, fit: youthTrainFit(y, weakest, room.factor) })).filter(x => x.fit).sort(fitOrder);
+      room.occupied.sort((a, b) => Number(selling.has(b.p.id)) - Number(selling.has(a.p.id)) || a.projected - b.projected || a.n - b.n);
+      const candidates = ready.filter(a => !used.has(a.y.htid)).map(({ y }) => ({ y, fit: youthTrainFit(y, weakest, room.factor) }))
+        .filter(x => x.fit).sort(fitOrder);
+      let reservedFree = 0;
+      const reservedSales = new Set();
+      candidates.forEach(({ y, fit }) => {
+        const free = room.free > reservedFree;
+        const slot = room.occupied.find(x => !reservedSales.has(x.p.id));
+        const vacancies = room.free - reservedFree + room.occupied.filter(x => selling.has(x.p.id) && !reservedSales.has(x.p.id)).length;
+        const canReplace = !!slot && (selling.has(slot.p.id) || (
+          fit.gain >= slot.n + 0.5 && Math.floor(fit.proj) >= Math.floor(slot.projected)
+          && fit.strength >= posLevel(slot.p, fit.trainingPos) * RESERVE_OK
+        ));
+        // Compare at the same date. A stronger training skill can outweigh a
+        // small difference in match strength, but only when places are scarce.
+        const next = vacancies <= 1 && prospects.find(x => !shortlisted.has(x.y.htid)
+          && (x.fit.cur > fit.cur && x.fit.proj >= fit.proj && x.fit.strength >= fit.strength * 0.9
+            || x.fit.proj >= fit.proj - 0.5 && x.fit.strength >= fit.strength + 0.5));
+        if (next) {
+          shortlisted.add(next.y.htid);
+          if (free) reservedFree++;
+          else if (slot && selling.has(slot.p.id)) reservedSales.add(slot.p.id);
+          const vars = { name: next.y.name, out: y.name, days: next.y.promote, skill: tr('htc_sk_' + tt.skill), cur: fit.cur, next: next.fit.cur };
+          waiting.set(y.htid, [tr('htc_pl_wait_youth', vars), tr('htc_pl_wait_compare', vars)]);
+          return;
+        }
+        if (!free && !canReplace) return;
+        const out = free ? null : room.occupied.splice(room.occupied.indexOf(slot), 1)[0];
+        if (free) room.free--;
+        used.add(y.htid);
+        const vars = { name: y.name, out: out && out.p.name, pos: posFull(fit.trainingPos) };
+        const seller = out && selling.get(out.p.id);
+        const title = tr(seller ? 'htc_pl_train_after_sale' : out ? 'htc_pl_do_train' : 'htc_pl_do_train_free', vars);
+        const details = [fit.text];
+        if (out && !seller) details.push(tr('htc_pl_training_gain', { name: out.p.name, from: numFmt(out.n, 1), to: numFmt(fit.gain, 1) }));
+        if (seller) seller.training = [title, ...details];
+        else training.push(planRow('📈', title, details));
+      });
+      const t = team.training;
+      const places = fullTrainingPositions(tt);
+      const existing = new Set([...t.trainees, ...t.cup, ...blocked]);
+      const candidatesInSquad = players.filter(p => !p.out && !existing.has(p.id) && ageYears(p) < TRAIN_OLD && p.skills[tt.skill] >= YOUTH_TRAIN_MIN)
+        .map(p => ({ p, n: trainGain(p) })).sort((a, b) => b.n - a.n);
+      room.occupied.filter(x => !blocked.has(x.p.id) && (x.n < TRAIN_SLOW || ageYears(x.p) >= TRAIN_OLD)).forEach(({ p, n }) => {
+        const i = candidatesInSquad.findIndex(x => ageYears(x.p) < ageYears(p) && x.n >= Math.max(TRAIN_SLOW, n + 0.5));
+        if (i < 0 || !places.length) return;
+        const [pick] = candidatesInSquad.splice(i, 1);
+        const pos = places.slice().sort((a, b) => posLevel(pick.p, b) - posLevel(pick.p, a))[0];
+        const details = [tr('htc_pl_training_gain', { name: p.name, from: numFmt(n, 1), to: numFmt(pick.n, 1) })];
+        if (!inEleven.has(p.id) && !backup[p.id] && !t.trainees.includes(p.id)) details.push(tr('htc_tp_sell'));
+        training.push(planRow('📈', tr('htc_pl_cup_swap', { name: pick.p.name, out: p.name, pos: posFull(pos) }), details));
+      });
+    }
+
+    const youthActions = academy.filter(y => !used.has(y.htid) && !shortlisted.has(y.htid)).map(y => ({ y, verdict: youthVerdict(y) }))
+      .filter(x => x.verdict.v === 'sell' || x.verdict.v === 'release');
+    const leaving = new Set(youthActions.map(x => x.y.htid));
+    waiting.forEach(([title, detail], id) => {
+      if (!leaving.has(id)) training.push(planRow('🌱', title, [detail]));
+    });
+    const departures = used.size + youthActions.length;
+    const rows = shop.map(shopRow).concat(first.map(({ y, pos, out }) =>
+      planRow('🌱', tr('htc_pl_promote_starter', { name: y.name, out: out.name, pos: posFull(pos) }))),
+    league.map(x => planRow('🔄', tr('htc_pl_do_league', { out: x.out.name, in: x.in.name, pos: posFull(x.pos) }), [
+      tr('htc_pl_league_swap', { pct: Math.round(x.lv * 100), gIn: numFmt(x.gIn, 1), gOut: numFmt(x.gOut, 1) }),
+    ])), training, youthActions.map(({ y, verdict }) =>
+      planRow(verdict.v === 'sell' ? '💰' : '👋', tr('htc_pl_do_' + verdict.v, { name: y.name }), [verdict.text], waiting.get(y.htid))));
+    if (departures && academy.length - departures < YOUTH_SQUAD) {
+      rows.unshift('<p class="htc-note htc-warn">' + esc(tr('htc_youth_min', { n: academy.length, m: YOUTH_SQUAD })) + '</p>');
+    }
+    return '<section class="htc-card htc-shop"><h3>🧭 ' + esc(tr('htc_pl_todo')) + '</h3>'
+      + (rows.join('') || '<p class="htc-dim">' + esc(tr('htc_pl_do_none')) + '</p>') + '</section>';
   }
 
   // Squad ────────────────────────────────────────────────────────────────────
@@ -999,7 +1099,6 @@
     const wages = players.reduce((s, p) => s + (p.wage || 0), 0);
     const tsi = players.reduce((s, p) => s + (p.tsi || 0), 0);
     const cur = team.arena.currency;
-    const { advice, shop, tips } = squadAdvice();
     const list = players.slice();
     if (sortKey === 'age') list.sort((a, b) => ageDays(a) - ageDays(b));
     else if (sortKey === 'tsi') list.sort((a, b) => (b.tsi || 0) - (a.tsi || 0));
@@ -1022,7 +1121,7 @@
       + '</tr></thead><tbody>'
       + list.map(p => '<tr class="htc-row' + (p.out ? ' out' : '') + '" data-id="' + p.id + '">'
         + '<td class="htc-name">' + statusHtml(p) + esc(p.name) + ' ' + specHtml(p) + (p.homegrown ? ' <span class="htc-hg" title="' + esc(tr('htc_f_homegrown')) + '">🏠</span>' : '') + '</td>'
-        + '<td class="htc-nowrap">' + esc(ageLabel(p)) + '<br>' + adviceHtml(advice[p.id]) + '</td>'
+        + '<td class="htc-nowrap">' + esc(ageLabel(p)) + '</td>'
         + '<td><span class="htc-pos">' + esc(posShort(bestPos(p))) + '</span></td>'
         + '<td title="' + esc(levelName(p.form)) + '">' + p.form + '</td>'
         + '<td title="' + esc(levelName(p.stamina)) + '">' + p.stamina + '</td>'
@@ -1031,8 +1130,6 @@
         + '</tr>').join('')
       + '</tbody></table></div></div>'
       + addRow()
-      + shopHtml(shop)
-      + tipsHtml(tips)
       + '<p class="htc-note">' + esc(tr('htc_squad_note')) + '</p>';
   }
   // Inside the mvmOS Apps browser extension the calculator reads the squad
@@ -2667,11 +2764,11 @@
     const s = attitudeInfo().strength;
     const st = s === null || s === undefined ? 0 : s;
     const pool = [], seen = new Set();
-    const add = (kind, situation, minute, text, gain, slot, tactic) => {
+    const add = (kind, situation, minute, text, gain, slot, tactic, ids) => {
       const key = kind + '|' + text;
       if (seen.has(key)) return;
       seen.add(key);
-      pool.push({ kind, situation, minute, text, slot, tactic, gain, score: gain * (kind === 'start' ? 1 : likelihood(situation.id, st)) });
+      pool.push({ kind, situation, minute, text, slot, tactic, gain, ids: ids || [], score: gain * (kind === 'start' ? 1 : likelihood(situation.id, st)) });
     };
     // Orders given in the starting lineup use the same allowance as the ones changed in the match.
     Object.keys(best.orders || {}).forEach(id => {
@@ -2683,13 +2780,21 @@
         esc(p.name) + ' → <b>' + esc(tr('htc_order_' + o)) + '</b> <span class="htc-dim">' + esc(posShort(sl.pos)) + '</span>', gain, id);
     });
     planRows(best, avail, profile).forEach(r => r.swaps.forEach(w => add('plan', { id: r.c.id, title: tr('htc_cond_' + r.c.id) }, r.c.minute,
-      esc(w.out.name) + ' → <b>' + esc(w.in.name) + '</b> <span class="htc-dim">' + esc(posShort(w.pos) + (w.order ? ' · ' + tr('htc_order_' + w.order) : '')) + '</span>', w.gain, null, r.tactic)));
+      esc(w.out.name) + ' → <b>' + esc(w.in.name) + '</b> <span class="htc-dim">' + esc(posShort(w.pos) + (w.order ? ' · ' + tr('htc_order_' + w.order) : '')) + '</span>', w.gain, null, r.tactic, [w.out.id, w.in.id])));
     behaviourRows(best).forEach(r => r.changes.forEach(w => add('behave', { id: r.c.id, title: tr('htc_cond_' + r.c.id) }, r.c.minute,
-      esc(w.p.name) + ' → <b>' + esc(tr('htc_order_' + w.order)) + '</b> <span class="htc-dim">' + esc(posShort(w.pos)) + '</span>', w.gain)));
+      esc(w.p.name) + ' → <b>' + esc(tr('htc_order_' + w.order)) + '</b> <span class="htc-dim">' + esc(posShort(w.pos)) + '</span>', w.gain, null, null, [w.p.id])));
     swapGroups(best).forEach(g => g.items.forEach(w => add('swap', { id: g.id, title: g.title }, g.minute, w.kind === 'swap'
       ? esc(w.a.name) + ' ⇄ <b>' + esc(w.b.name) + '</b> <span class="htc-dim">' + esc(posShort(w.s1.pos) + ' ' + w.s1.side + ' ⇄ ' + posShort(w.s2.pos) + ' ' + w.s2.side) + '</span>'
-      : esc(w.q.name) + ' → <b>' + esc(posShort(w.to.pos) + ' ' + w.to.side) + '</b> <span class="htc-dim">' + esc(tr('htc_swap_instead', { name: w.gone.name })) + '</span>', w.gain)));
-    return pool.filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, TOP_MAX);
+      : esc(w.q.name) + ' → <b>' + esc(posShort(w.to.pos) + ' ' + w.to.side) + '</b> <span class="htc-dim">' + esc(tr('htc_swap_instead', { name: w.gone.name })) + '</span>', w.gain, null, null, w.kind === 'swap' ? [w.a.id, w.b.id] : [w.q.id, w.gone.id])));
+    // One player, one change: a player who is substituted, moved or given a new
+    // behaviour does not get a second in-match change, so the list never contradicts itself.
+    const busy = new Set(), top = [];
+    pool.filter(x => x.score > 0).sort((a, b) => b.score - a.score).forEach(x => {
+      if (top.length >= TOP_MAX || x.ids.some(id => busy.has(id))) return;
+      x.ids.forEach(id => busy.add(id));
+      top.push(x);
+    });
+    return top;
   }
   // Keep only the starting orders that made the list, so the lineup shows nothing beyond the allowance.
   function limitOrders(best, top) {
@@ -3005,6 +3110,8 @@
   const YOUTH_PROSPECT = 7;      // a potential this high is worth the wait
   const YOUTH_RELEASE = 5;       // nothing known above this: the place is better used
   const YOUTH_SQUAD = 11;
+  const STARTERS = 11;
+  const RESERVE_OK = 0.75;       // a promoted youth fills a bench place from this share of the weakest starter there
 
   const youthPlayers = () => ((pages.youth && pages.youth.data && pages.youth.data.players) || [])
     .filter(y => y && y.skills && /^\d{1,12}$/.test(String(y.htid || '')));
@@ -3093,36 +3200,66 @@
     return best;
   }
 
-  // The weakest starter of the first team's best lineup in each position.
-  function weakestStarters() {
-    const avail = players.filter(p => !p.out);
-    if (!avail.length) return {};
-    const best = bestLineups(Object.assign({}, lineupOpts(), { formation: 'auto', useTrainees: false, locks: {} }))[0];
-    const out = {};
-    best.slots.forEach(s => {
-      const p = best.assigned[s.id];
-      if (!p) return;
-      const v = weigh(contrib(p, s.pos, 'C', 1), 'balanced');
-      if (!out[s.pos] || v < out[s.pos].v) out[s.pos] = { p, v };
-    });
-    return out;
+  const YOUTH_TRAIN_MIN = 3;     // the trained skill must already be at least this good
+  const YOUTH_WAIT_DAYS = 28;    // planning up to four weekly training sessions ahead
+  // Levels a season of this training adds for a player.
+  function trainGain(q) {
+    const t = team.training;
+    const f = forecast(q, t, { factor: teamFactor(t).factor || 1 });
+    return Math.max(0, f.projected - f.level);
   }
-  function youthVerdict(y, weakest) {
+  function fullTrainingPositions(tt) {
+    const top = Math.max(...POSITIONS.map(pos => tt.pos[pos] || 0));
+    return POSITIONS.filter(pos => top > 0 && tt.pos[pos] === top);
+  }
+  function trainRoom() {
+    const t = team.training;
+    if (!TRAININGS[t.type]) return null;
+    const capacity = trainedSlots(t.type);
+    const group = t.cup.map(playerById).filter(Boolean);
+    if (group.length > capacity) return null;
+    const factor = teamFactor(t).factor || 1;
+    const occupied = group.map(p => {
+      const f = forecast(p, t, { factor });
+      return { p, n: Math.max(0, f.projected - f.level), projected: f.projected };
+    });
+    return { free: capacity - occupied.length, occupied, factor };
+  }
+  function youthTrainFit(y, weakest, factor) {
+    const t = team.training, tt = TRAININGS[t.type];
+    if (!tt || y.promote == null || !y.age) return null;
+    const sk = tt.skill, s = ySkill(y, sk);
+    const cur = s.cur != null ? s.cur : 0;
+    if (cur < YOUTH_TRAIN_MIN) return null;
+    const date = today();
+    const added = isoOf(dayNo(date) + y.promote);
+    // Count only first-team training from the promotion date; hidden skills
+    // and further gains in the academy are not included.
+    const me = { ...youthAs(y, x => x.cur ?? 0), age: { ...y.age, on: date }, history: [], added };
+    const f = forecast(me, t, { factor });
+    const proj = Math.floor(f.projected);
+    if (proj <= cur) return null;
+    const after = { ...me, skills: { ...me.skills, [sk]: proj } };
+    const pos = bestPos(after), w = weakest[pos];
+    const forTeam = !!w && posLevel(after, pos) >= w.v * RESERVE_OK;
+    if (!forTeam && proj < YOUTH_SELL) return null;
+    const trainingPos = fullTrainingPositions(tt).sort((a, b) => posLevel(after, b) - posLevel(after, a))[0];
+    if (!trainingPos) return null;
+    return { trainingPos, cur, proj: f.projected, strength: posLevel(after, trainingPos), gain: f.projected - cur,
+      text: tr(forTeam ? 'htc_vr_train' : 'htc_vr_train_sell', { skill: tr('htc_sk_' + sk), cur, proj, pos: posFull(pos) }) };
+  }
+  function youthVerdict(y) {
     const sk = SKILLS.map(k => ({ k, s: ySkill(y, k) }));
-    const now = youthAs(y, s => s.cur != null ? s.cur : 0);
-    const pos = bestPos(youthAs(y, yPot));
     const ready = y.promote === 0;
     const top = sk.reduce((a, b) => (b.s.cur || 0) > (a.s.cur || 0) ? b : a);
-    const w = weakest[bestPos(now)];
-    if (ready && w && weigh(contrib(now, bestPos(now), 'C', 1), 'balanced') >= w.v) {
-      return { v: 'first', pos, text: tr('htc_vr_first', { name: w.p.name, pos: tr('htc_pos_full_' + bestPos(now)) }) };
+    if (sk.some(x => x.s.cap != null && x.s.cap >= YOUTH_PROSPECT)) return { v: 'prospect' };
+    const late = ready && y.age && y.age.y >= 18;
+    if (late && (top.s.cur || 0) < YOUTH_SELL) {
+      return { v: 'release', text: tr('htc_vr_late', { n: Math.max(0, (19 - y.age.y) * HT_YEAR - y.age.d) }) };
     }
-    const high = sk.filter(x => x.s.cap != null && x.s.cap >= YOUTH_PROSPECT).sort((a, b) => b.s.cap - a.s.cap)[0];
-    if (high) return { v: 'prospect', pos, text: tr('htc_vr_prospect_cap', { skill: tr('htc_sk_' + high.k), level: high.s.cap + ' · ' + levelName(high.s.cap) }) };
-    const open = sk.filter(x => x.s.cap == null && x.s.cur != null && x.s.cur >= YOUTH_RELEASE).sort((a, b) => b.s.cur - a.s.cur)[0];
-    if (open) return { v: 'prospect', pos, text: tr('htc_vr_prospect_open', { skill: tr('htc_sk_' + open.k), level: open.s.cur + ' · ' + levelName(open.s.cur) }) };
+    if (!late && sk.some(x => x.s.cap == null && x.s.cur >= YOUTH_RELEASE)) return { v: 'prospect' };
     if (ready && (top.s.cur || 0) >= YOUTH_SELL) {
-      return { v: 'sell', pos, text: tr('htc_vr_sell', { skill: tr('htc_sk_' + top.k), level: top.s.cur + ' · ' + levelName(top.s.cur) }) };
+      return { v: 'sell', text: tr('htc_vr_sell', { skill: tr('htc_sk_' + top.k), level: top.s.cur + ' · ' + levelName(top.s.cur) }) };
     }
     // A skill already seen but with its potential still hidden is worth
     // waiting for when it is good already or the academy trains it; a skill
@@ -3133,14 +3270,11 @@
     const seen = sk.filter(x => x.s.cur != null || x.s.cap != null);
     const bestKnown = Math.max(...sk.map(x => yPot(x.s)));
     if (seen.length && bestKnown <= YOUTH_RELEASE && !pending.length) {
-      return { v: 'release', pos, text: tr('htc_vr_release', { level: bestKnown + ' · ' + levelName(bestKnown) }) };
+      return { v: 'release', text: tr('htc_vr_release', { level: bestKnown + ' · ' + levelName(bestKnown) }) };
     }
-    const find = (pending.length ? pending : sk.filter(x => x.s.cap == null)).map(x => tr('htc_sk_' + x.k)).join(', ');
-    return { v: 'keep', pos, text: tr('htc_vr_keep', { skills: find || '—' }) };
+    return { v: 'keep' };
   }
 
-  const VERDICT_ICON = { first: '⭐', prospect: '💎', sell: '💰', keep: '🔍', release: '👋' };
-  const VERDICT_ORDER = ['first', 'prospect', 'sell', 'keep', 'release'];
   function ySkillHtml(s) {
     const t = (s.cur != null ? s.cur : '?') + '/' + (s.cap != null ? s.cap : '?');
     if (s.cur == null && s.cap == null) return '<td class="htc-dim htc-ysk">·</td>';
@@ -3156,10 +3290,8 @@
     const all = youthLineups(list);
     const f = team.youth.formation;
     const best = (f !== 'auto' && all.find(r => r.st.name === f)) || all[0];
-    const weakest = weakestStarters();
-    const rows = list.map(y => ({ y, v: youthVerdict(y, weakest) }))
-      .sort((a, b) => VERDICT_ORDER.indexOf(a.v.v) - VERDICT_ORDER.indexOf(b.v.v) || String(a.y.name).localeCompare(String(b.y.name), lang()));
-    const going = rows.filter(r => r.v.v === 'release').length;
+    const rows = list.map(y => ({ y, pos: bestPos(youthAs(y, yPot)) }))
+      .sort((a, b) => (a.y.promote == null) - (b.y.promote == null) || a.y.promote - b.y.promote || String(a.y.name).localeCompare(String(b.y.name), lang()));
     const slotHtml = s => {
       const a = best.assigned[s.id];
       if (!a) return '<div class="htc-slot"><span class="htc-slot-pos">' + esc(posShort(s.pos)) + '</span><b>—</b></div>';
@@ -3214,18 +3346,16 @@
       + '<section class="htc-card htc-table-card"><div class="htc-table-wrap"><table class="htc-table htc-ytable">'
       + '<thead><tr><th>' + esc(tr('htc_f_name')) + '</th>'
       + SKILLS.map(k => '<th title="' + esc(tr('htc_sk_' + k)) + '">' + esc(tr('htc_abbr_' + k)) + '</th>').join('')
-      + '<th>' + esc(tr('htc_youth_potential')) + '</th><th>' + esc(tr('htc_youth_verdict')) + '</th></tr></thead><tbody>'
-      + rows.map(({ y, v }) => '<tr>'
+      + '<th>' + esc(tr('htc_youth_potential')) + '</th></tr></thead><tbody>'
+      + rows.map(({ y, pos }) => '<tr>'
         + '<td class="htc-name">' + esc(y.name) + ' ' + specHtml({ spec: SPECS.includes(y.spec) ? y.spec : '' })
         + '<span class="htc-yage htc-dim">' + esc([y.age ? tr('htc_age_fmt', { y: y.age.y, d: y.age.d }) : '',
           y.promote === 0 ? tr('htc_youth_promote_now') : y.promote > 0 ? tr('htc_youth_promote_in', { n: y.promote }) : ''].filter(Boolean).join(' · ')) + '</span></td>'
         + SKILLS.map(k => ySkillHtml(ySkill(y, k))).join('')
-        + '<td><span class="htc-pos">' + esc(posShort(v.pos)) + '</span></td>'
-        + '<td class="htc-verdict"><b class="htc-v htc-v-' + v.v + '">' + VERDICT_ICON[v.v] + ' ' + esc(tr('htc_v_' + v.v)) + '</b><br><span class="htc-dim">' + esc(v.text) + '</span></td>'
+        + '<td><span class="htc-pos">' + esc(posShort(pos)) + '</span></td>'
         + '</tr>').join('')
       + '</tbody></table></div></section>'
       + '<p class="htc-note">' + esc(tr('htc_youth_legend')) + '</p>'
-      + (going && list.length - going < YOUTH_SQUAD ? '<p class="htc-note htc-warn">' + esc(tr('htc_youth_min', { n: list.length, m: YOUTH_SQUAD })) + '</p>' : '')
       + '<p class="htc-note">' + esc(tr('htc_youth_note')) + '</p>';
   }
   function bindYouth() {

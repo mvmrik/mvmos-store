@@ -24244,5 +24244,284 @@
    "Um pinguim vivo de estimação",
    "Um submarino desativado"
   ]
+ },
+ "q2695": {
+  "q": "Qual pintura famosa Vincenzo Peruggia roubou do Museu do Louvre em Paris em 1911 e escondeu em seu apartamento por dois anos?",
+  "a": [
+   "Mona Lisa",
+   "A Balsa da Medusa",
+   "A Liberdade Guiando o Povo",
+   "As Bodas de Caná"
+  ]
+ },
+ "q2696": {
+  "q": "Sob qual pseudônimo comprou sua passagem o homem não identificado que sequestrou um Boeing 727 nos EUA em 1971 e saltou de paraquedas com 200 mil dólares?",
+  "a": [
+   "Dan Cooper",
+   "John Doe",
+   "Frank Morris",
+   "George Metesky"
+  ]
+ },
+ "q2697": {
+  "q": "Qual sapateiro ganhou notoriedade na Alemanha em 1906 ao se passar por um oficial do exército prussiano e se apoderar do tesouro municipal de Köpenick?",
+  "a": [
+   "Wilhelm Voigt",
+   "Matthias Kneißl",
+   "Karl Denke",
+   "Fritz Haarmann"
+  ]
+ },
+ "q2698": {
+  "q": "Qual irlandês tentou roubar as Joias da Coroa inglesa da Torre de Londres em 1671 e foi posteriormente perdoado pelo rei Carlos II?",
+  "a": [
+   "Thomas Blood",
+   "Dick Turpin",
+   "Jack Sheppard",
+   "Jonathan Wild"
+  ]
+ },
+ "q2699": {
+  "q": "Qual pedra, usada durante séculos na coroação de monarcas escoceses e britânicos, foi roubada da Abadia de Westminster por estudantes escoceses no Natal de 1950?",
+  "a": [
+   "Pedra de Scone",
+   "Pedra de Roseta",
+   "Pedra de Blarney",
+   "Pedra Negra"
+  ]
+ },
+ "q2700": {
+  "q": "Qual famoso monumento de Paris o golpista Victor Lustig fingiu ter autorização para vender como sucata em 1925?",
+  "a": [
+   "Torre Eiffel",
+   "Arco do Triunfo",
+   "Pirâmide do Louvre",
+   "Obelisco de Luxor"
+  ]
+ },
+ "q2701": {
+  "q": "Qual cão farejou a taça roubada da Copa do Mundo da FIFA embrulhada em jornal sob uma sebe em Londres em 1966?",
+  "a": [
+   "Pickles",
+   "Laika",
+   "Hachiko",
+   "Rin Tin Tin"
+  ]
+ },
+ "q2702": {
+  "q": "Quantos ienes um homem disfarçado de policial motociclista roubou de um carro-forte em Tóquio em dezembro de 1968 sem disparar um tiro?",
+  "a": [
+   "300 milhões de ienes",
+   "100 milhões de ienes",
+   "500 milhões de ienes",
+   "1 bilhão de ienes"
+  ]
+ },
+ "q2703": {
+  "q": "Em qual cidade dos EUA ladrões disfarçados de policiais roubaram 13 obras de arte avaliadas em centenas de milhões de dólares do Museu Isabella Stewart Gardner em 1990?",
+  "a": [
+   "Boston",
+   "Nova York",
+   "Chicago",
+   "Filadélfia"
+  ]
+ },
+ "q2704": {
+  "q": "Em qual cidade belga o Centro de Diamantes foi roubado em 2003 por uma quadrilha liderada por Leonardo Notarbartolo, que burlou dez camadas de segurança para levar mais de 100 milhões de dólares em joias?",
+  "a": [
+   "Antuérpia",
+   "Bruxelas",
+   "Bruges",
+   "Gante"
+  ]
+ },
+ "q2705": {
+  "q": "Quantos milhões de libras esterlinas foram roubados no Grande Assalto ao Trem de 1963 em Buckinghamshire, na Inglaterra?",
+  "a": [
+   "2,6 milhões de libras",
+   "10 milhões de libras",
+   "500 mil libras",
+   "15 milhões de libras"
+  ]
+ },
+ "q2706": {
+  "q": "De qual empresa londrina de cofres uma quadrilha de ladrões idosos perfurou uma parede de concreto para roubar milhões em objetos de valor no feriado de Páscoa de 2015?",
+  "a": [
+   "Hatton Garden Safe Deposit",
+   "Bishopsgate Safe Deposit",
+   "Knightsbridge Safe Deposit",
+   "Mayfair Vaults"
+  ]
+ },
+ "q2707": {
+  "q": "Qual criminoso francês cavou um túnel dos esgotos até o cofre do banco Société Générale em Nice em 1976 e deixou um bilhete dizendo 'Sem armas, sem ódio, sem violência'?",
+  "a": [
+   "Albert Spaggiari",
+   "Jacques Mesrine",
+   "René la Canne",
+   "François Besse"
+  ]
+ },
+ "q2708": {
+  "q": "Em qual cidade sueca um assalto a banco em 1973 deu origem ao termo psicológico 'síndrome de Estocolmo'?",
+  "a": [
+   "Estocolmo",
+   "Gotemburgo",
+   "Malmö",
+   "Uppsala"
+  ]
+ },
+ "q2709": {
+  "q": "Qual pintura de Edvard Munch foi roubada da Galeria Nacional de Oslo no dia da abertura dos Jogos Olímpicos de Inverno de Lillehammer em 1994?",
+  "a": [
+   "O Grito",
+   "Madonna",
+   "A Criança Doente",
+   "Vampiro"
+  ]
+ },
+ "q2710": {
+  "q": "Qual assaltante de trem britânico fugiu da prisão de Wandsworth em 1965 e viveu foragido no Brasil por mais de três décadas?",
+  "a": [
+   "Ronnie Biggs",
+   "Bruce Reynolds",
+   "Buster Edwards",
+   "Charlie Wilson"
+  ]
+ },
+ "q2711": {
+  "q": "Em qual cidade brasileira ladrões cavaram um túnel de 78 metros até o cofre do Banco Central em agosto de 2005 e furtaram mais de 164 milhões de reais?",
+  "a": [
+   "Fortaleza",
+   "Recife",
+   "Salvador",
+   "Manaus"
+  ]
+ },
+ "q2712": {
+  "q": "Qual assaltante americano de diligências do século XIX deixava poemas educados assinados como 'the PO8' nos locais de seus assaltos na Califórnia?",
+  "a": [
+   "Black Bart",
+   "Jesse James",
+   "Billy the Kid",
+   "Butch Cassidy"
+  ]
+ },
+ "q2713": {
+  "q": "Qual fugitivo americano ganhou notoriedade no noroeste do Pacífico entre 2008 e 2010 por roubar pequenos aviões, carros e barcos andando descalço?",
+  "a": [
+   "Colton Harris-Moore",
+   "Eric Rudolph",
+   "Christopher Knight",
+   "Ted Kaczynski"
+  ]
+ },
+ "q2714": {
+  "q": "Qual apito de brinquedo, que vinha nas caixas do cereal Cap'n Crunch, inspirou o apelido de John Draper, um entusiasta da telefonia?",
+  "a": [
+   "Apito de contramestre",
+   "Gaita de boca",
+   "Kazoo",
+   "Flauta de êmbolo"
+  ]
+ },
+ "q2715": {
+  "q": "Qual assalto a banco ocorrido em Londres em 1971 ficou famoso porque radioamadores interceptaram as conversas por walkie-talkie dos ladrões no telhado?",
+  "a": [
+   "Assalto da Baker Street",
+   "Assalto de Hatton Garden",
+   "Assalto Brink's-Mat",
+   "Assalto ao depósito da Securitas"
+  ]
+ },
+ "q2716": {
+  "q": "Qual prolífico ladrão de arte francês roubou mais de 230 obras de museus europeus nas décadas de 1990 e 2000 apenas para admirá-las no sótão de sua mãe em vez de vendê-las?",
+  "a": [
+   "Stéphane Breitwieser",
+   "Vincenzo Peruggia",
+   "Vjeran Tomic",
+   "Octave Durham"
+  ]
+ },
+ "q2717": {
+  "q": "Qual obra Charles Dickens deu a seu advogado Thomas Mitton na forma de um manuscrito encadernado em vermelho após sua publicação em dezembro de 1843?",
+  "a": [
+   "Um Conto de Natal",
+   "Oliver Twist",
+   "Grandes Esperanças",
+   "David Copperfield"
+  ]
+ },
+ "q2718": {
+  "q": "Em qual assalto a um armazém aeroportuário de Londres em 1983, planejado originalmente para roubar 3 milhões de libras em dinheiro, os ladrões acabaram levando três toneladas de barras de ouro?",
+  "a": [
+   "Assalto Brink's-Mat",
+   "Assalto ao depósito da Securitas",
+   "Assalto de Hatton Garden",
+   "Assalto da Baker Street"
+  ]
+ },
+ "q2719": {
+  "q": "Qual par de calçados vermelhos usado por Judy Garland no filme de 1939 'O Mágico de Oz' foi roubado de um museu de Minnesota em 2005 e recuperado pelo FBI 13 anos depois?",
+  "a": [
+   "Sapatinhos de rubi",
+   "Sapatinhos de cristal",
+   "Sapatos de prata",
+   "Sandálias de ouro"
+  ]
+ },
+ "q2720": {
+  "q": "Qual retrato de Rembrandt foi roubado e recuperado da Dulwich Picture Gallery de Londres quatro vezes, ganhando o apelido de 'Rembrandt para viagem'?",
+  "a": [
+   "Jacob de Gheyn III",
+   "A Ronda Noturna",
+   "A Lição de Anatomia",
+   "A Tempestade no Mar da Galileia"
+  ]
+ },
+ "q2721": {
+  "q": "Em qual depósito de dinheiro inglês uma quadrilha realizou o maior roubo em dinheiro vivo da Grã-Bretanha em fevereiro de 2006 ao sequestrar a família do gerente e levar 53 milhões de libras?",
+  "a": [
+   "Depósito da Securitas em Tonbridge",
+   "Armazém Brink's-Mat",
+   "Northern Bank em Belfast",
+   "Knightsbridge Safe Deposit"
+  ]
+ },
+ "q2722": {
+  "q": "Qual ex-estagiário da NASA roubou em 2002 um cofre contendo amostras de rochas lunares do Centro Espacial Johnson em Houston e as espalhou sobre uma cama com sua namorada?",
+  "a": [
+   "Thad Roberts",
+   "Gary McKinnon",
+   "Robert Hanssen",
+   "Harold Nicholson"
+  ]
+ },
+ "q2723": {
+  "q": "Qual famoso hacker americano escapou do FBI por mais de dois anos na década de 1990 antes de ser preso em Raleigh, Carolina do Norte, em 1995?",
+  "a": [
+   "Kevin Mitnick",
+   "Adrian Lamo",
+   "Kevin Poulsen",
+   "Robert Tappan Morris"
+  ]
+ },
+ "q2724": {
+  "q": "O cadáver de qual famosa estrela do cinema mudo foi roubado de um cemitério suíço em 1978 por dois mecânicos que exigiram resgate à sua viúva?",
+  "a": [
+   "Charlie Chaplin",
+   "Buster Keaton",
+   "Harold Lloyd",
+   "Rodolfo Valentino"
+  ]
+ },
+ "q2725": {
+  "q": "Em qual província canadense ladrões desviaram mais de 3 mil toneladas de xarope de bordo avaliadas em 18,7 milhões de dólares canadenses de um armazém de reserva estratégica em 2011 e 2012?",
+  "a": [
+   "Quebec",
+   "Ontário",
+   "Nova Brunswick",
+   "Nova Escócia"
+  ]
  }
 }

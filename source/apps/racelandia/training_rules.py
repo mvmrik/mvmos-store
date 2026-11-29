@@ -1,9 +1,11 @@
 """Training progression and skill effects shared by server-owned sessions."""
 import math
+import time
 
 CYCLE_LIMIT = 10
 ENERGY = 30
 DAY = 86400
+STEP = 9000  # 2.5 hours: every training keeps one attempt busy this long
 
 
 def difficulty(level):
@@ -38,34 +40,30 @@ def start_delay(reaction, energy=100):
 
 def schema(conn):
     conn.execute('CREATE TABLE IF NOT EXISTS training_hall_state (player_id TEXT PRIMARY KEY, used INTEGER NOT NULL, reset_at REAL NOT NULL)')
+    # Older rows counted attempts and waited a day after the tenth. Now reset_at is the moment
+    # every attempt is back; a row with attempts but no date gets one from the attempts it held.
+    conn.execute('UPDATE training_hall_state SET reset_at=? + used*? WHERE reset_at=0 AND used>0',(time.time(),STEP))
+    conn.commit()  # without it every request would start the clock again from its own moment
 
 
 def hall(conn, player_id, now):
-    row=conn.execute('SELECT used,reset_at FROM training_hall_state WHERE player_id=?',(player_id,)).fetchone()
-    if row:
-        used,reset_at=row['used'],row['reset_at']
-    else:
-        # Preserve the current career's attempts when moving from calendar days
-        # to cycles. This is read-only until the next successful start.
-        used,reset_at=0,0
-        for r in conn.execute('SELECT started FROM training WHERE player_id=? ORDER BY started,tid',(player_id,)):
-            at=r['started']
-            if reset_at:
-                if at<reset_at:continue
-                used,reset_at=0,0
-            used+=1
-            if used==CYCLE_LIMIT:reset_at=at+DAY
-    if reset_at and now>=reset_at:used,reset_at=0,0
-    return dict(limit=CYCLE_LIMIT,used=used,remaining=max(0,CYCLE_LIMIT-used),reset_at=reset_at,server_time=now)
+    """Every start adds STEP seconds to one date (reset_at) when all attempts are back.
+    The attempts still recovering are the time left divided by STEP, rounded up."""
+    row=conn.execute('SELECT reset_at FROM training_hall_state WHERE player_id=?',(player_id,)).fetchone()
+    ready_at=row['reset_at'] if row else 0
+    left=max(0.0,ready_at-now)
+    used=min(CYCLE_LIMIT,math.ceil(left/STEP-1e-9)) if left else 0
+    # the attempt that is recovering now is ready at next_at; the bar fills towards it
+    next_at=ready_at-(used-1)*STEP if used else 0
+    return dict(limit=CYCLE_LIMIT,used=used,remaining=CYCLE_LIMIT-used,reset_at=ready_at if left else 0,next_at=next_at,step=STEP,server_time=now)
 
 
 def consume(conn,player_id,now):
     """Called under the same write lock as energy debit and session creation."""
     state=hall(conn,player_id,now)
     if not state['remaining']:return False
-    used=state['used']+1
-    reset_at=now+DAY if used==CYCLE_LIMIT else 0
-    conn.execute('INSERT INTO training_hall_state VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET used=excluded.used,reset_at=excluded.reset_at',(player_id,used,reset_at))
+    ready_at=max(now,state['reset_at'])+STEP
+    conn.execute('INSERT INTO training_hall_state VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET used=excluded.used,reset_at=excluded.reset_at',(player_id,state['used']+1,ready_at))
     return True
 
 
