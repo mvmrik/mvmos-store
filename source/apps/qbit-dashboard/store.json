@@ -16,7 +16,8 @@
     "Interface translated into nine languages.",
     "Case-insensitive name search combined with torrent state filters.",
     "The shared folder window opens at the current save path when adding torrents or IPTorrents results and stays inside the signed-in user's home folder.",
-    "Redesigned torrent details with information cards, a files list with a visible priority selector for each file, and a peers table."
+    "Redesigned torrent details with information cards, a files list with a visible priority selector for each file, and a peers table.",
+    "Choose a seeding end date for an individual torrent in the mvmOS calendar, or return to the default seeding limit."
   ],
   "requirements": [
     "qBittorrent on the same machine with its WebUI enabled. The app can install and configure it for you if it is missing."
@@ -42,7 +43,8 @@
         "Интерфейс, преведен на девет езика.",
         "Търсене по име без разлика между главни и малки букви, съчетано с филтри за състоянието на торентите.",
         "Общият прозорец за избор на папка се отваря на текущия път за запазване при добавяне на торенти или резултати от IPTorrents и остава в домашната папка на влезлия потребител.",
-        "Обновен подробен изглед на торентите с информационни карти, списък с файлове с видим избор на приоритет за всеки файл и таблица с пиъри."
+        "Обновен подробен изглед на торентите с информационни карти, списък с файлове с видим избор на приоритет за всеки файл и таблица с пиъри.",
+        "Избор на крайна дата за сийдване на отделен торент в календара на mvmOS и връщане към общия лимит."
       ],
       "requirements": [
         "qBittorrent на същата машина с активиран WebUI. Приложението може да го инсталира и конфигурира вместо вас, ако липсва."
@@ -68,7 +70,8 @@
         "In neun Sprachen übersetzte Oberfläche.",
         "Namenssuche ohne Unterscheidung zwischen Groß- und Kleinschreibung, kombiniert mit Torrent-Statusfiltern.",
         "Das gemeinsam verwendete Ordnerfenster öffnet sich beim Hinzufügen von Torrents oder IPTorrents-Ergebnissen am aktuellen Speicherpfad und bleibt innerhalb des Home-Verzeichnisses des angemeldeten Benutzers.",
-        "Überarbeitete Torrent-Details mit Informationskarten, einer Dateiliste mit sichtbarer Prioritätsauswahl für jede Datei und einer Peer-Tabelle."
+        "Überarbeitete Torrent-Details mit Informationskarten, einer Dateiliste mit sichtbarer Prioritätsauswahl für jede Datei und einer Peer-Tabelle.",
+        "Das Seeding-Enddatum für einen einzelnen Torrent im mvmOS-Kalender wählen oder zum Standardlimit zurückkehren."
       ],
       "requirements": [
         "qBittorrent auf demselben Rechner mit aktivierter WebUI. Falls es fehlt, kann die App es für dich installieren und konfigurieren."
@@ -94,7 +97,8 @@
         "Interface traduite en neuf langues.",
         "Recherche par nom insensible à la casse, combinée aux filtres d’état des torrents.",
         "Lors de l’ajout de torrents ou de résultats IPTorrents, la fenêtre partagée de sélection de dossier s’ouvre sur le chemin d’enregistrement actuel et reste dans le dossier personnel de l’utilisateur connecté.",
-        "Vue détaillée des torrents repensée avec des cartes d’information, une liste de fichiers dotée d’un sélecteur de priorité visible pour chaque fichier et un tableau des pairs."
+        "Vue détaillée des torrents repensée avec des cartes d’information, une liste de fichiers dotée d’un sélecteur de priorité visible pour chaque fichier et un tableau des pairs.",
+        "Choisir une date de fin de partage pour un torrent dans le calendrier mvmOS ou rétablir la limite par défaut."
       ],
       "requirements": [
         "qBittorrent sur la même machine, avec son interface WebUI activée. L’application peut l’installer et le configurer pour vous s’il est absent."
@@ -120,7 +124,8 @@
         "Interfaz traducida a nueve idiomas.",
         "Búsqueda por nombre sin distinguir mayúsculas y minúsculas, combinada con filtros de estado de los torrents.",
         "La ventana de carpetas compartida se abre en la ruta de guardado actual al añadir torrents o resultados de IPTorrents y permanece dentro de la carpeta personal del usuario que ha iniciado sesión.",
-        "Detalles de torrents rediseñados con tarjetas de información, una lista de archivos con un selector de prioridad visible para cada archivo y una tabla de pares."
+        "Detalles de torrents rediseñados con tarjetas de información, una lista de archivos con un selector de prioridad visible para cada archivo y una tabla de pares.",
+        "Elige en el calendario de mvmOS la fecha de fin de la siembra de un torrent o vuelve al límite predeterminado."
       ],
       "requirements": [
         "qBittorrent en el mismo equipo con su WebUI habilitada. La aplicación puede instalarlo y configurarlo por ti si no está instalado."
@@ -146,7 +151,8 @@
         "9言語に翻訳されたインターフェース。",
         "大文字と小文字を区別しない名前検索と、トレントの状態フィルターの併用。",
         "トレントやIPTorrentsの検索結果を追加する際、共通のフォルダーウィンドウは現在の保存先で開き、移動範囲はログイン中のユーザーのホームフォルダー内に限定。",
-        "情報カード、各ファイルに優先度セレクターを表示するファイル一覧、ピアの表を備えた、刷新されたトレント詳細画面。"
+        "情報カード、各ファイルに優先度セレクターを表示するファイル一覧、ピアの表を備えた、刷新されたトレント詳細画面。",
+        "mvmOS カレンダーでトレントごとにシードの終了日を選択し、既定のシード制限に戻すこともできます。"
       ],
       "requirements": [
         "同じマシン上に、WebUIが有効になったqBittorrentが必要です。未インストールの場合は、アプリからインストールして設定できます。"
@@ -172,7 +178,8 @@
         "Interface traduzida para nove idiomas.",
         "Pesquisa por nome sem diferenciar maiúsculas e minúsculas, combinada com filtros de estado dos torrents.",
         "A janela de pastas compartilhada abre no caminho de salvamento atual ao adicionar torrents ou resultados do IPTorrents e permanece dentro da pasta pessoal do usuário conectado.",
-        "Detalhes do torrent redesenhados com cartões de informações, uma lista de arquivos com um seletor de prioridade visível para cada arquivo e uma tabela de peers."
+        "Detalhes do torrent redesenhados com cartões de informações, uma lista de arquivos com um seletor de prioridade visível para cada arquivo e uma tabela de peers.",
+        "Escolha a data de término da semeadura de um torrent no calendário do mvmOS ou volte ao limite padrão."
       ],
       "requirements": [
         "qBittorrent na mesma máquina com a WebUI ativada. O aplicativo pode instalá-lo e configurá-lo para você caso ele não esteja presente."
@@ -198,7 +205,8 @@
         "Интерфейс переведён на девять языков.",
         "Поиск по названию без учёта регистра в сочетании с фильтрами состояния торрентов.",
         "Общее окно выбора папки открывается по текущему пути сохранения при добавлении торрентов или результатов IPTorrents и ограничивает навигацию домашней папкой вошедшего пользователя.",
-        "Обновлённый экран сведений о торренте с информационными карточками, списком файлов с видимым выбором приоритета для каждого файла и таблицей пиров."
+        "Обновлённый экран сведений о торренте с информационными карточками, списком файлов с видимым выбором приоритета для каждого файла и таблицей пиров.",
+        "Выбирайте дату окончания раздачи отдельного торрента в календаре mvmOS или возвращайтесь к общему лимиту."
       ],
       "requirements": [
         "qBittorrent на том же компьютере с включённым WebUI. Если он отсутствует, приложение может установить и настроить его."
@@ -224,7 +232,8 @@
         "界面已翻译为九种语言。",
         "不区分大小写的名称搜索，可与种子状态筛选结合使用。",
         "添加种子或 IPTorrents 搜索结果时，共用的文件夹窗口会在当前保存路径打开，且浏览范围限定在已登录用户的主文件夹内。",
-        "重新设计的种子详情，包含信息卡片、每个文件均带有可见优先级选择器的文件列表，以及对等节点表格。"
+        "重新设计的种子详情，包含信息卡片、每个文件均带有可见优先级选择器的文件列表，以及对等节点表格。",
+        "在 mvmOS 日历中为单个种子选择做种结束日期，或恢复默认做种时长限制。"
       ],
       "requirements": [
         "同一台计算机上需安装 qBittorrent 并启用其 WebUI。如果尚未安装，应用可以为您安装和配置。"

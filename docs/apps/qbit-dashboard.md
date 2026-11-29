@@ -8,6 +8,8 @@ Version 1.9.0 chooses folders with the shared mvmOS folder window, which opens i
 
 Version 1.10.0 redesigns the detail view of a torrent. Its information is grouped in cards, the files list shows a priority selector beside every file, and peers appear in a table. The torrent list uses the space better, and a torrent chosen in the list stays the one whose tabs you open. When adding a torrent from a file, the optional tags are now passed on to qBittorrent.
 
+Version 1.11.0 lets you select a seeding end date by clicking **ETA** in the details of a completed torrent. The mvmOS calendar uses your configured time zone. The dashboard sets the torrent's seeding limit in qBittorrent based on the time remaining until the start of the selected day. Click **×** to return to the default. qBittorrent still applies the configured action when the applicable share limits are reached.
+
 ## Subtitle extraction (Premium)
 
 With a licence, qBit Dashboard can save the text subtitles built into MKV, WebM and MP4 videos next to the video when a torrent finishes, as `Name.<lang>.srt`. The work happens on the server in a pure Python reader, so nothing has to be installed and the film does not have to be downloaded to a browser. Turn it on in the app settings, list the languages in order of preference and choose whether it applies to every new file or only to the ones you choose. The first language that already exists beside the video, or is found as an embedded track, is the only one saved; the next ones are tried only when it is missing.

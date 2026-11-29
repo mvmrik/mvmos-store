@@ -271,8 +271,11 @@ mvmOS.registerApp({
       onMount(body) {
         body.style.padding = '0';
         body.style.overflow = 'hidden';
-        Promise.all([window.mvmOS?.i18nReady, _qbLoadI18n()]).then(() => QB.mount(body));
+        Promise.all([window.mvmOS?.i18nReady, _qbLoadI18n()]).then(() => {
+          if (body.isConnected) QB.mount(body);
+        });
       },
+      onClose() { QB.closeEtaPicker(); },
     });
   },
 });
@@ -291,6 +294,10 @@ const QB = (() => {
   let _sortDir = 'desc';
   let _selected = null;
   let _detailTab = 'info';
+  let _etaPicker = null;
+  const _etaSaving = new Set();
+  const _DEFAULT_SEEDING_LIMIT = -2;
+  const _LEGACY_MAX_SEEDING_MINUTES = 365 * 24 * 60;
   let _props = { hash: null, at: 0, data: null }; // torrents/properties of the selected torrent
   let _pollTimer = null;
   let _connected = false;
@@ -341,7 +348,7 @@ const QB = (() => {
     return result && result.folder ? result.folder.path : null;
   }
 
-  async function _api(path, method = 'GET', data = null) {
+  async function _api(path, method = 'GET', data = null, plainText = false) {
     const res = await fetch('/api/qbit/proxy', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -350,6 +357,7 @@ const QB = (() => {
     if (!res.ok && res.status !== 200) throw new Error(`HTTP ${res.status}`);
     const text = await res.text();
     if (!text) throw new Error('Empty response from proxy');
+    if (plainText) return text;
     const j = JSON.parse(text);
     if (j.error) throw new Error(j.error);
     return j;
@@ -455,6 +463,7 @@ const QB = (() => {
     _root = body;
     await _initDb();
     await _loadCfg();
+    if (!body.isConnected) return;
 
     body.innerHTML = `
       <div class="qb-root" id="qb-root" style="display:flex;flex-direction:column;height:100%">
@@ -508,13 +517,14 @@ const QB = (() => {
   // ── Render ──
   function _renderAll() {
     const root = _root?.querySelector('#qb-root');
-    if (!root) return;
+    if (!root?.isConnected) return;
     if (root.querySelector('.qb-dialog-overlay')) return;
 
     const mainArea = root.querySelector('#qb-main-area');
     const toolbarWrap = root.querySelector('#qb-toolbar-wrap');
 
     if (!_connected && _torrents.length === 0) {
+      closeEtaPicker();
       if (toolbarWrap) toolbarWrap.innerHTML = '';
       if (mainArea) {
         if (_pollCount < 2) {
@@ -529,6 +539,7 @@ const QB = (() => {
 
     const filtered = _filtered();
     const sel = filtered.find(t => t.hash === _selected);
+    if (!sel || _view !== 'list') closeEtaPicker();
 
     toolbarWrap.innerHTML = `
       <div class="qb-toolbar">
@@ -836,6 +847,105 @@ const QB = (() => {
     return (tags || '').split(',').map(x => x.trim()).filter(x => x && !x.startsWith('mvmos-')).join(', ');
   }
 
+  function closeEtaPicker() {
+    _etaPicker?.destroy();
+    _etaPicker = null;
+  }
+
+  async function _saveSeedingDate(hash, date, picker) {
+    if (_etaSaving.has(hash)) return;
+    _etaSaving.add(hash);
+    _renderAll();
+    try {
+      const list = await _api(`/api/v2/torrents/info?hashes=${encodeURIComponent(hash)}`);
+      const torrent = list.find(t => t.hash === hash);
+      if (!torrent || !Number.isFinite(torrent.seeding_time) || !Number.isFinite(torrent.ratio_limit)) {
+        throw new Error('Missing torrent share limits');
+      }
+
+      let limit = _DEFAULT_SEEDING_LIMIT;
+      if (date) {
+        const end = picker.toEpoch(date, { type: 'date' });
+        const remaining = end === null ? 0 : end - Date.now() / 1000;
+        if (remaining <= 0) {
+          mvmOS.notify(_qbt('error'), _qbt('eta_future_date'));
+          return;
+        }
+        limit = Math.ceil((torrent.seeding_time + remaining) / 60);
+        if (limit > _LEGACY_MAX_SEEDING_MINUTES && torrent.share_limit_action == null) {
+          const version = (await _api('/api/v2/app/version', 'GET', null, true)).match(/^v?(\d+)\.(\d+)\.(\d+)/);
+          if (!version) throw new Error('Unknown qBittorrent version');
+          const [, major, minor, patch] = version.map(Number);
+          if (major < 5 || major === 5 && (minor < 1 || minor === 1 && patch === 0)) {
+            mvmOS.notify(_qbt('error'), _qbt('eta_legacy_limit'));
+            return;
+          }
+        }
+      }
+
+      await _api('/api/v2/torrents/setShareLimits', 'POST', {
+        hashes: hash,
+        ratioLimit: torrent.ratio_limit,
+        seedingTimeLimit: limit,
+        inactiveSeedingTimeLimit: torrent.inactive_seeding_time_limit ?? _DEFAULT_SEEDING_LIMIT,
+        shareLimitAction: torrent.share_limit_action ?? 'Default',
+        shareLimitsMode: torrent.share_limits_mode ?? 'Default',
+      });
+      await _poll();
+    } catch (_) {
+      mvmOS.notify(_qbt('error'), _qbt('eta_save_error'));
+    } finally {
+      _etaSaving.delete(hash);
+      _renderAll();
+    }
+  }
+
+  async function _openEtaPicker(button, host, hash) {
+    const picker = mvmOS.dateTimePicker;
+    await picker.ready();
+    const t = _torrents.find(torrent => torrent.hash === hash);
+    if (!button.isConnected || button.disabled || _selected !== hash || !t) return;
+    closeEtaPicker();
+
+    const now = Date.now() / 1000;
+    const options = { type: 'date' };
+    const today = picker.fromEpoch(now, options);
+    const nextDay = new Date(today + 'T00:00:00Z');
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    const min = nextDay.toISOString().slice(0, 10);
+    const remaining = t.seeding_time_limit >= 0
+      ? t.seeding_time_limit * 60 - t.seeding_time
+      : (_fmtEta(t.eta) === '—' ? 0 : t.eta);
+    const date = remaining > 0 ? picker.fromEpoch(now + remaining, options) : '';
+    _etaPicker = picker.create(host, {
+      ...options,
+      label: _qbt('eta_pick_date'),
+      value: date >= min ? date : min,
+      min,
+      required: true,
+      onChange: value => _saveSeedingDate(hash, value, picker),
+    });
+    await _etaPicker.open();
+  }
+
+  function _renderEta(tile, t) {
+    const button = tile.querySelector('.qb-eta-edit');
+    const reset = tile.querySelector('.qb-eta-reset');
+    const supported = !!mvmOS.dateTimePicker && Number.isInteger(t.seeding_time_limit);
+    const editable = supported && t.progress >= 1;
+    const saving = _etaSaving.has(t.hash);
+    button.querySelector('.qb-tile-val').textContent = _fmtEta(t.eta);
+    button.querySelector('.qb-tile-label').textContent = _qbt('eta');
+    button.disabled = !editable || saving;
+    button.title = editable ? _qbt('eta_edit') : '';
+    if (editable) button.setAttribute('aria-haspopup', 'dialog');
+    else button.removeAttribute('aria-haspopup');
+    reset.hidden = !supported || t.seeding_time_limit === _DEFAULT_SEEDING_LIMIT;
+    reset.disabled = saving;
+    reset.title = _qbt('eta_reset');
+    reset.setAttribute('aria-label', reset.title);
+  }
+
   function _renderDetail(root, t, force = false) {
     const detail = root.querySelector('#qb-detail');
     if (!detail) return;
@@ -874,6 +984,7 @@ const QB = (() => {
     detail.querySelector('#qb-detail-sub').innerHTML =
       `<span class="qb-item-status qb-st-${_stateClass(t.state)}">${_esc(_stateLabel(t.state))}</span><span>${Math.round((t.progress || 0) * 100)}%</span><span>${_fmtSize(t.size)}</span>`;
     const body = detail.querySelector('#qb-detail-body');
+    if (body.dataset.infoHash !== t.hash || _detailTab !== 'info') closeEtaPicker();
     if (!force && !isNew && _detailTab !== 'info') {
       if (_detailTab === 'files') _refreshFiles(body, t);
       else if (_detailTab === 'peers') _renderPeers(body, t, true);
@@ -888,19 +999,40 @@ const QB = (() => {
         return r.length ? `<div class="qb-card"><div class="qb-card-title">${title}</div>${r.map(([l, v]) => `
           <div class="qb-detail-row"><span class="qb-detail-label">${l}</span><span class="qb-detail-val">${v}</span></div>`).join('')}</div>` : '';
       };
-      const tile = (label, value) => `<div class="qb-tile"><div class="qb-tile-val">${value}</div><div class="qb-tile-label">${label}</div></div>`;
+      const tile = key => `<div class="qb-tile" data-tile="${key}"><div class="qb-tile-val"></div><div class="qb-tile-label"></div></div>`;
       const tags = _shownTags(t.tags);
-      body.innerHTML = `
+      if (body.dataset.infoHash !== t.hash) {
+        body.dataset.infoHash = t.hash;
+        body.innerHTML = `
         <div class="qb-hero">
-          <div class="qb-hero-bar"><div class="qb-hero-fill qb-bar-${_stateClass(t.state)}" style="width:${pct}%"></div></div>
+          <div class="qb-hero-bar"><div class="qb-hero-fill"></div></div>
           <div class="qb-tiles">
-            ${tile(_qbt('dl_speed'), _fmtSpeed(t.dlspeed))}
-            ${tile(_qbt('ul_speed'), _fmtSpeed(t.upspeed))}
-            ${tile(_qbt('eta'), _fmtEta(t.eta))}
-            ${tile(_qbt('ratio'), _fmtRatio(t.ratio))}
+            ${tile('dl_speed')}
+            ${tile('ul_speed')}
+            <div class="qb-tile qb-eta">
+              <button type="button" class="qb-eta-edit"><span class="qb-tile-val"></span><span class="qb-tile-label"></span></button>
+              <button type="button" class="qb-eta-reset" hidden>×</button>
+              <span class="qb-eta-picker-host" hidden></span>
+            </div>
+            ${tile('ratio')}
           </div>
         </div>
-        <div class="qb-cards">
+        <div class="qb-cards"></div>`;
+        const edit = body.querySelector('.qb-eta-edit');
+        const host = body.querySelector('.qb-eta-picker-host');
+        edit.addEventListener('click', () => _openEtaPicker(edit, host, t.hash));
+        body.querySelector('.qb-eta-reset').addEventListener('click', () => _saveSeedingDate(t.hash, '', mvmOS.dateTimePicker));
+      }
+      const bar = body.querySelector('.qb-hero-fill');
+      bar.className = `qb-hero-fill qb-bar-${_stateClass(t.state)}`;
+      bar.style.width = pct + '%';
+      for (const [key, value] of Object.entries({ dl_speed: _fmtSpeed(t.dlspeed), ul_speed: _fmtSpeed(t.upspeed), ratio: _fmtRatio(t.ratio) })) {
+        const stat = body.querySelector(`[data-tile="${key}"]`);
+        stat.querySelector('.qb-tile-val').textContent = value;
+        stat.querySelector('.qb-tile-label').textContent = _qbt(key);
+      }
+      _renderEta(body.querySelector('.qb-eta'), t);
+      body.querySelector('.qb-cards').innerHTML = `
           ${section(_qbt('det_sec_transfer'), [
             [_qbt('status'), _stateLabel(t.state)],
             [_qbt('size'), _fmtSize(t.size)],
@@ -934,8 +1066,7 @@ const QB = (() => {
             p && p.creation_date > 0 ? [_qbt('det_created'), _esc(_fmtDate(p.creation_date) + (p.created_by ? ' · ' + p.created_by : ''))] : null,
             p && p.comment ? [_qbt('det_comment'), `<span class="qb-path" title="${_esc(p.comment)}">${_esc(p.comment)}</span>`] : null,
             [_qbt('hash'), (t.hash || '').slice(0, 16) + '…'],
-          ])}
-        </div>`;
+          ])}`;
       body.querySelectorAll('.qb-move-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
           const path = await _pickFolder(t.save_path);
@@ -949,8 +1080,10 @@ const QB = (() => {
         });
       });
     } else if (_detailTab === 'files') {
+      delete body.dataset.infoHash;
       _renderFiles(body, t);
     } else if (_detailTab === 'peers') {
+      delete body.dataset.infoHash;
       _renderPeers(body, t, false);
     }
   }
@@ -1998,5 +2131,5 @@ const QB = (() => {
     });
   }
 
-  return { mount };
+  return { mount, closeEtaPicker };
 })();

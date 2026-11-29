@@ -294,6 +294,10 @@ async def proxy(request: Request, session=Depends(get_current_session)):
     data = body.get("data", None)
     try:
         r = await _proxy_request(host, port, username, password, path, method, data)
+        if method == "POST" and path == "/api/v2/torrents/setShareLimits":
+            if not r.is_success:
+                return JSONResponse({"error": "qBittorrent rejected the share limits"}, status_code=r.status_code)
+            return JSONResponse({})
         try:
             return JSONResponse(r.json())
         except Exception:
