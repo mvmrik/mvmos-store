@@ -60,6 +60,278 @@
     return result + esc(source.slice(cursor)).replace(/\n/g, '<br>');
   }
 
+  // Markdown for assistant answers: everything is escaped first, only the
+  // tags below are ever produced, and links are limited to http(s).
+  function mdInline(src) {
+    var hold = [];
+    function keep(html) { hold.push(html); return '\u0000' + (hold.length - 1) + '\u0000'; }
+    var s = String(src == null ? '' : src);
+    s = s.replace(/`([^`\n]+)`/g, function (a, c) { return keep('<code class="mvmai-md-code">' + esc(c) + '</code>'); });
+    s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, function (a, t, u) {
+      return keep('<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + mdInline(t) + '</a>');
+    });
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<]*[^\s<.,;:!?)\]])/g, function (a, pre, u) {
+      return pre + keep('<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + '</a>');
+    });
+    s = esc(s);
+    s = s.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|\W)__(?=\S)([\s\S]*?\S)__(?=\W|$)/g, '$1<strong>$2</strong>')
+      .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>')
+      .replace(/(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>')
+      .replace(/(^|[^_\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?![_\w])/g, '$1<em>$2</em>');
+    for (var n = 0; n < 4 && s.indexOf('\u0000') >= 0; n++) {
+      s = s.replace(/\u0000(\d+)\u0000/g, function (a, k) { return hold[+k]; });
+    }
+    return s;
+  }
+
+  function mdCells(line) {
+    var row = line.trim().replace(/\\\|/g, '\u0001');
+    if (row.charAt(0) === '|') row = row.slice(1);
+    if (row.charAt(row.length - 1) === '|') row = row.slice(0, -1);
+    return row.split('|').map(function (c) { return c.replace(/\u0001/g, '|').trim(); });
+  }
+
+  function mdBlocks(text) {
+    var lines = String(text).replace(/\r/g, '').split('\n'), out = '', i = 0, para = [], m;
+    var LIST = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+    var SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+    function flush() {
+      if (para.length) { out += '<p>' + para.map(mdInline).join('<br>') + '</p>'; para = []; }
+    }
+    while (i < lines.length) {
+      var line = lines[i];
+      if (!line.trim()) { flush(); i++; continue; }
+      if ((m = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line))) {
+        flush();
+        var level = Math.min(m[1].length + 2, 6);
+        out += '<h' + level + ' class="mvmai-md-h">' + mdInline(m[2]) + '</h' + level + '>'; i++; continue;
+      }
+      if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); out += '<hr>'; i++; continue; }
+      if (line.indexOf('|') >= 0 && i + 1 < lines.length && lines[i + 1].indexOf('|') >= 0 && SEP.test(lines[i + 1])) {
+        flush();
+        var head = mdCells(line), align = mdCells(lines[i + 1]).map(function (c) {
+          return /^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : '';
+        });
+        var cell = function (tag, value, k) {
+          return '<' + tag + (align[k] ? ' style="text-align:' + align[k] + '"' : '') + '>' + mdInline(value) + '</' + tag + '>';
+        };
+        out += '<div class="mvmai-md-table-wrap"><table class="mvmai-md-table"><thead><tr>' +
+          head.map(function (c, k) { return cell('th', c, k); }).join('') + '</tr></thead><tbody>';
+        i += 2;
+        while (i < lines.length && lines[i].trim() && lines[i].indexOf('|') >= 0) {
+          var cells = mdCells(lines[i]);
+          out += '<tr>' + head.map(function (c, k) { return cell('td', cells[k] || '', k); }).join('') + '</tr>';
+          i++;
+        }
+        out += '</tbody></table></div>';
+        continue;
+      }
+      if (/^\s{0,3}>/.test(line)) {
+        flush();
+        var quote = [];
+        while (i < lines.length && /^\s{0,3}>/.test(lines[i])) { quote.push(lines[i].replace(/^\s{0,3}>\s?/, '')); i++; }
+        out += '<blockquote class="mvmai-md-quote">' + mdBlocks(quote.join('\n')) + '</blockquote>';
+        continue;
+      }
+      if (LIST.test(line)) {
+        flush();
+        var stack = [];
+        while (i < lines.length && (m = LIST.exec(lines[i]))) {
+          var ind = m[1].replace(/\t/g, '    ').length, tag = /\d/.test(m[2]) ? 'ol' : 'ul';
+          while (stack.length && ind < stack[stack.length - 1].ind) out += '</li></' + stack.pop().tag + '>';
+          var top = stack[stack.length - 1];
+          if (top && ind === top.ind && top.tag !== tag) { out += '</li></' + stack.pop().tag + '>'; top = null; }
+          if (top && ind === top.ind) out += '</li><li>';
+          else {
+            var start = tag === 'ol' && parseInt(m[2], 10) !== 1 ? ' start="' + parseInt(m[2], 10) + '"' : '';
+            out += '<' + tag + start + '><li>'; stack.push({ind: ind, tag: tag});
+          }
+          out += mdInline(m[3]); i++;
+          while (i < lines.length && lines[i].trim() && !LIST.test(lines[i]) && /^\s+\S/.test(lines[i])) {
+            out += '<br>' + mdInline(lines[i].trim()); i++;
+          }
+          if (i + 1 < lines.length && !lines[i].trim() && LIST.test(lines[i + 1])) i++;
+        }
+        while (stack.length) out += '</li></' + stack.pop().tag + '>';
+        continue;
+      }
+      para.push(line); i++;
+    }
+    flush();
+    return out;
+  }
+
+  // Charts: a ```chart block with JSON becomes an inline SVG drawn here
+  // from numbers only; every text is escaped and nothing else is accepted.
+  var CHART_COLORS = ['#4e9af1', '#f2a33a', '#47b881', '#e4572e', '#9b6bd6', '#2ec4c4', '#e0609b', '#9aa5b1'];
+
+  function chartNum(value) {
+    var n = Number(value);
+    return isFinite(n) ? n : 0;
+  }
+
+  function chartFormat(value, unit) {
+    var n = Math.abs(value) >= 100 ? Math.round(value * 10) / 10 : Math.round(value * 100) / 100;
+    var text = n.toLocaleString(undefined, {maximumFractionDigits: 2});
+    return unit ? text + (/^[%°]/.test(unit) ? '' : ' ') + unit : text;
+  }
+
+  function chartTicks(lo, hi) {
+    if (hi === lo) { hi = lo + 1; }
+    var raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = mag;
+    [1, 2, 2.5, 5, 10].some(function (k) { step = k * mag; return raw <= step; });
+    var start = Math.floor(lo / step) * step, end = Math.ceil(hi / step) * step, list = [];
+    for (var v = start; v <= end + step / 1000 && list.length < 12; v += step) list.push(Math.round(v / step) * step);
+    return list;
+  }
+
+  function chartSvg(spec) {
+    if (!spec || typeof spec !== 'object') return null;
+    var type = String(spec.type || 'bar').toLowerCase();
+    if (['bar', 'hbar', 'line', 'area', 'pie', 'donut'].indexOf(type) < 0) return null;
+    var labels = (Array.isArray(spec.labels) ? spec.labels : []).slice(0, 60).map(function (x) { return String(x); });
+    var rawSeries = Array.isArray(spec.series) ? spec.series : [];
+    if (!rawSeries.length && Array.isArray(spec.data)) rawSeries = [{name: spec.title || '', data: spec.data}];
+    var series = rawSeries.slice(0, 8).map(function (x, i) {
+      var data = Array.isArray(x && x.data) ? x.data : [];
+      return {name: String((x && x.name) || ''), data: data.slice(0, 60).map(chartNum), color: CHART_COLORS[i % CHART_COLORS.length]};
+    }).filter(function (x) { return x.data.length; });
+    if (!series.length) return null;
+    var count = Math.max.apply(null, series.map(function (x) { return x.data.length; }));
+    if (labels.length < count) for (var li = labels.length; li < count; li++) labels.push(String(li + 1));
+    var unit = String(spec.unit || '').slice(0, 12), title = String(spec.title || '').slice(0, 120), stacked = !!spec.stacked;
+    var W = 640, H = 320, out = '', top = title ? 34 : 14;
+    function text(x, y, value, anchor, extra) {
+      return '<text x="' + x + '" y="' + y + '" font-size="11" fill="currentColor"' + (anchor ? ' text-anchor="' + anchor + '"' : '') + (extra || '') + '>' + esc(value) + '</text>';
+    }
+    function cut(value, max) { value = String(value); return value.length > max ? value.slice(0, max - 1) + '…' : value; }
+    if (title) out += text(W / 2, 20, title, 'middle', ' font-weight="700" font-size="13"');
+    var legend = series.length > 1 && type !== 'pie' && type !== 'donut';
+
+    if (type === 'pie' || type === 'donut') {
+      var data = series[0].data.map(function (v) { return Math.max(0, v); }), total = data.reduce(function (a, b) { return a + b; }, 0);
+      if (!total) return null;
+      var cx = 170, cy = top + (H - top) / 2, r = Math.min(120, (H - top) / 2 - 8), angle = -Math.PI / 2;
+      data.forEach(function (v, i) {
+        if (!v) return;
+        var color = CHART_COLORS[i % CHART_COLORS.length], tip = labels[i] + ': ' + chartFormat(v, unit) + ' (' + Math.round(v / total * 1000) / 10 + '%)';
+        if (v === total) out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + color + '"><title>' + esc(tip) + '</title></circle>';
+        else {
+          var next = angle + v / total * Math.PI * 2, large = next - angle > Math.PI ? 1 : 0;
+          out += '<path d="M' + cx + ' ' + cy + ' L' + (cx + r * Math.cos(angle)).toFixed(2) + ' ' + (cy + r * Math.sin(angle)).toFixed(2) +
+            ' A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + (cx + r * Math.cos(next)).toFixed(2) + ' ' + (cy + r * Math.sin(next)).toFixed(2) +
+            ' Z" fill="' + color + '" stroke="var(--pub-surface2,#313244)" stroke-width="1.5"><title>' + esc(tip) + '</title></path>';
+          angle = next;
+        }
+      });
+      if (type === 'donut') out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 0.58).toFixed(1) + '" fill="var(--pub-surface2,#313244)"/>' +
+        text(cx, cy + 4, chartFormat(total, unit), 'middle', ' font-weight="700" font-size="13"');
+      var ly = Math.max(top + 6, cy - Math.min(data.length, 12) * 11);
+      data.slice(0, 12).forEach(function (v, i) {
+        out += '<rect x="330" y="' + (ly + i * 22 - 9) + '" width="12" height="12" rx="2" fill="' + CHART_COLORS[i % CHART_COLORS.length] + '"/>' +
+          text(350, ly + i * 22 + 1, cut(labels[i], 22) + ' — ' + chartFormat(v, unit) + ' (' + Math.round(v / total * 1000) / 10 + '%)');
+      });
+      return svgWrap(out, W, H);
+    }
+
+    var bottomSpace = (type === 'hbar' ? 14 : (count > 8 ? 62 : 34)) + (legend ? 22 : 0);
+    var longest = labels.reduce(function (m, x) { return Math.max(m, Math.min(x.length, 18)); }, 0);
+    var left = type === 'hbar' ? Math.min(150, 14 + longest * 6.2) : 56, right = 16;
+    var pw = W - left - right, ph = H - top - bottomSpace;
+    var lo = 0, hi = 0;
+    for (var k = 0; k < count; k++) {
+      var pos = 0, neg = 0;
+      series.forEach(function (x) {
+        var v = x.data[k] || 0;
+        if (stacked && (type === 'bar' || type === 'area')) { if (v >= 0) pos += v; else neg += v; }
+        else { pos = Math.max(pos, v); neg = Math.min(neg, v); }
+      });
+      hi = Math.max(hi, pos); lo = Math.min(lo, neg);
+    }
+    if (type === 'line' && !stacked) {
+      var all = [].concat.apply([], series.map(function (x) { return x.data; }));
+      if (Math.min.apply(null, all) > 0 && Math.min.apply(null, all) > (Math.max.apply(null, all)) * 0.5) lo = Math.min.apply(null, all);
+    }
+    var ticks = chartTicks(lo, hi), min = ticks[0], max = ticks[ticks.length - 1] || 1;
+    var horizontal = type === 'hbar';
+    function pos2(v) { return horizontal ? left + pw * (v - min) / (max - min) : top + ph * (1 - (v - min) / (max - min)); }
+    ticks.forEach(function (tv) {
+      var p = pos2(tv);
+      if (horizontal) out += '<line x1="' + p.toFixed(1) + '" y1="' + top + '" x2="' + p.toFixed(1) + '" y2="' + (top + ph) + '" stroke="currentColor" stroke-opacity=".15"/>' + text(p.toFixed(1), top + ph + 13, chartFormat(tv, ''), 'middle');
+      else out += '<line x1="' + left + '" y1="' + p.toFixed(1) + '" x2="' + (W - right) + '" y2="' + p.toFixed(1) + '" stroke="currentColor" stroke-opacity=".15"/>' + text(left - 6, (p + 4).toFixed(1), chartFormat(tv, ''), 'end');
+    });
+    var band = (horizontal ? ph : pw) / count;
+    labels.slice(0, count).forEach(function (label, i) {
+      var c = (horizontal ? top : left) + band * (i + 0.5);
+      if (horizontal) out += text(left - 6, (c + 4).toFixed(1), cut(label, 18), 'end');
+      else if (count > 8) out += text(c.toFixed(1), top + ph + 14, cut(label, 14), 'end', ' transform="rotate(-35 ' + c.toFixed(1) + ' ' + (top + ph + 14) + ')"');
+      else out += text(c.toFixed(1), top + ph + 16, cut(label, 16), 'middle');
+    });
+    var zero = pos2(0);
+    if (type === 'bar' || horizontal) {
+      var groupW = band * 0.72, barW = stacked ? groupW : groupW / series.length;
+      for (var i = 0; i < count; i++) {
+        var up = 0, down = 0;
+        series.forEach(function (x, si) {
+          var v = x.data[i] || 0, a = zero, b;
+          if (stacked) { if (v >= 0) { a = pos2(up); up += v; b = pos2(up); } else { a = pos2(down); down += v; b = pos2(down); } }
+          else b = pos2(v);
+          var along = (horizontal ? top : left) + band * i + (band - groupW) / 2 + (stacked ? 0 : barW * si);
+          var tip = (series.length > 1 ? x.name + ' · ' : '') + labels[i] + ': ' + chartFormat(v, unit);
+          out += horizontal
+            ? '<rect x="' + Math.min(a, b).toFixed(1) + '" y="' + along.toFixed(1) + '" width="' + Math.max(1, Math.abs(b - a)).toFixed(1) + '" height="' + (barW - 1).toFixed(1) + '" rx="2" fill="' + x.color + '"><title>' + esc(tip) + '</title></rect>'
+            : '<rect x="' + along.toFixed(1) + '" y="' + Math.min(a, b).toFixed(1) + '" width="' + Math.max(1, barW - 1).toFixed(1) + '" height="' + Math.max(1, Math.abs(b - a)).toFixed(1) + '" rx="2" fill="' + x.color + '"><title>' + esc(tip) + '</title></rect>';
+        });
+      }
+      out += horizontal ? '<line x1="' + zero.toFixed(1) + '" y1="' + top + '" x2="' + zero.toFixed(1) + '" y2="' + (top + ph) + '" stroke="currentColor" stroke-opacity=".5"/>'
+        : '<line x1="' + left + '" y1="' + zero.toFixed(1) + '" x2="' + (W - right) + '" y2="' + zero.toFixed(1) + '" stroke="currentColor" stroke-opacity=".5"/>';
+    } else {
+      var base = new Array(count).fill(0);
+      series.forEach(function (x) {
+        var pts = [], lows = [];
+        for (var j = 0; j < count; j++) {
+          var v = x.data[j] || 0, px = left + band * (j + 0.5), start = stacked ? base[j] : 0;
+          if (stacked) base[j] += v;
+          pts.push([px, pos2(stacked ? base[j] : v)]); lows.push([px, pos2(type === 'area' ? start : 0)]);
+        }
+        var d = pts.map(function (q, j) { return (j ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
+        if (type === 'area') out += '<path d="' + d + ' ' + lows.reverse().map(function (q) { return 'L' + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ') + ' Z" fill="' + x.color + '" fill-opacity=".28"/>';
+        out += '<path d="' + d + '" fill="none" stroke="' + x.color + '" stroke-width="2.2" stroke-linejoin="round"/>';
+        pts.forEach(function (q, j) {
+          if (count <= 40) out += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3" fill="' + x.color + '"><title>' + esc((series.length > 1 ? x.name + ' · ' : '') + labels[j] + ': ' + chartFormat(x.data[j] || 0, unit)) + '</title></circle>';
+        });
+      });
+      out += '<line x1="' + left + '" y1="' + (top + ph) + '" x2="' + (W - right) + '" y2="' + (top + ph) + '" stroke="currentColor" stroke-opacity=".5"/>';
+    }
+    if (legend) {
+      var lx = left;
+      series.forEach(function (x) {
+        out += '<rect x="' + lx + '" y="' + (H - 14) + '" width="11" height="11" rx="2" fill="' + x.color + '"/>' + text(lx + 16, H - 4, cut(x.name || '—', 18));
+        lx += 28 + Math.min(18, (x.name || '—').length) * 6.4;
+      });
+    }
+    return svgWrap(out, W, H);
+  }
+
+  function svgWrap(inner, W, H) {
+    return '<div class="mvmai-chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">' + inner + '</svg></div>';
+  }
+
+  function chartBlock(code) {
+    try { return chartSvg(JSON.parse(code)); } catch (e) { return null; }
+  }
+
+  function markdown(value) {
+    var source = String(value == null ? '' : value), pattern = /```([\w+-]*)[^\S\n]*\n([\s\S]*?)(?:```|$)/g;
+    var result = '', cursor = 0, match;
+    while ((match = pattern.exec(source))) {
+      result += mdBlocks(source.slice(cursor, match.index));
+      result += (String(match[1]).toLowerCase() === 'chart' && chartBlock(match[2])) || codeBlock(match[2], match[1]); cursor = pattern.lastIndex;
+    }
+    return result + mdBlocks(source.slice(cursor));
+  }
+
   var stylesInjected = false;
   function injectStyles() {
     if (stylesInjected) return;
@@ -99,6 +371,25 @@
       .mvmai-welcome{color:var(--pub-fg2,#a6adc8);font-size:.85rem;text-align:center;margin:auto;padding:1rem}
       .mvmai-widget .mvmai-msg{display:block;max-width:85%;padding:.55rem .75rem;border-radius:.7rem;font-size:.88rem;line-height:1.45;
         overflow-wrap:anywhere;white-space:normal;user-select:text;-webkit-user-select:text}
+      .mvmai-msg.assistant p,.mvmai-msg.assistant ul,.mvmai-msg.assistant ol,.mvmai-msg.assistant blockquote,.mvmai-msg.assistant .mvmai-md-table-wrap,.mvmai-msg.assistant .mvmai-md-h,.mvmai-msg.assistant .mvmai-code-block{margin:.45rem 0}
+      .mvmai-msg.assistant>:first-child{margin-top:0}
+      .mvmai-msg.assistant ul,.mvmai-msg.assistant ol{padding-left:1.3rem}
+      .mvmai-msg.assistant li{margin:.15rem 0}
+      .mvmai-msg.assistant li>ul,.mvmai-msg.assistant li>ol{margin:.15rem 0}
+      .mvmai-msg.assistant .mvmai-md-h{font-size:1rem;line-height:1.3}
+      .mvmai-msg.assistant h3.mvmai-md-h{font-size:1.1rem}
+      .mvmai-msg.assistant h4.mvmai-md-h{font-size:1rem}
+      .mvmai-msg.assistant hr{border:0;border-top:1px solid var(--pub-border,#45475a);margin:.6rem 0}
+      .mvmai-msg.assistant a{color:var(--pub-accent,#89b4fa);text-decoration:underline}
+      .mvmai-md-code{background:rgba(127,127,127,.2);padding:.05rem .3rem;border-radius:4px;font:.82em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+      .mvmai-md-quote{border-left:3px solid var(--pub-border,#45475a);padding-left:.7rem;color:var(--pub-fg2,#a6adc8)}
+      .mvmai-md-table-wrap{overflow-x:auto;max-width:100%}
+      .mvmai-md-table{border-collapse:collapse;font-size:.84rem;min-width:max-content}
+      .mvmai-md-table th,.mvmai-md-table td{border:1px solid var(--pub-border,#45475a);padding:.3rem .6rem;text-align:left;vertical-align:top;overflow-wrap:normal}
+      .mvmai-md-table th{background:rgba(127,127,127,.18);font-weight:700}
+      .mvmai-md-table tbody tr:nth-child(even){background:rgba(127,127,127,.08)}
+      .mvmai-chart{margin:.5rem 0;max-width:640px}
+      .mvmai-chart svg{display:block;width:100%;height:auto}
       .mvmai-msg.user{align-self:flex-end;background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e))}
       .mvmai-msg.assistant{align-self:flex-start;background:var(--pub-surface2,#313244)}
       .mvmai-msg-meta{display:flex;flex-wrap:wrap;gap:.2rem .55rem;margin-top:.45rem;padding-top:.35rem;
@@ -2960,7 +3251,7 @@
         var el = document.createElement('div');
         el.className = 'mvmai-msg ' + role;
         var offered = role === 'assistant' ? extractDownloads(content) : null;
-        el.innerHTML = nl2br(offered ? offered.text : content);
+        el.innerHTML = role === 'assistant' ? markdown(offered ? offered.text : content) : nl2br(content);
         if (role === 'assistant' && place && (place.s || place.b)) {
           var placeEl = document.createElement('div');
           placeEl.className = 'mvmai-msg-place';
@@ -3211,7 +3502,7 @@
           current.liveItems[key]=row;current.liveBody.appendChild(row);
           if(current.liveBody.children.length>100){var oldest=current.liveBody.firstChild;Object.keys(current.liveItems).forEach(function(k){if(current.liveItems[k]===oldest)delete current.liveItems[k];});oldest.remove();}
         }
-        if(event.kind==='message'){row.innerHTML=nl2br(event.text);return;}
+        if(event.kind==='message'){row.innerHTML=markdown(event.text);return;}
         const wasOpen=!!row.querySelector('.mvmai-live-tool')?.open;
         row.replaceChildren();
         var details=document.createElement('details'),summary=document.createElement('summary'),status=document.createElement('span'),preview=document.createElement('code'),body=document.createElement('div');
@@ -4316,11 +4607,21 @@
                 {signal: current.controller ? current.controller.signal : undefined});
             }).then(awaitTurn);
           }
-          api('/chat', {method: 'POST', signal: current.controller ? current.controller.signal : undefined,
-            body: JSON.stringify({messages: history, session_id: ctx.sessionId, project_id: ctx.activeProject ? ctx.activeProject.id : null, section_id: ctx.activeProject ? ctx.activeProject.section_id || '' : null,
-              project_model: ctx.newProjectModel && history.length === 1 ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, branch: ctx.newProjectModel.branch || ''} : null,
-              app_id: ctx.chosenApp ? ctx.chosenApp.id : null, turn_id: current.id, lang: uiLang(),
-              elapsed_ms: Math.max(0, Date.now() - current.startedAt)})}).then(awaitTurn).then(function (data) {
+          function sendChat(sudoOk) {
+            return api('/chat', {method: 'POST', signal: current.controller ? current.controller.signal : undefined,
+              body: JSON.stringify({messages: history, session_id: ctx.sessionId, project_id: ctx.activeProject ? ctx.activeProject.id : null, section_id: ctx.activeProject ? ctx.activeProject.section_id || '' : null,
+                project_model: ctx.newProjectModel && history.length === 1 ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, branch: ctx.newProjectModel.branch || ''} : null,
+                app_id: ctx.chosenApp ? ctx.chosenApp.id : null, turn_id: current.id, lang: uiLang(), sudo_ok: !!sudoOk,
+                elapsed_ms: Math.max(0, Date.now() - current.startedAt)})}).then(function (data) {
+              // The key of an SSH folder is readable only by root: ask once per chat before sudo is used.
+              if (!sudoOk && data && data.error === 'sudo_confirm') {
+                if (!confirm(t('mvmai_pub_ssh_sudo_confirm', {user: data.user || '', name: data.connection || ''}))) return {error: 'sudo_declined'};
+                return sendChat(true);
+              }
+              return data;
+            });
+          }
+          sendChat(false).then(awaitTurn).then(function (data) {
             if (current.stopped) return;
             typing.remove();
             // The model has seen the images; they are not sent again.
@@ -4335,7 +4636,8 @@
                 return;
               }
               var key = data.error === 'insufficient_credits' ? 'mvmai_pub_insufficient_credits'
-                : (data.__status === 401 ? 'mvmai_pub_unauthorized' : null);
+                : (data.error === 'sudo_declined' ? 'mvmai_pub_ssh_sudo_declined'
+                : (data.__status === 401 ? 'mvmai_pub_unauthorized' : null));
               addNote(data.__invalidResponse ? t('mvmai_pub_err')
                 : (key ? t(key) : (t('mvmai_pub_err') + ': ' + (data.error || data.__status))), ctx);
               if (data.images) addNote(t('mvmai_pub_images_failed'), ctx);

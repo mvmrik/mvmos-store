@@ -73,6 +73,8 @@ def _sdb():
     return conn
 
 
+# (chat id, user id) pairs whose SSH folder key may be read through sudo; lives only in memory.
+_SUDO_APPROVED = set()
 _AGENT_CONTEXT = contextvars.ContextVar("mvmai_agent_context", default=None)
 
 
@@ -1730,6 +1732,8 @@ class ChatRequest(BaseModel):
     compact_last: dict | None = None
     # The app picked in the chat: only its functions are offered to the model.
     app_id: str | None = None
+    # The user agreed that this chat may use sudo to read the key of its SSH folder.
+    sudo_ok: bool = False
     # The browser's id for this request, so its Stop can end it (see /stop).
     turn_id: str | None = None
     # The language the user sees mvmOS in; mvmAI answers and writes in it.
@@ -1856,6 +1860,18 @@ def _language_prompt(lang) -> str:
         f"apps in {name} as well, such as names, titles, notes and descriptions, and pass {lang} to any "
         f"lang argument, unless the user writes to you in another language or asks for another one."
     )
+
+
+_CHART_PROMPT = (
+    "When a chart or graph helps (numbers over time, comparisons, shares of a total), draw it in the chat "
+    "with a fenced code block labeled chart that contains only JSON, for example "
+    '```chart\n{"type":"bar","title":"Requests per day","labels":["Sat","Sun","Mon"],'
+    '"series":[{"name":"Requests","data":[20794,21361,14800]}]}\n```\n'
+    "type is one of bar, hbar, line, area, pie, donut. Optional: \"stacked\": true for bar, "
+    "\"unit\": \"%\" shown after values. Several series give several bars or lines; pie and donut use "
+    "one series. Use real numbers only, at most 60 labels and 8 series. Do not describe the JSON; write the "
+    "explanation as normal text around the block. Tables are written as Markdown tables."
+)
 
 
 @router.post("/stop")
@@ -2009,10 +2025,26 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         tools = tools + [_IMAGE_TOOL]
         app_prompt = (app_prompt + " " + _IMAGE_PROMPT).strip()
     if not body.no_persist:
-        app_prompt = (app_prompt + " " + _language_prompt(body.lang)).strip()
+        app_prompt = (app_prompt + " " + _language_prompt(body.lang) + " " + _CHART_PROMPT).strip()
         if is_admin:
             app_prompt += " " + _download_prompt(me["id"])
     images = [] if body.no_persist else _clean_images(body.messages)
+    # A project folder on another server is reached with a private key that only root can read.
+    # When the Linux account of this chat cannot read it, the user confirms once per chat that sudo
+    # may be used; the confirmation is kept in memory, so a new chat or a restart asks again.
+    remote = (project or {}).get("remote")
+    if project and isinstance(remote, dict) and is_admin and chat_id and not body.no_persist:
+        early = next((p for p in desk.CLI_PROVIDERS if p["id"] == cfg.get("provider")), None)
+        runtime = await asyncio.to_thread(
+            desk._resolve_cli_runtime, early, os_session.get("effective_user") if os_session else None,
+        ) if early else None
+        if runtime and not await asyncio.to_thread(desk._ssh_key_readable, runtime[0], str(remote.get("connection_id") or "")):
+            approval = (chat_id, me["id"])
+            if body.sudo_ok:
+                _SUDO_APPROVED.add(approval)
+            if approval not in _SUDO_APPROVED:
+                return JSONResponse({"error": "sudo_confirm", "user": runtime[0], "connection": remote.get("name") or ""}, status_code=409)
+            project = {**project, "ssh_sudo": True}
     # Save the chat now, so it survives a reload while the answer is still on
     # its way (or never arrives).
     if not body.no_persist:
