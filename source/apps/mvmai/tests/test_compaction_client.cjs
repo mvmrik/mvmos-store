@@ -24,9 +24,9 @@ const code = source.slice(source.indexOf('      function compactKeepRecent()'), 
     vm.createContext(scope);
     vm.runInContext(code + '\nmaybeCompact();', scope);
     assert.equal(request.session_id, 'original-chat');
-    assert.equal(request.compact_cli, true);
+    assert.equal(request.compact_cli, false);
     assert.deepEqual(request.compact_last, messages.at(-1));
-    assert.equal(scope.history.length, 40, 'Do not show success while native compaction is pending');
+    assert.equal(scope.history.length, 40, 'Do not show success while the summary is pending');
     complete({__status: status, message: {content: 'Confirmed summary'}});
     await new Promise(resolve => setImmediate(resolve));
     if (status === 200) {
@@ -41,5 +41,5 @@ const code = source.slice(source.indexOf('      function compactKeepRecent()'), 
       assert.equal(notes.includes('mvmai_pub_compact_failed'), status === 502);
     }
   }
-  console.log('PASS: compaction keeps the session, waits for confirmation, and retains history on failure or a stale request');
+  console.log('PASS: compaction requests a fresh summary and retains history on failure or a stale request');
 })().catch(error => { console.error(error); process.exit(1); });

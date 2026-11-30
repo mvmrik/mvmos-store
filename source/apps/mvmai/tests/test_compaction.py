@@ -52,14 +52,14 @@ class LockTests(unittest.IsolatedAsyncioTestCase):
 
         async def run(body, *args):
             order.append(body.name)
-            if body.compact_cli:
+            if body.compact_last is not None:
                 entered.set()
                 await release.wait()
 
         ns = {"ChatRequest": object, "asyncio": asyncio, "_CHAT_LOCKS": {}, "_chat_unlocked": run}
         functions("apps/mvmai/api.py", {"_chat"}, ns)
-        maintenance = types.SimpleNamespace(session_id="chat", no_persist=True, compact_cli=True, name="compact")
-        message = types.SimpleNamespace(session_id="chat", no_persist=False, compact_cli=False, name="message")
+        maintenance = types.SimpleNamespace(session_id="chat", no_persist=True, compact_cli=False, compact_last={}, name="compact")
+        message = types.SimpleNamespace(session_id="chat", no_persist=False, compact_cli=False, compact_last=None, name="message")
         first = asyncio.create_task(ns["_chat"](maintenance, None, "", None))
         await entered.wait()
         second = asyncio.create_task(ns["_chat"](message, None, "", None))
@@ -67,7 +67,7 @@ class LockTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(order, ["compact"])
         # Title generation does not advance the session and must not deadlock
         # behind the main answer that scheduled it.
-        title = types.SimpleNamespace(session_id="chat", no_persist=True, compact_cli=False, name="title")
+        title = types.SimpleNamespace(session_id="chat", no_persist=True, compact_cli=False, compact_last=None, name="title")
         await ns["_chat"](title, None, "", None)
         release.set()
         await asyncio.gather(first, second)
@@ -129,7 +129,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
               "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
               "_language_prompt": lambda lang: "Keep the user's language."}
         functions("apps/mvmai/api.py", {"_chat_unlocked", "_parse_cli_state", "_msg_fingerprint",
-                  "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply"}, ns)
+                  "_summary_fingerprint", "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply"}, ns)
         last = {"role": "assistant", "content": "Original answer"}
         state = {"session_id": "12345678-abcd", "user": "test", "last": ns["_msg_fingerprint"](last)}
         conn.execute("INSERT INTO pub_sessions VALUES (?,?,?,?,?,?,?,?,?)",
@@ -171,7 +171,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(calls)
         conn.close()
 
-    async def test_resting_chat_starts_new_session_only_after_cache_time(self):
+    async def test_cli_session_restarts_after_cache_time_or_summary_change(self):
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
         conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind)")
@@ -182,10 +182,11 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
               "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
               "_archive_stale": lambda *args: None, "_hub": lambda: None,
               "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
-              "_language_prompt": lambda lang: "",
+              "_language_prompt": lambda lang: "", "_image_allowed": lambda *args: False,
+              "_native_images": lambda *args: False,
               "_clean_images": lambda m: [], "_persist_turn": lambda *a, **k: "a" * 32, "_queue_session_title": lambda *a, **k: None}
         functions("apps/mvmai/api.py", {"_chat_unlocked", "_parse_cli_state", "_msg_fingerprint",
-                  "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply"}, ns)
+                  "_summary_fingerprint", "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply"}, ns)
         last = {"role": "assistant", "content": "Earlier answer"}
         calls = []
 
@@ -198,8 +199,14 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
             CLI_PROVIDERS=[{"id": "claude-cli"}], CliChatRequest=lambda **kw: types.SimpleNamespace(**kw),
             _run_cli_chat=run, _SESSION_ID_RE=re.compile(r"[0-9a-fA-F-]{8,64}"), _server_tools=lambda *args: [])
         ns["_desktop"] = lambda: desk
-        for age_minutes, resumes in ((30, True), (90, False), (None, True)):
+        summary = {"role": "summary", "content": "Before"}
+        for age_minutes, previous_summary, resumes in (
+            (30, summary, True), (90, summary, False), (None, summary, True),
+            (30, None, False), (30, {"role": "summary", "content": "Older"}, False),
+        ):
             state = {"session_id": "12345678-abcd", "user": "test", "last": ns["_msg_fingerprint"](last)}
+            if previous_summary:
+                state["sum"] = ns["_summary_fingerprint"]([previous_summary])
             if age_minutes is not None:
                 state["at"] = time.time() - age_minutes * 60
             conn.execute("DELETE FROM pub_sessions")
@@ -208,7 +215,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
             conn.commit()
             body = types.SimpleNamespace(session_id="a" * 32, no_persist=False, compact_cli=False, compact_last=None,
                                          project_id=None, section_id=None, project_model=None, app_id=None, lang="en", elapsed_ms=0,
-                                         messages=[{"role": "summary", "content": "Before"}, last,
+                                         messages=[summary, last,
                                                    {"role": "user", "content": "New"}])
             calls.clear()
             await ns["_chat_unlocked"](body, None, "", None, {"id": "owner", "is_admin": False})

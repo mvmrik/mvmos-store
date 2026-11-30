@@ -1836,6 +1836,7 @@
           }
         }
         if (activeProject.path) part('<span class="mvmai-where-path">' + esc(activeProject.path) + '</span>');
+        else if (activeProject.remote) part('<span class="mvmai-where-path">SSH · ' + esc(activeProject.remote.name || '') + ' · /' + esc(activeProject.remote.folder || '') + '</span>');
       }
 
       function renderProjects() {
@@ -2202,6 +2203,7 @@
           '<input type="text" class="mvmai-proj-main-name" placeholder="' + esc(t('mvmai_pub_section_general')) + '">' +
           '<div class="mvmai-proj-row"><input type="text" class="mvmai-proj-path" readonly placeholder="' + esc(t('mvmai_pub_project_path_optional')) + '">' +
           '<button type="button" class="mvmai-proj-path-browse">' + esc(t('mvmai_pub_project_browse')) + '</button>' +
+          '<button type="button" class="mvmai-proj-path-ssh">' + esc(t('mvmai_pub_project_ssh')) + '</button>' +
           '<button type="button" class="mvmai-proj-path-clear" title="' + esc(t('mvmai_pub_clear')) + '">✕</button></div>' +
           '<div class="mvmai-pub-dialog-hint">' + esc(t('mvmai_pub_project_path_hint')) + '</div>' +
           '<textarea class="mvmai-proj-instr" placeholder="' + esc(t('mvmai_pub_instructions_label')) + '"></textarea>' +
@@ -2224,14 +2226,32 @@
         var errEl = q('.mvmai-proj-err'), listBox = q('.mvmai-proj-sections');
         nameEl.value = p ? p.name || '' : '';
         mainNameEl.value = p ? p.main_name || '' : '';
-        pathEl.value = p ? p.path || '' : '';
+        var remote = p && p.remote ? {connection_id: p.remote.connection_id, folder: p.remote.folder || '', name: p.remote.name || ''} : null;
+        function remoteLabel() { return 'SSH · ' + remote.name + ' · /' + (remote.folder || ''); }
+        pathEl.value = remote ? remoteLabel() : (p ? p.path || '' : '');
         instrEl.value = p ? p.instructions || '' : '';
         fileEl.value = p ? p.instructions_file || '' : '';
         q('.mvmai-proj-back').onclick = close;
         q('.mvmai-proj-cancel').onclick = close;
-        q('.mvmai-proj-path-browse').onclick = function () { showFolderPicker(pathEl.value || '/', function (c) { pathEl.value = c; }); };
-        q('.mvmai-proj-path-clear').onclick = function () { pathEl.value = ''; };
-        q('.mvmai-proj-file-browse').onclick = function () { showFilePicker(pathEl.value || '/', function (c) { fileEl.value = c; }); };
+        q('.mvmai-proj-path-browse').onclick = function () { showFolderPicker(remote ? '/' : (pathEl.value || '/'), function (c) { remote = null; pathEl.value = c; }); };
+        // A folder on another server: chosen in the shared folder picker among the SSH connections.
+        q('.mvmai-proj-path-ssh').onclick = function () {
+          if (!window.mvmOS || !mvmOS.filePicker) return;
+          fetch('/api/files/sharing').then(function (response) {
+            return response.ok ? response.json() : {incoming: []};
+          }).then(async function (data) {
+            var ids = (data.incoming || []).filter(function (share) { return share.managed; }).map(function (share) { return share.id; });
+            await mvmOS.filePicker.ready();
+            return mvmOS.filePicker.open({mode: 'directory', sources: ['shared'], shared: {ids: ids, permission: 'read'}});
+          }).then(function (r) {
+            var sh = r && r.folder && r.folder.shared;
+            if (!sh) return;
+            remote = {shared_id: sh.folderId, folder: sh.path || '', name: sh.folderName || ''};
+            pathEl.value = remoteLabel();
+          });
+        };
+        q('.mvmai-proj-path-clear').onclick = function () { remote = null; pathEl.value = ''; };
+        q('.mvmai-proj-file-browse').onclick = function () { showFilePicker(remote ? '/' : (pathEl.value || '/'), function (c) { fileEl.value = c; }); };
         q('.mvmai-proj-file-clear').onclick = function () { fileEl.value = ''; };
 
         var cards = [];
@@ -2290,7 +2310,7 @@
           var sections = cards.map(function (c) { return c.value(); });
           if (sections.some(function (x) { return !x.name; })) { errEl.hidden = false; errEl.textContent = t('mvmai_pub_section_name_required'); return; }
           btn.disabled = true;
-          var payload = {name: name, main_name: mainNameEl.value.trim(), path: pathEl.value.trim(), instructions: instrEl.value, instructions_file: fileEl.value.trim(), sections: sections};
+          var payload = {name: name, main_name: mainNameEl.value.trim(), path: remote ? '' : pathEl.value.trim(), remote: remote || {}, instructions: instrEl.value, instructions_file: fileEl.value.trim(), sections: sections};
           api(p ? '/projects/' + p.id : '/projects', {method: p ? 'PATCH' : 'POST', body: JSON.stringify(payload)}).then(function (data) {
             if (data.__status !== 200) {
               errEl.hidden = false; errEl.textContent = data.error || 'Error';
@@ -3835,7 +3855,7 @@
       // the most recent `keepRecent` messages into a single running summary, so
       // token cost per message stays bounded instead of re-sending the whole
       // conversation forever. The summary is stateless and uncharged by mvmAI;
-      // Claude/Codex also compact their original session before it is shown.
+      // The next message then starts a new CLI session from this summary.
       // keepRecent itself defaults to 20 and is only adjustable
       // with a Premium licence (me.compact_keep_recent, resolved server-side
       // in premium/backend.py's resolve_compact_keep_recent).
@@ -3870,7 +3890,7 @@
           messages: [{role: 'user', content: compactInstruction}],
           no_persist: true,
           session_id: sessionId,
-          compact_cli: !!sessionId,
+          compact_cli: false,
           compact_last: history[history.length - 1],
           app_id: chosenApp ? chosenApp.id : null,
           lang: uiLang(),

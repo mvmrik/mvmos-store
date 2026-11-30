@@ -1147,6 +1147,13 @@ def _msg_fingerprint(m) -> str:
     return hashlib.sha1(json.dumps([m.get("role"), m.get("content"), m.get("tool_calls")], sort_keys=True).encode()).hexdigest()
 
 
+def _summary_fingerprint(messages) -> str:
+    for m in messages:
+        if isinstance(m, dict) and m.get("role") == "summary" and m.get("content"):
+            return hashlib.sha1(str(m["content"]).encode()).hexdigest()[:16]
+    return ""
+
+
 def _unseen_messages(messages, last):
     """What the CLI has not seen yet: everything after the last answer it gave.
     The page may have folded older messages into a summary meanwhile, so this
@@ -1718,7 +1725,7 @@ class ChatRequest(BaseModel):
     # tools, credit charging, and session persistence — it's not a real turn
     # the user sent, just internal upkeep on an existing conversation.
     no_persist: bool = False
-    # Maintenance must compact the provider's session too, after summarizing.
+    # Older clients can still request native compaction after summarizing.
     compact_cli: bool = False
     compact_last: dict | None = None
     # The app picked in the chat: only its functions are offered to the model.
@@ -1878,9 +1885,8 @@ def _chat_reply(desk, is_admin, sid, msg, pin, model_used):
 
 
 async def _chat(body: ChatRequest, x_pub_token, x_mvmai_surface, os_session, me=None):
-    # Hold the lock through persistence, including maintenance. A queued send
-    # must load CLI state after compaction, not before acquiring the lock.
-    if body.session_id and (not body.no_persist or body.compact_cli):
+    # Serialize turns and validate a compaction request against the latest saved reply.
+    if body.session_id and (not body.no_persist or body.compact_cli or body.compact_last is not None):
         async with _CHAT_LOCKS.setdefault(body.session_id, asyncio.Lock()):
             return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me)
     return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me)
@@ -1929,7 +1935,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
             if not conn.execute("SELECT 1 FROM pub_sessions WHERE id=?", (body.session_id,)).fetchone():
                 chosen = body.session_id
     chat_id = None if body.no_persist else (saved["id"] if saved else (chosen or uuid.uuid4().hex))
-    if body.compact_cli:
+    if body.compact_cli or body.compact_last is not None:
         if not body.no_persist or not saved or saved["archived_at"] is not None:
             return JSONResponse({"error": "invalid_compaction"}, status_code=409)
         with _sdb() as conn:
@@ -2035,6 +2041,11 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         state = _parse_cli_state(saved["cli_state"]) if saved else {}
         unseen = _unseen_messages(body.messages, state.get("last")) if state.get("session_id") else None
         can_resume = unseen is not None
+        # A new or changed summary means the chat was compacted: continue in a
+        # new session that is told the summary, like after the idle time.
+        summary_id = _summary_fingerprint(body.messages)
+        if can_resume and summary_id != (state.get("sum") or ""):
+            can_resume = False
         cache_minutes = prem.resolve_cli_cache_minutes(desk._read_cfg()) if prem else _CLI_CACHE_MINUTES_DEFAULT
         # Chats saved before the time was recorded have none: keep resuming them.
         if can_resume and state.get("at") and time.time() - float(state["at"]) > cache_minutes * 60:
@@ -2153,6 +2164,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
                 call["id"] = "agent-" + uuid.uuid4().hex
         if cli_state:
             cli_state["last"] = _msg_fingerprint(msg)
+            cli_state["sum"] = _summary_fingerprint(body.messages)
             cli_state["at"] = int(time.time())
         msg["duration_ms"] = body.elapsed_ms + int((time.monotonic() - request_started) * 1000)
         if place:
@@ -2483,6 +2495,7 @@ class PubProjectCreateBody(BaseModel):
     instructions_file: str = ""
     sections: list | None = None
     main_name: str = ""
+    remote: dict | None = None
 
 
 class PubProjectUpdateBody(BaseModel):
@@ -2492,6 +2505,7 @@ class PubProjectUpdateBody(BaseModel):
     instructions_file: str | None = None
     sections: list | None = None
     main_name: str | None = None
+    remote: dict | None = None
 
 
 @router.get("/projects")
@@ -2506,7 +2520,8 @@ async def pub_projects_list(x_pub_token: str = Header(default=None)):
 
 
 @router.post("/projects")
-async def pub_projects_create(body: PubProjectCreateBody, x_pub_token: str = Header(default=None)):
+async def pub_projects_create(body: PubProjectCreateBody, x_pub_token: str = Header(default=None),
+                              os_session=Depends(_os_session_optional)):
     me = _resolve(x_pub_token)
     if not me or not me.get("is_admin"):
         return JSONResponse({"error": "forbidden"}, status_code=403)
@@ -2514,7 +2529,8 @@ async def pub_projects_create(body: PubProjectCreateBody, x_pub_token: str = Hea
     if desk is None:
         return JSONResponse({"error": "mvmAI is not available"}, status_code=500)
     try:
-        project = desk.create_project(body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name)
+        project = desk.create_project(body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name,
+                                      body.remote, remote_owner=(os_session or {}).get("effective_user"))
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"project": project})
@@ -2532,7 +2548,8 @@ async def pub_project_open(project_id: str, x_pub_token: str = Header(default=No
 
 
 @router.patch("/projects/{project_id}")
-async def pub_projects_update(project_id: str, body: PubProjectUpdateBody, x_pub_token: str = Header(default=None)):
+async def pub_projects_update(project_id: str, body: PubProjectUpdateBody, x_pub_token: str = Header(default=None),
+                              os_session=Depends(_os_session_optional)):
     me = _resolve(x_pub_token)
     if not me or not me.get("is_admin"):
         return JSONResponse({"error": "forbidden"}, status_code=403)
@@ -2540,7 +2557,8 @@ async def pub_projects_update(project_id: str, body: PubProjectUpdateBody, x_pub
     if desk is None:
         return JSONResponse({"error": "mvmAI is not available"}, status_code=500)
     try:
-        project = desk.update_project(project_id, body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name)
+        project = desk.update_project(project_id, body.name, body.path, body.instructions, body.instructions_file, body.sections,
+                                      body.main_name, body.remote, remote_owner=(os_session or {}).get("effective_user"))
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"project": project})

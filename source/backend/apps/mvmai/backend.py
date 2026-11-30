@@ -126,6 +126,8 @@ def _projects_db():
         conn.execute("ALTER TABLE ai_projects ADD COLUMN last_used_at REAL")
     if "main_name" not in cols:
         conn.execute("ALTER TABLE ai_projects ADD COLUMN main_name TEXT NOT NULL DEFAULT ''")
+    if "remote" not in cols:
+        conn.execute("ALTER TABLE ai_projects ADD COLUMN remote TEXT NOT NULL DEFAULT ''")
     # Sections: one project, several folders — each with its own description and instructions.
     conn.execute(
         "CREATE TABLE IF NOT EXISTS ai_project_sections ("
@@ -137,7 +139,50 @@ def _projects_db():
     return conn
 
 
-_PROJECT_COLUMNS = "id, name, path, instructions, instructions_file, created_at, last_used_at, main_name"
+_PROJECT_COLUMNS = "id, name, path, instructions, instructions_file, created_at, last_used_at, main_name, remote"
+
+
+def _load_remote(raw) -> dict | None:
+    try:
+        data = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) and data.get("connection_id") else None
+
+
+def _clean_remote(remote, owner: str | None) -> str:
+    """A project folder that lives on another server, chosen in the shared folder picker as an
+    SSH connection plus a path inside it. Stored as JSON; '' means the project is local."""
+    if not remote:
+        return ""
+    if not isinstance(remote, dict):
+        raise ValueError("Invalid SSH folder")
+    from backend import ssh_connections
+    connection_id = str(remote.get("connection_id") or "")
+    if remote.get("shared_id"):
+        with ssh_connections.get_conn() as conn:
+            share = conn.execute(
+                "SELECT grant_id FROM file_remote_folders WHERE id=? AND owner=? AND origin=?",
+                (str(remote["shared_id"]), owner, ssh_connections.SELF_ORIGIN),
+            ).fetchone()
+        connection_id = share["grant_id"] if share else ""
+    row = ssh_connections._load(connection_id)
+    if not row or row["owner"] != owner:
+        raise ValueError("The SSH connection was not found")
+    folder = "/".join(ssh_connections.relative_parts(str(remote.get("folder") or "")))
+    return json.dumps({"connection_id": row["id"], "folder": folder, "name": row["name"]})
+
+
+def _remote_dir(remote: dict) -> tuple[list | None, str, dict | None]:
+    from backend import ssh_connections
+    row = ssh_connections._load(remote["connection_id"])
+    if not row or not ssh_connections.allowed_now(row):
+        return None, "", row
+    # An empty start folder is the home directory of the SSH user, so the path stays relative to it.
+    base_path = row["base_path"]
+    folder = remote.get("folder") or ""
+    directory = os.path.join(base_path, folder) or "~"
+    return ssh_connections._ssh_base(row), directory, row
 
 
 _SECTION_COLUMNS = "id, name, path, description, instructions, instructions_file, is_default"
@@ -158,6 +203,7 @@ def list_projects() -> list:
         out = []
         for row in rows:
             item = dict(row)
+            item["remote"] = _load_remote(item.get("remote"))
             item["sections"] = _sections_of(conn, item["id"])
             out.append(item)
     return out
@@ -173,6 +219,7 @@ def _get_project(project_id: str):
         if not row:
             return None
         project = dict(row)
+        project["remote"] = _load_remote(project.get("remote"))
         project["sections"] = _sections_of(conn, project_id)
     return project
 
@@ -241,7 +288,8 @@ def apply_section(project: dict | None, section_id: str | None = None) -> dict |
 
 
 def create_project(name: str, path: str = "", instructions: str = "", instructions_file: str = "",
-                   sections: list | None = None, main_name: str = "") -> dict:
+                   sections: list | None = None, main_name: str = "", remote: dict | None = None,
+                   remote_owner: str | None = None) -> dict:
     """A project's folder is optional — without one it's just a named group of
     chats sharing the same instructions, no file tree / git status / shell cwd."""
     name = (name or "").strip()
@@ -254,13 +302,16 @@ def create_project(name: str, path: str = "", instructions: str = "", instructio
             raise ValueError(f"Not a directory: {path}")
     instructions_file = _project_rules_file(instructions_file, path)
     cleaned = _clean_sections(sections)
+    remote_json = _clean_remote(remote, remote_owner)
+    if remote_json:
+        path = ""
     project_id = uuid.uuid4().hex
     used_at = time.time()
     now = int(used_at)
     with _projects_db() as conn:
         conn.execute(
-            "INSERT INTO ai_projects (id, name, path, created_at, instructions, instructions_file, last_used_at, main_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (project_id, name, path, now, (instructions or "").strip(), instructions_file, used_at, (main_name or "").strip()[:80]),
+            "INSERT INTO ai_projects (id, name, path, created_at, instructions, instructions_file, last_used_at, main_name, remote) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (project_id, name, path, now, (instructions or "").strip(), instructions_file, used_at, (main_name or "").strip()[:80], remote_json),
         )
         _save_sections(conn, project_id, cleaned)
     return _get_project(project_id)
@@ -285,7 +336,8 @@ def touch_project(project_id: str):
 
 def update_project(project_id: str, name: str = None, path: str = None,
                     instructions: str = None, instructions_file: str = None, sections: list | None = None,
-                    main_name: str | None = None) -> dict:
+                    main_name: str | None = None, remote: dict | None = None,
+                    remote_owner: str | None = None) -> dict:
     """PATCH semantics: a field left as None is untouched; an empty string clears it."""
     project = _get_project(project_id)
     if not project:
@@ -303,6 +355,12 @@ def update_project(project_id: str, name: str = None, path: str = None,
             if not os.path.isdir(path):
                 raise ValueError(f"Not a directory: {path}")
         fields["path"] = path
+    if remote is not None:
+        fields["remote"] = _clean_remote(remote, remote_owner)
+        if fields["remote"]:
+            fields["path"] = ""
+    elif fields.get("path"):
+        fields["remote"] = ""
     if main_name is not None:
         fields["main_name"] = main_name.strip()[:80]
     if instructions is not None:
@@ -379,6 +437,28 @@ def project_context_block(project: dict) -> str:
             "Shell commands, file reads and file edits should target this directory unless the "
             "user clearly asks otherwise."
         ]
+    elif project.get("remote"):
+        base, directory, row = _remote_dir(project["remote"])
+        if base:
+            ssh_cmd = shlex.join(base)
+            target = shlex.quote(directory) if directory.startswith("/") else (
+                '"$HOME"/' + shlex.quote(directory) if directory != "~" else '"$HOME"'
+            )
+            remote_command = shlex.quote(f"cd {target} && COMMAND")
+            parts = [
+                f"You are currently working inside project '{project['name']}'. Its folder is {directory} on another server "
+                f"(SSH connection '{row['name']}', {row['username']}@{row['host']}), not on this computer. "
+                "Run every shell command for this project on that server with this ssh command, replacing COMMAND "
+                f"(use it for reading and editing files too, for example with cat, sed or a here-document): {ssh_cmd} "
+                f"{remote_command}. Pass the entire remote command as one shell argument. "
+                "Never look for the project's files on this computer."
+            ]
+        else:
+            reason = "is disabled or outside its allowed hours" if row else "no longer exists"
+            parts = [
+                f"You are currently assisting within project '{project['name']}'. Its SSH connection {reason}. "
+                "Tell the user its remote folder cannot be reached. Do not use a previous SSH command or try the local filesystem."
+            ]
     else:
         parts = [f"You are currently assisting within project '{project['name']}' (it has no working directory set)."]
     _read_rules_file(parts, "Project", project.get("instructions_file"))
@@ -953,6 +1033,7 @@ class ProjectCreateBody(BaseModel):
     instructions_file: str = ""
     sections: list | None = None
     main_name: str = ""
+    remote: dict | None = None
 
 
 class ProjectUpdateBody(BaseModel):
@@ -962,6 +1043,7 @@ class ProjectUpdateBody(BaseModel):
     instructions_file: str | None = None
     sections: list | None = None
     main_name: str | None = None
+    remote: dict | None = None
 
 
 @router.get("/projects")
@@ -976,7 +1058,8 @@ async def projects_create(body: ProjectCreateBody, x_pub_token: str = Header(def
     if not _is_apps_hub_admin(x_pub_token):
         return JSONResponse({"error": "forbidden"}, status_code=403)
     try:
-        project = create_project(body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name)
+        project = create_project(body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name,
+                                 body.remote, remote_owner=session.get("effective_user"))
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"project": project})
@@ -987,7 +1070,8 @@ async def projects_update(project_id: str, body: ProjectUpdateBody, x_pub_token:
     if not _is_apps_hub_admin(x_pub_token):
         return JSONResponse({"error": "forbidden"}, status_code=403)
     try:
-        project = update_project(project_id, body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name)
+        project = update_project(project_id, body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name,
+                                 body.remote, remote_owner=session.get("effective_user"))
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"project": project})
