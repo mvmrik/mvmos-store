@@ -179,7 +179,7 @@ Every chat in a Git project remembers the branch it was started on, and the conv
 
 mvmAI 0.28.0 requires mvmOS 1.31.0 or later. In the new project dialog and in the project editor, **Browse…** opens the shared file picker. Choose **Shared folder** and pick a folder of an outgoing SSH connection to set the project's main folder to a directory on another server. The picker lists the outgoing connections configured for your Linux user in **Settings → SSH Access**. The chat shows the connection name and folder, and mvmAI uses them as the working location for project commands. A folder shared from another mvmOS server cannot be used as a project folder, because project commands run over SSH. Enable the connection and check its allowed hours before using the project. The file tree and branch controls remain available for local project folders.
 
-When a project folder is on another server over SSH and the key of the connection can be read only by root, while the chat runs as another Linux user, mvmAI asks once per chat whether sudo may be used for that connection. If you decline, the message is not sent. Without passwordless sudo the assistant stops and explains that another Linux user or sudo rights are needed.
+When a project folder is on another server over SSH and the key of the connection can be read only by root, while the chat runs as another Linux user, the assistant first runs the ssh command as given and, if the key cannot be read, repeats it once with `sudo -n`. Without passwordless sudo it stops and explains that another Linux user or sudo rights are needed.
 
 ## Formatted answers and charts in 1.0.0
 

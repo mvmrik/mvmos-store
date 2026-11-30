@@ -452,16 +452,11 @@ def project_context_block(project: dict) -> str:
                 f"(use it for reading and editing files too, for example with cat, sed or a here-document): {ssh_cmd} "
                 f"{remote_command}. Pass the entire remote command as one shell argument. "
                 "Never look for the project's files on this computer. "
-                + (
-                    "The private key of this connection is readable only by root on this computer, and the user has allowed sudo for this chat. "
-                    "Run every ssh command with 'sudo -n' in front of ssh. "
-                    "If sudo fails because it needs a password, do not try other ways: stop and tell the user in their own language that "
-                    "this chat's Linux user has no passwordless sudo and cannot read the key of the SSH connection, and that they can either "
-                    "choose another Linux user for this chat or give the current user sudo rights, and then try again. "
-                    if project.get("ssh_sudo") else
-                    "Run the ssh command exactly as given. If it fails with 'Permission denied' for the key file (not for the remote login), "
-                    "do not try other ways: stop and tell the user in their own language that this chat's Linux user cannot read the key of the SSH connection. "
-                ) +
+                "The private key of this connection is readable only by root on this computer. First run the ssh command exactly as given. "
+                "If it fails with 'Permission denied' for the key file (not for the remote login), run the same command once with 'sudo -n' in front of ssh. "
+                "If that also fails, do not try other ways: stop and tell the user in their own language that this chat's Linux user cannot read the key "
+                "of the SSH connection and has no passwordless sudo, and that they can either choose another Linux user for this chat "
+                "or give the current user sudo rights, and then try again. "
                 "Do not use a previous SSH command or the local filesystem instead."
             ]
         else:
@@ -1418,19 +1413,6 @@ def _wrap_as_user(argv: list[str], eu: str) -> list[str]:
     if os.geteuid() == 0:
         return ["runuser", "-u", eu, "--"] + argv
     return ["sudo", "runuser", "-u", eu, "--"] + argv
-
-
-def _ssh_key_readable(eu: str, connection_id: str) -> bool:
-    """Whether the Linux account the chat runs as can read the private key of an SSH connection."""
-    from backend import ssh_connections
-    key = str(ssh_connections._key_file(connection_id))
-    if not eu or eu == "root":
-        return os.geteuid() == 0 or os.access(key, os.R_OK)
-    try:
-        r = subprocess.run(_wrap_as_user(["test", "-r", key], eu), capture_output=True, timeout=10)
-    except Exception:
-        return False
-    return r.returncode == 0
 
 
 def _cli_search_path(home: str) -> str:

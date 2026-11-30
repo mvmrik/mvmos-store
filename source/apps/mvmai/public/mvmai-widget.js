@@ -4607,21 +4607,11 @@
                 {signal: current.controller ? current.controller.signal : undefined});
             }).then(awaitTurn);
           }
-          function sendChat(sudoOk) {
-            return api('/chat', {method: 'POST', signal: current.controller ? current.controller.signal : undefined,
-              body: JSON.stringify({messages: history, session_id: ctx.sessionId, project_id: ctx.activeProject ? ctx.activeProject.id : null, section_id: ctx.activeProject ? ctx.activeProject.section_id || '' : null,
-                project_model: ctx.newProjectModel && history.length === 1 ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, branch: ctx.newProjectModel.branch || ''} : null,
-                app_id: ctx.chosenApp ? ctx.chosenApp.id : null, turn_id: current.id, lang: uiLang(), sudo_ok: !!sudoOk,
-                elapsed_ms: Math.max(0, Date.now() - current.startedAt)})}).then(function (data) {
-              // The key of an SSH folder is readable only by root: ask once per chat before sudo is used.
-              if (!sudoOk && data && data.error === 'sudo_confirm') {
-                if (!confirm(t('mvmai_pub_ssh_sudo_confirm', {user: data.user || '', name: data.connection || ''}))) return {error: 'sudo_declined'};
-                return sendChat(true);
-              }
-              return data;
-            });
-          }
-          sendChat(false).then(awaitTurn).then(function (data) {
+          api('/chat', {method: 'POST', signal: current.controller ? current.controller.signal : undefined,
+            body: JSON.stringify({messages: history, session_id: ctx.sessionId, project_id: ctx.activeProject ? ctx.activeProject.id : null, section_id: ctx.activeProject ? ctx.activeProject.section_id || '' : null,
+              project_model: ctx.newProjectModel && history.length === 1 ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, branch: ctx.newProjectModel.branch || ''} : null,
+              app_id: ctx.chosenApp ? ctx.chosenApp.id : null, turn_id: current.id, lang: uiLang(),
+              elapsed_ms: Math.max(0, Date.now() - current.startedAt)})}).then(awaitTurn).then(function (data) {
             if (current.stopped) return;
             typing.remove();
             // The model has seen the images; they are not sent again.
@@ -4636,8 +4626,7 @@
                 return;
               }
               var key = data.error === 'insufficient_credits' ? 'mvmai_pub_insufficient_credits'
-                : (data.error === 'sudo_declined' ? 'mvmai_pub_ssh_sudo_declined'
-                : (data.__status === 401 ? 'mvmai_pub_unauthorized' : null));
+                : (data.__status === 401 ? 'mvmai_pub_unauthorized' : null);
               addNote(data.__invalidResponse ? t('mvmai_pub_err')
                 : (key ? t(key) : (t('mvmai_pub_err') + ': ' + (data.error || data.__status))), ctx);
               if (data.images) addNote(t('mvmai_pub_images_failed'), ctx);

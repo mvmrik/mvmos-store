@@ -73,8 +73,6 @@ def _sdb():
     return conn
 
 
-# (chat id, user id) pairs whose SSH folder key may be read through sudo; lives only in memory.
-_SUDO_APPROVED = set()
 _AGENT_CONTEXT = contextvars.ContextVar("mvmai_agent_context", default=None)
 
 
@@ -1732,8 +1730,6 @@ class ChatRequest(BaseModel):
     compact_last: dict | None = None
     # The app picked in the chat: only its functions are offered to the model.
     app_id: str | None = None
-    # The user agreed that this chat may use sudo to read the key of its SSH folder.
-    sudo_ok: bool = False
     # The browser's id for this request, so its Stop can end it (see /stop).
     turn_id: str | None = None
     # The language the user sees mvmOS in; mvmAI answers and writes in it.
@@ -2029,22 +2025,6 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         if is_admin:
             app_prompt += " " + _download_prompt(me["id"])
     images = [] if body.no_persist else _clean_images(body.messages)
-    # A project folder on another server is reached with a private key that only root can read.
-    # When the Linux account of this chat cannot read it, the user confirms once per chat that sudo
-    # may be used; the confirmation is kept in memory, so a new chat or a restart asks again.
-    remote = (project or {}).get("remote")
-    if project and isinstance(remote, dict) and is_admin and chat_id and not body.no_persist:
-        early = next((p for p in desk.CLI_PROVIDERS if p["id"] == cfg.get("provider")), None)
-        runtime = await asyncio.to_thread(
-            desk._resolve_cli_runtime, early, os_session.get("effective_user") if os_session else None,
-        ) if early else None
-        if runtime and not await asyncio.to_thread(desk._ssh_key_readable, runtime[0], str(remote.get("connection_id") or "")):
-            approval = (chat_id, me["id"])
-            if body.sudo_ok:
-                _SUDO_APPROVED.add(approval)
-            if approval not in _SUDO_APPROVED:
-                return JSONResponse({"error": "sudo_confirm", "user": runtime[0], "connection": remote.get("name") or ""}, status_code=409)
-            project = {**project, "ssh_sudo": True}
     # Save the chat now, so it survives a reload while the answer is still on
     # its way (or never arrives).
     if not body.no_persist:
