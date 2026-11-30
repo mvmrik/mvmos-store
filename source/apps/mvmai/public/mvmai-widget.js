@@ -2203,7 +2203,6 @@
           '<input type="text" class="mvmai-proj-main-name" placeholder="' + esc(t('mvmai_pub_section_general')) + '">' +
           '<div class="mvmai-proj-row"><input type="text" class="mvmai-proj-path" readonly placeholder="' + esc(t('mvmai_pub_project_path_optional')) + '">' +
           '<button type="button" class="mvmai-proj-path-browse">' + esc(t('mvmai_pub_project_browse')) + '</button>' +
-          '<button type="button" class="mvmai-proj-path-ssh">' + esc(t('mvmai_pub_project_ssh')) + '</button>' +
           '<button type="button" class="mvmai-proj-path-clear" title="' + esc(t('mvmai_pub_clear')) + '">✕</button></div>' +
           '<div class="mvmai-pub-dialog-hint">' + esc(t('mvmai_pub_project_path_hint')) + '</div>' +
           '<textarea class="mvmai-proj-instr" placeholder="' + esc(t('mvmai_pub_instructions_label')) + '"></textarea>' +
@@ -2233,25 +2232,27 @@
         fileEl.value = p ? p.instructions_file || '' : '';
         q('.mvmai-proj-back').onclick = close;
         q('.mvmai-proj-cancel').onclick = close;
-        q('.mvmai-proj-path-browse').onclick = function () { showFolderPicker(remote ? '/' : (pathEl.value || '/'), function (c) { remote = null; pathEl.value = c; }); };
-        // A folder on another server: chosen in the shared folder picker among the SSH connections.
-        q('.mvmai-proj-path-ssh').onclick = function () {
-          if (!window.mvmOS || !mvmOS.filePicker) return;
-          fetch('/api/files/sharing').then(function (response) {
-            return response.ok ? response.json() : {incoming: []};
-          }).then(async function (data) {
-            var ids = (data.incoming || []).filter(function (share) { return share.managed; }).map(function (share) { return share.id; });
+        // One picker for the project folder: this server and the SSH folders (a folder on another server).
+        q('.mvmai-proj-path-browse').onclick = async function () {
+          try {
             await mvmOS.filePicker.ready();
-            return mvmOS.filePicker.open({mode: 'directory', sources: ['shared'], shared: {ids: ids, permission: 'read'}});
-          }).then(function (r) {
-            var sh = r && r.folder && r.folder.shared;
-            if (!sh) return;
-            remote = {shared_id: sh.folderId, folder: sh.path || '', name: sh.folderName || ''};
-            pathEl.value = remoteLabel();
-          });
+            var r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server', 'shared']});
+            if (!r || !r.folder) return;
+            var sh = r.folder.shared;
+            if (sh) {
+              remote = {shared_id: sh.folderId, folder: sh.path || '', name: sh.folderName || ''};
+              pathEl.value = remoteLabel();
+            } else {
+              remote = null;
+              pathEl.value = r.folder.path || '';
+            }
+            errEl.hidden = true;
+          } catch (e) {
+            errEl.textContent = String((e && e.message) || e); errEl.hidden = false;
+          }
         };
         q('.mvmai-proj-path-clear').onclick = function () { remote = null; pathEl.value = ''; };
-        q('.mvmai-proj-file-browse').onclick = function () { showFilePicker(remote ? '/' : (pathEl.value || '/'), function (c) { fileEl.value = c; }); };
+        q('.mvmai-proj-file-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'file', sources: ['server']}); if (!r) return; var fe = r.files && r.files[0]; if (fe) fileEl.value = (fe.path || fe.relativePath || ''); } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
         q('.mvmai-proj-file-clear').onclick = function () { fileEl.value = ''; };
 
         var cards = [];
@@ -2278,9 +2279,9 @@
           f('.mvmai-sec-desc').value = sec.description || '';
           f('.mvmai-sec-instr').value = sec.instructions || '';
           f('.mvmai-sec-file').value = sec.instructions_file || '';
-          f('.mvmai-sec-path-browse').onclick = function () { showFolderPicker(f('.mvmai-sec-path').value || pathEl.value || '/', function (c) { f('.mvmai-sec-path').value = c; }); };
+          f('.mvmai-sec-path-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server']}); if (!r) return; if (r.folder && !r.folder.shared) f('.mvmai-sec-path').value = r.folder.path || ''; } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
           f('.mvmai-sec-path-clear').onclick = function () { f('.mvmai-sec-path').value = ''; };
-          f('.mvmai-sec-file-browse').onclick = function () { showFilePicker(f('.mvmai-sec-path').value || pathEl.value || '/', function (c) { f('.mvmai-sec-file').value = c; }); };
+          f('.mvmai-sec-file-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'file', sources: ['server']}); if (!r) return; var fe = r.files && r.files[0]; if (fe) f('.mvmai-sec-file').value = (fe.path || fe.relativePath || ''); } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
           f('.mvmai-sec-file-clear').onclick = function () { f('.mvmai-sec-file').value = ''; };
           f('.mvmai-sec-remove').onclick = function () {
             if (!confirm(t('mvmai_pub_section_remove_confirm'))) return;

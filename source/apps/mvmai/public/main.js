@@ -1554,19 +1554,35 @@ const AI = (() => {
     _root.appendChild(overlay);
     overlay.querySelector('.mvmai-proj-name').focus();
     overlay.querySelector('.mvmai-proj-cancel').addEventListener('click', () => overlay.remove());
-    overlay.querySelector('.mvmai-proj-browse').addEventListener('click', () => {
-      _showFolderPicker(overlay.querySelector('.mvmai-proj-path').value || '/', chosen => {
-        overlay.querySelector('.mvmai-proj-path').value = chosen;
-      });
+    let remote = null;
+    overlay.querySelector('.mvmai-proj-browse').addEventListener('click', async () => {
+      const errEl = overlay.querySelector('.mvmai-proj-err');
+      try {
+        await mvmOS.filePicker.ready();
+        const r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server', 'shared']});
+        if (!r || !r.folder) return;
+        const input = overlay.querySelector('.mvmai-proj-path');
+        const sh = r.folder.shared;
+        if (sh) {
+          remote = {shared_id: sh.folderId, folder: sh.path || '', name: sh.folderName || ''};
+          input.value = 'SSH · ' + remote.name + ' · /' + remote.folder;
+        } else {
+          remote = null;
+          input.value = r.folder.path || '';
+        }
+        errEl.style.display = 'none';
+      } catch (e) {
+        errEl.textContent = String((e && e.message) || e); errEl.style.display = 'block';
+      }
     });
     overlay.querySelector('.mvmai-proj-create').addEventListener('click', async function () {
       const name = overlay.querySelector('.mvmai-proj-name').value.trim();
-      const path = overlay.querySelector('.mvmai-proj-path').value.trim();
+      const path = remote ? '' : overlay.querySelector('.mvmai-proj-path').value.trim();
       const err = overlay.querySelector('.mvmai-proj-err');
       if (!name) { err.textContent = _ait('project_name_required'); err.style.display = 'block'; return; }
-      if (!path) { err.textContent = _ait('project_path_required'); err.style.display = 'block'; return; }
+      if (!path && !remote) { err.textContent = _ait('project_path_required'); err.style.display = 'block'; return; }
       this.disabled = true; this.textContent = _ait('project_creating');
-      const r = await _api('/projects', { name, path });
+      const r = await _api('/projects', remote ? { name, path, remote } : { name, path });
       if (r.error) {
         err.textContent = r.error; err.style.display = 'block';
         this.disabled = false; this.textContent = _ait('project_create');
