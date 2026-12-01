@@ -2682,7 +2682,7 @@
         q('.mvmai-proj-path-browse').onclick = async function () {
           try {
             await mvmOS.filePicker.ready();
-            var r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server', 'shared']});
+            var r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server', 'shared'], server: {roots: ['~', '/']}});
             if (!r || !r.folder) return;
             var sh = r.folder.shared;
             if (sh) {
@@ -2729,7 +2729,7 @@
           f('.mvmai-sec-desc').value = sec.description || '';
           f('.mvmai-sec-instr').value = sec.instructions || '';
           f('.mvmai-sec-file').value = sec.instructions_file || '';
-          f('.mvmai-sec-path-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server']}); if (!r) return; if (r.folder && !r.folder.shared) f('.mvmai-sec-path').value = r.folder.path || ''; } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
+          f('.mvmai-sec-path-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server'], server: {roots: ['~', '/']}}); if (!r) return; if (r.folder && !r.folder.shared) f('.mvmai-sec-path').value = r.folder.path || ''; } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
           f('.mvmai-sec-path-clear').onclick = function () { f('.mvmai-sec-path').value = ''; };
           f('.mvmai-sec-file-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'file', sources: ['server']}); if (!r) return; var fe = r.files && r.files[0]; if (fe) f('.mvmai-sec-file').value = (fe.path || fe.relativePath || ''); } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
           f('.mvmai-sec-file-clear').onclick = function () { f('.mvmai-sec-file').value = ''; };

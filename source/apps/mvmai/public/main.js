@@ -1859,7 +1859,7 @@ const AI = (() => {
       const errEl = overlay.querySelector('.mvmai-proj-err');
       try {
         await mvmOS.filePicker.ready();
-        const r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server', 'shared']});
+        const r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server', 'shared'], server: {roots: ['~', '/']}});
         if (!r || !r.folder) return;
         const input = overlay.querySelector('.mvmai-proj-path');
         const sh = r.folder.shared;
