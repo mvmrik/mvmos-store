@@ -230,7 +230,7 @@
     function api(path, o) {
       o = o || {};
       const headers = Object.assign({ 'X-Pub-Token': token, 'Content-Type': 'application/json' }, o.headers || {});
-      return fetch(API + path, Object.assign({}, o, { headers })).then(async r => {
+      return (window.mvmAICredits?.fetch || fetch)(API + path, Object.assign({}, o, { headers })).then(async r => {
         if (r.status === 401 && opts.onNeedLogin) opts.onNeedLogin(root);
         const data = await r.json().catch(() => ({}));
         if (!r.ok) { const e = new Error(data.error || ('http_' + r.status)); e.status = r.status; e.data = data; throw e; }

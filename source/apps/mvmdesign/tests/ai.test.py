@@ -27,11 +27,21 @@ class AITests(unittest.TestCase):
             return {'effective_user':x_test_owner}
         def admin(session,request):
             if session['effective_user']!='root':raise HTTPException(403,'accessDenied')
-        def charge(user,app,feature,reason,key):
-            price=3 if feature=='ai_message' else 7
-            if self.balance[user]<price:raise ValueError('insufficient')
-            self.balance[user]-=price;return {'price':price,'balance':self.balance[user]}
-        def api(app,method,**kw):
+        def api(app,method,*args,**kw):
+            if method.startswith('credit_'):
+                user, _, service = args[:3]
+                if method=='credit_refund':
+                    self.balance[user]+=service
+                    return
+                price=3 if service=='ai_message' else 7
+                if method=='credit_quote':
+                    return {'price':price,'balance':self.balance[user]}
+                if self.balance[user]<price:
+                    raise HTTPException(402, {'error':'insufficient_credits'})
+                if method=='credit_charge':
+                    self.balance[user]-=price
+                    return price
+                return
             self.calls.append((method,kw))
             if method=='image_status':return {'available':True}
             if self.fail:return {'error':'failure'}
@@ -41,7 +51,7 @@ class AITests(unittest.TestCase):
             is_app_public=lambda _:self.public,is_app_api_enabled=lambda _:self.api_enabled,
             credits_available=lambda:True,get_credit_balance=lambda u:self.balance[u],
             get_credit_feature_price=lambda app,key:3 if key=='ai_message' else 7,
-            charge_credit_feature=charge,grant_credits=lambda u,app,amount,reason,key:self.balance.__setitem__(u,self.balance[u]+amount),call_app_api=api)
+            call_app_api=api)
         sys.modules['backend.auth']=types.SimpleNamespace(get_current_session=session,ensure_admin=admin)
         sys.modules['backend.apphub']=self.hub
         sys.modules['backend.premium']=types.SimpleNamespace(is_premium=lambda:self.premium,load_premium_backend=lambda _:self.ai if self.premium else None)
@@ -139,7 +149,7 @@ class AITests(unittest.TestCase):
     def test_invalid_ai_output_refunded(self):
         self.enable()
         previous=self.hub.call_app_api
-        self.hub.call_app_api=lambda app,method,**kw: {'text':'```actions\n[{"op":"run_shell","command":"anything"}]\n```'} if method=='ask' else previous(app,method,**kw)
+        self.hub.call_app_api=lambda app,method,*args,**kw: {'text':'```actions\n[{"op":"run_shell","command":"anything"}]\n```'} if method=='ask' else previous(app,method,*args,**kw)
         r=self.client.post('/pub/mvmdesign/ai/chat',json=self.body,headers=self.headers)
         self.assertEqual(r.status_code,400,r.text);self.assertEqual(self.balance['u'],100)
 

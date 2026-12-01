@@ -35,7 +35,7 @@ const _mvmai18n = {
     exec_enable_label: 'Let mvmAI run commands on this server', exec_mode_label: 'When it wants to run one',
     exec_mode_confirm: 'Ask me to confirm each command', exec_mode_auto: 'Run automatically, no confirmation',
     model_tool_default: '(tool default)', models_found: '{count} models found — the tool default is used initially.',
-    cli_users_title: 'Linux account', cli_user_hint: 'The Linux account this CLI runs as, for desktop and public-page chats alike. It does not depend on who is logged in. Root can edit server files; other accounts have only their own rights.', cli_user_auto: 'Not chosen (the account you are logged in with)',
+    cli_users_title: 'Linux account', cli_user_hint: 'The Linux account used by this CLI for desktop, public chat and integrated apps.', cli_user_auto: 'Not chosen (the account you are logged in with)',
     models_failed: "The model list couldn't be loaded — the tool default will be used.",
     models_unavailable: "This CLI doesn't expose a model list — its default model will be used.",
     projects_title: 'Projects', project_new: '+ New project', no_projects: 'No projects yet',
@@ -76,7 +76,7 @@ const _mvmai18n = {
     exec_enable_label: 'Позволи на mvmAI да изпълнява команди на този сървър', exec_mode_label: 'Когато иска да изпълни команда',
     exec_mode_confirm: 'Да ме пита за потвърждение за всяка команда', exec_mode_auto: 'Да изпълнява автоматично, без потвърждение',
     model_tool_default: '(по подразбиране на инструмента)', models_found: '{count} открити модела — първоначално се използва моделът по подразбиране на инструмента.',
-    cli_users_title: 'Linux профил', cli_user_hint: 'Linux профилът, с който работи този CLI, както за десктопа, така и за публичната страница. Не зависи от това кой е логнат. Root може да променя сървърни файлове; другите профили имат само собствените си права.', cli_user_auto: 'Не е избран (профилът, с който си логнат)',
+    cli_users_title: 'Linux профил', cli_user_hint: 'Linux профилът, с който CLI работи на работния плот, в публичния чат и в интегрираните приложения.', cli_user_auto: 'Не е избран (профилът, с който си логнат)',
     models_failed: 'Списъкът с модели не може да бъде зареден — ще се използва моделът по подразбиране на инструмента.',
     models_unavailable: 'Този CLI не предоставя списък с модели — ще се използва неговият модел по подразбиране.',
     projects_title: 'Проекти', project_new: '+ Нов проект', no_projects: 'Все още няма проекти',
@@ -117,7 +117,7 @@ const _mvmai18n = {
     exec_enable_label: 'mvmAI erlauben, Befehle auf diesem Server auszuführen', exec_mode_label: 'Wenn ein Befehl ausgeführt werden soll',
     exec_mode_confirm: 'Vor jedem Befehl um Bestätigung bitten', exec_mode_auto: 'Automatisch ausführen, ohne Bestätigung',
     model_tool_default: '(Standardeinstellung des Tools)', models_found: '{count} Modelle gefunden — zunächst wird die Standardeinstellung des Tools verwendet.',
-    cli_users_title: 'Linux-Konto', cli_user_hint: 'Das Linux-Konto, unter dem dieses CLI läuft, für Desktop und öffentliche Seite gleichermaßen. Es hängt nicht davon ab, wer angemeldet ist. Root darf Serverdateien ändern; andere Konten haben nur ihre eigenen Rechte.', cli_user_auto: 'Nicht gewählt (das Konto, mit dem du angemeldet bist)',
+    cli_users_title: 'Linux-Konto', cli_user_hint: 'Das Linux-Konto, das dieses CLI für Desktop, öffentlichen Chat und integrierte Apps verwendet.', cli_user_auto: 'Nicht gewählt (das Konto, mit dem du angemeldet bist)',
     models_failed: 'Die Modellliste konnte nicht geladen werden — die Standardeinstellung des Tools wird verwendet.',
     models_unavailable: 'Dieses CLI stellt keine Modellliste bereit — sein Standardmodell wird verwendet.',
     projects_title: 'Projekte', project_new: '+ Neues Projekt', no_projects: 'Noch keine Projekte',
@@ -158,7 +158,7 @@ const _mvmai18n = {
     exec_enable_label: 'Permitir que mvmAI ejecute comandos en este servidor', exec_mode_label: 'Cuando quiera ejecutar uno',
     exec_mode_confirm: 'Pedirme confirmación para cada comando', exec_mode_auto: 'Ejecutar automáticamente, sin confirmación',
     model_tool_default: '(predeterminado de la herramienta)', models_found: '{count} modelos encontrados — inicialmente se usa el predeterminado de la herramienta.',
-    cli_users_title: 'Cuenta de Linux', cli_user_hint: 'La cuenta de Linux con la que se ejecuta este CLI, tanto en el escritorio como en la página pública. No depende de quién haya iniciado sesión. Root puede editar archivos del servidor; otras cuentas solo tienen sus propios permisos.', cli_user_auto: 'Sin elegir (la cuenta con la que has iniciado sesión)',
+    cli_users_title: 'Cuenta de Linux', cli_user_hint: 'La cuenta de Linux que usa este CLI en el escritorio, el chat público y las aplicaciones integradas.', cli_user_auto: 'Sin elegir (la cuenta con la que has iniciado sesión)',
     models_failed: 'No se pudo cargar la lista de modelos — se usará el predeterminado de la herramienta.',
     models_unavailable: 'Este CLI no ofrece una lista de modelos — se usará su modelo predeterminado.',
     projects_title: 'Proyectos', project_new: '+ Nuevo proyecto', no_projects: 'Aún no hay proyectos',
@@ -199,7 +199,7 @@ const _mvmai18n = {
     exec_enable_label: 'Autoriser mvmAI à exécuter des commandes sur ce serveur', exec_mode_label: "Quand il veut en exécuter une",
     exec_mode_confirm: 'Me demander de confirmer chaque commande', exec_mode_auto: 'Exécuter automatiquement, sans confirmation',
     model_tool_default: '(valeur par défaut de l’outil)', models_found: '{count} modèles trouvés — la valeur par défaut de l’outil est utilisée initialement.',
-    cli_users_title: 'Compte Linux', cli_user_hint: 'Le compte Linux sous lequel ce CLI s’exécute, pour le bureau comme pour la page publique. Il ne dépend pas de la personne connectée. Root peut modifier les fichiers du serveur ; les autres comptes n’ont que leurs propres droits.', cli_user_auto: 'Non choisi (le compte avec lequel vous êtes connecté)',
+    cli_users_title: 'Compte Linux', cli_user_hint: 'Le compte Linux utilisé par ce CLI pour le bureau, le chat public et les applications intégrées.', cli_user_auto: 'Non choisi (le compte avec lequel vous êtes connecté)',
     models_failed: 'La liste des modèles n’a pas pu être chargée — la valeur par défaut de l’outil sera utilisée.',
     models_unavailable: 'Ce CLI ne fournit pas de liste de modèles — son modèle par défaut sera utilisé.',
     projects_title: 'Projets', project_new: '+ Nouveau projet', no_projects: 'Aucun projet pour le moment',
@@ -240,7 +240,7 @@ const _mvmai18n = {
     exec_enable_label: 'mvmAIがこのサーバーでコマンドを実行できるようにする', exec_mode_label: 'コマンドを実行したいとき',
     exec_mode_confirm: 'コマンドごとに確認を求める', exec_mode_auto: '確認なしで自動実行する',
     model_tool_default: '（ツールのデフォルト）', models_found: '{count}個のモデルが見つかりました — 初期状態ではツールのデフォルトを使用します。',
-    cli_users_title: 'Linux アカウント', cli_user_hint: 'この CLI を実行する Linux アカウントです。デスクトップでも公開ページでも同じで、ログインしているユーザーには依存しません。root はサーバーのファイルを編集できますが、他のアカウントは自身の権限だけを持ちます。', cli_user_auto: '未選択（ログイン中のアカウント）',
+    cli_users_title: 'Linux アカウント', cli_user_hint: 'デスクトップ、公開チャット、連携アプリで CLI が使う Linux アカウントです。', cli_user_auto: '未選択（ログイン中のアカウント）',
     models_failed: 'モデル一覧を読み込めませんでした — ツールのデフォルトを使用します。',
     models_unavailable: 'このCLIはモデル一覧を提供していません — デフォルトモデルを使用します。',
     projects_title: 'プロジェクト', project_new: '+ 新規プロジェクト', no_projects: 'まだプロジェクトがありません',
@@ -281,7 +281,7 @@ const _mvmai18n = {
     exec_enable_label: 'Permitir que o mvmAI execute comandos neste servidor', exec_mode_label: 'Quando quiser executar um',
     exec_mode_confirm: 'Pedir confirmação para cada comando', exec_mode_auto: 'Executar automaticamente, sem confirmação',
     model_tool_default: '(padrão da ferramenta)', models_found: '{count} modelos encontrados — inicialmente, o padrão da ferramenta é usado.',
-    cli_users_title: 'Conta do Linux', cli_user_hint: 'A conta do Linux com a qual este CLI é executado, tanto no desktop quanto na página pública. Não depende de quem está logado. O root pode editar arquivos do servidor; outras contas têm apenas as próprias permissões.', cli_user_auto: 'Não escolhida (a conta com a qual você está logado)',
+    cli_users_title: 'Conta do Linux', cli_user_hint: 'A conta de Linux que este CLI usa no desktop, no chat público e nos aplicativos integrados.', cli_user_auto: 'Não escolhida (a conta com a qual você está logado)',
     models_failed: 'Não foi possível carregar a lista de modelos — o padrão da ferramenta será usado.',
     models_unavailable: 'Esta CLI não fornece uma lista de modelos — seu modelo padrão será usado.',
     projects_title: 'Projetos', project_new: '+ Novo projeto', no_projects: 'Ainda não há projetos',
@@ -322,7 +322,7 @@ const _mvmai18n = {
     exec_enable_label: 'Разрешить mvmAI выполнять команды на этом сервере', exec_mode_label: 'Когда хочет выполнить команду',
     exec_mode_confirm: 'Спрашивать подтверждение для каждой команды', exec_mode_auto: 'Выполнять автоматически, без подтверждения',
     model_tool_default: '(по умолчанию инструмента)', models_found: 'Найдено моделей: {count} — изначально используется настройка инструмента по умолчанию.',
-    cli_users_title: 'Учётная запись Linux', cli_user_hint: 'Учётная запись Linux, от имени которой работает этот CLI, и на рабочем столе, и на публичной странице. Она не зависит от того, кто вошёл в систему. Root может менять файлы сервера; у других учётных записей только собственные права.', cli_user_auto: 'Не выбрана (учётная запись, под которой вы вошли)',
+    cli_users_title: 'Учётная запись Linux', cli_user_hint: 'Учётная запись Linux, которую CLI использует на рабочем столе, в публичном чате и связанных приложениях.', cli_user_auto: 'Не выбрана (учётная запись, под которой вы вошли)',
     models_failed: 'Не удалось загрузить список моделей — будет использована настройка инструмента по умолчанию.',
     models_unavailable: 'Этот CLI не предоставляет список моделей — будет использована его модель по умолчанию.',
     projects_title: 'Проекты', project_new: '+ Новый проект', no_projects: 'Пока нет проектов',
@@ -363,7 +363,7 @@ const _mvmai18n = {
     exec_enable_label: '允许 mvmAI 在此服务器上执行命令', exec_mode_label: '当它想执行命令时',
     exec_mode_confirm: '每条命令都要我确认', exec_mode_auto: '自动执行，无需确认',
     model_tool_default: '（工具默认值）', models_found: '找到 {count} 个模型 — 初始使用工具默认值。',
-    cli_users_title: 'Linux 账户', cli_user_hint: '此 CLI 运行所用的 Linux 账户，桌面端和公开页面相同，与谁登录无关。root 可以修改服务器文件；其他账户只有自己的权限。', cli_user_auto: '未选择（使用你登录的账户）',
+    cli_users_title: 'Linux 账户', cli_user_hint: '此 CLI 在桌面、公开聊天和集成应用中使用的 Linux 账户。', cli_user_auto: '未选择（使用你登录的账户）',
     models_failed: '无法加载模型列表 — 将使用工具默认值。',
     models_unavailable: '此 CLI 不提供模型列表 — 将使用其默认模型。',
     projects_title: '项目', project_new: '+ 新建项目', no_projects: '还没有项目',
@@ -394,6 +394,120 @@ async function _loadMvmaiWidget() {
 const _DEFAULT_PROMPT =
   'You are mvmAI. Answer clearly and concisely. Server and app access is determined only by the tools supplied by mvmAI.';
 
+const _connectionLabels = {
+  en: ['Default connection', 'Add connection', 'Apps Hub profiles', 'Use credits', 'Apply the app’s AI credit price for this connection.', 'Use credits for images', 'Apply the app’s image credit price for this connection.', 'Remove connection', 'Select at least one Apps Hub profile per connection. Each profile can use one connection.', 'Could not save AI connections.'],
+  bg: ['Стандартна връзка', 'Добави връзка', 'Apps Hub профили', 'Използване на кредити', 'Прилага цената в кредити за AI действията на тази връзка.', 'Използване на кредити за изображения', 'Прилага цената в кредити за генериране на изображения за тази връзка.', 'Премахни връзката', 'Избери поне един Apps Hub профил за всяка връзка. Всеки профил може да използва една връзка.', 'AI връзките не можаха да се запазят.'],
+  de: ['Standardverbindung', 'Verbindung hinzufügen', 'Apps-Hub-Profile', 'Guthaben verwenden', 'Berechnet den KI-Preis der App für diese Verbindung.', 'Guthaben für Bilder verwenden', 'Berechnet den Bildpreis der App für diese Verbindung.', 'Verbindung entfernen', 'Wähle mindestens ein Apps-Hub-Profil pro Verbindung. Jedes Profil kann eine Verbindung verwenden.', 'KI-Verbindungen konnten nicht gespeichert werden.'],
+  es: ['Conexión predeterminada', 'Añadir conexión', 'Perfiles de Apps Hub', 'Usar créditos', 'Aplica el precio de IA de la aplicación a esta conexión.', 'Usar créditos para imágenes', 'Aplica el precio de imágenes de la aplicación a esta conexión.', 'Eliminar conexión', 'Selecciona al menos un perfil de Apps Hub por conexión. Cada perfil puede usar una conexión.', 'No se pudieron guardar las conexiones de IA.'],
+  fr: ['Connexion par défaut', 'Ajouter une connexion', 'Profils Apps Hub', 'Utiliser les crédits', 'Applique le tarif IA de l’application à cette connexion.', 'Utiliser les crédits pour les images', 'Applique le tarif des images de l’application à cette connexion.', 'Supprimer la connexion', 'Sélectionnez au moins un profil Apps Hub par connexion. Chaque profil peut utiliser une connexion.', 'Impossible d’enregistrer les connexions IA.'],
+  ja: ['既定の接続', '接続を追加', 'Apps Hub プロファイル', 'クレジットを使用', 'この接続にアプリの AI 料金を適用します。', '画像にクレジットを使用', 'この接続にアプリの画像料金を適用します。', '接続を削除', '接続ごとに Apps Hub プロファイルを 1 つ以上選択してください。各プロファイルに設定できる接続は 1 つです。', 'AI 接続を保存できませんでした。'],
+  'pt-BR': ['Conexão padrão', 'Adicionar conexão', 'Perfis do Apps Hub', 'Usar créditos', 'Aplica o preço de IA do aplicativo a esta conexão.', 'Usar créditos para imagens', 'Aplica o preço de imagens do aplicativo a esta conexão.', 'Remover conexão', 'Selecione pelo menos um perfil do Apps Hub por conexão. Cada perfil pode usar uma conexão.', 'Não foi possível salvar as conexões de IA.'],
+  ru: ['Подключение по умолчанию', 'Добавить подключение', 'Профили Apps Hub', 'Использовать кредиты', 'Применяет цену ИИ в приложении к этому подключению.', 'Использовать кредиты для изображений', 'Применяет цену изображений в приложении к этому подключению.', 'Удалить подключение', 'Выберите хотя бы один профиль Apps Hub для каждого подключения. У профиля может быть одно подключение.', 'Не удалось сохранить подключения ИИ.'],
+  'zh-CN': ['默认连接', '添加连接', 'Apps Hub 用户', '使用点数', '对此连接应用该应用的 AI 点数价格。', '为图片使用点数', '对此连接应用该应用的图片点数价格。', '移除连接', '每个连接至少选择一个 Apps Hub 用户。每位用户只能使用一个连接。', '无法保存 AI 连接。']
+};
+const _connectionText = i => (_connectionLabels[window.mvmOS?.lang] || _connectionLabels.en)[i];
+
+const _profilePickerLabels = {
+  en: ['Search profiles', 'No matching profiles', 'No Apps Hub profiles', 'Selected: {count}'],
+  bg: ['Търси профил', 'Няма съвпадащи профили', 'Няма Apps Hub профили', 'Избрани: {count}'],
+  de: ['Profile suchen', 'Keine passenden Profile', 'Keine Apps-Hub-Profile', 'Ausgewählt: {count}'],
+  es: ['Buscar perfiles', 'No hay perfiles coincidentes', 'No hay perfiles de Apps Hub', 'Seleccionados: {count}'],
+  fr: ['Rechercher des profils', 'Aucun profil correspondant', 'Aucun profil Apps Hub', 'Sélectionnés : {count}'],
+  ja: ['プロファイルを検索', '一致するプロファイルがありません', 'Apps Hub プロファイルがありません', '選択済み：{count}'],
+  'pt-BR': ['Buscar perfis', 'Nenhum perfil correspondente', 'Nenhum perfil do Apps Hub', 'Selecionados: {count}'],
+  ru: ['Поиск профилей', 'Подходящих профилей нет', 'Нет профилей Apps Hub', 'Выбрано: {count}'],
+  'zh-CN': ['搜索用户', '没有匹配的用户', '暂无 Apps Hub 用户', '已选：{count}']
+};
+
+const _profilePickerStyle = `
+  .mvmai-profile-picker { margin: 8px 0; min-width: 0; padding: 0; border: 0; }
+  .mvmai-profile-picker > legend { font-size: .8rem; font-weight: 600; padding: 0 0 6px; }
+  .mvmai-profile-card { border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+  .mvmai-profile-card > input { width: 100%; box-sizing: border-box; }
+  .mvmai-profile-card > input::placeholder { color: var(--text-dim); opacity: 1; }
+  .mvmai-profile-list { max-height: 12rem; overflow: auto; margin: 6px 0; scrollbar-gutter: stable; }
+  .mvmai-profile-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
+  .mvmai-profile-row + .mvmai-profile-row { margin-top: 2px; }
+  .mvmai-profile-row:hover, .mvmai-profile-row:focus-within, .mvmai-profile-row:has(:checked) { background: var(--surface2, var(--surface)); }
+  .mvmai-profile-row[hidden] { display: none; }
+  .mvmai-profile-row input { flex: none; margin: 0; accent-color: var(--accent); }
+  .mvmai-profile-row span { min-width: 0; overflow-wrap: anywhere; }
+  .mvmai-profile-row small { display: block; color: var(--text-dim); }
+  .mvmai-profile-count, .mvmai-profile-empty { color: var(--text-dim); font-size: .8rem; padding: 4px 8px; }
+`;
+
+function _renderProfilePicker(users, selected, title) {
+  const language = window.mvmOS?.lang || 'en';
+  const [searchLabel, noMatches, noProfiles, selectedCount] = _profilePickerLabels[language] || _profilePickerLabels.en;
+  const normalize = value => value.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase(language);
+  const picker = document.createElement('fieldset');
+  picker.className = 'mvmai-profile-picker';
+  const legend = document.createElement('legend');
+  legend.textContent = _connectionText(2);
+  const card = document.createElement('div');
+  card.className = 'mvmai-profile-card';
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.className = 's-input';
+  search.placeholder = searchLabel;
+  search.setAttribute('aria-label', searchLabel);
+  const list = document.createElement('div');
+  list.className = 'mvmai-profile-list';
+  const empty = document.createElement('div');
+  empty.className = 'mvmai-profile-empty';
+  empty.textContent = users.length ? noMatches : noProfiles;
+  const count = document.createElement('div');
+  count.className = 'mvmai-profile-count';
+  count.setAttribute('role', 'status');
+  const labelFor = user => user.display_name || user.username;
+  const collator = new Intl.Collator(language, { sensitivity: 'base' });
+  const rows = [...users].sort((a, b) => collator.compare(labelFor(a), labelFor(b))).map(user => {
+    const name = labelFor(user);
+    const label = document.createElement('label');
+    label.className = 'mvmai-profile-row';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = user.id;
+    input.checked = selected.includes(user.id);
+    input.setAttribute('aria-label', name);
+    const text = document.createElement('span');
+    text.textContent = name;
+    if (user.username && user.username !== name) {
+      const username = document.createElement('small');
+      username.textContent = '@' + user.username;
+      text.append(username);
+    }
+    label.append(input, text);
+    list.append(label);
+    return { label, input, name, searchText: normalize(name + ' ' + (user.username ? '@' + user.username : '')) };
+  });
+  const updateSelection = () => {
+    const names = rows.filter(row => row.input.checked).map(row => row.name);
+    title.textContent = names.length > 3 ? names.slice(0, 3).join(', ') + ' +' + (names.length - 3) : names.join(', ') || _connectionText(2);
+    count.textContent = selectedCount.replace('{count}', names.length);
+  };
+  picker.addEventListener('change', updateSelection);
+  search.addEventListener('input', event => {
+    event.stopPropagation();
+    const terms = normalize(search.value.trim()).split(/\s+/);
+    let matches = 0;
+    for (const row of rows) {
+      row.label.hidden = !terms.every(term => row.searchText.includes(term));
+      if (!row.label.hidden) matches++;
+    }
+    empty.hidden = matches > 0;
+    list.scrollTop = 0;
+  });
+  search.addEventListener('change', event => event.stopPropagation());
+  empty.hidden = rows.length > 0;
+  search.disabled = !rows.length;
+  list.append(empty);
+  card.append(search, list, count);
+  picker.append(legend, card);
+  updateSelection();
+  return picker;
+}
+
 mvmOS.registerApp({
   id: 'mvmai',
   name: _ait('title'),
@@ -402,15 +516,115 @@ mvmOS.registerApp({
   trayable: true,
   settings: [],
   async renderSettingsExtra(wrap, saved) {
+    wrap.classList.add('mvmai-connections');
+    const standard = document.createElement('details');
+    standard.className = 'mvmai-standard-connection';
+    standard.style.cssText = 'border:1px solid var(--border);border-radius:8px;padding:8px 12px';
+    const title = document.createElement('summary');
+    title.textContent = _connectionText(0);
+    title.style.cssText = 'cursor:pointer;font-weight:600;padding:4px 0';
+    const standardForm = document.createElement('div');
+    standard.append(title, standardForm);
+    const personal = document.createElement('div');
+    personal.className = 'mvmai-personal-connections';
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 's-btn';
+    add.textContent = _connectionText(1);
+    const globals = document.createElement('div');
+    wrap.replaceChildren(standard, personal, add, globals);
+    wrap.style.cssText = 'display:grid;gap:12px';
+    add.disabled = true;
+    const standardReady = standard.formReady = this.renderConnectionForm(standardForm, saved, false, globals);
+    const configured = await fetch('/api/mvmai/connections').then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!configured?.enabled) {
+      add.disabled = false;
+      window.mvmOS?.premiumGate?.(add, _ait('premium_hint'));
+      if (configured === null && window.mvmOS?.premiumStatus === 'premium') add.disabled = true;
+      return standardReady;
+    }
+    const users = await fetch('/api/apphub/users').then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!Array.isArray(users)) return standardReady;
+    const style = document.createElement('style');
+    style.textContent = _profilePickerStyle;
+    wrap.prepend(style);
+    const message = document.createElement('div');
+    message.setAttribute('role', 'status');
+    globals.before(message);
+    let timer, revision = 0, writing = Promise.resolve();
+    const save = (delay = 0) => {
+      clearTimeout(timer);
+      const current = ++revision;
+      const enqueue = () => {
+        writing = writing.then(async () => {
+          if (current !== revision) return;
+          try {
+            await this.savePersonalConnections(personal);
+            if (current === revision) message.textContent = window.t('mv_saved');
+            window.dispatchEvent(new CustomEvent('settings-changed', { detail: { app: 'mvmai' } }));
+          } catch (e) {
+            if (current === revision) message.textContent = e.message || _connectionText(9);
+          }
+        });
+      };
+      message.textContent = '';
+      if (delay) timer = setTimeout(enqueue, delay);
+      else enqueue();
+    };
+    personal.addEventListener('change', event => {
+      event.stopPropagation();
+      save();
+    });
+    personal.addEventListener('input', event => {
+      event.stopPropagation();
+      if (event.target.matches('input[type="text"], input[type="password"], input[type="number"]')) save(600);
+    });
+    const addForm = (entry, open = false) => {
+      const row = document.createElement('details');
+      row.className = 'mvmai-personal-connection';
+      row.style.cssText = standard.style.cssText + ';margin-bottom:8px';
+      row.dataset.id = entry.id;
+      row.open = open;
+      const title = document.createElement('summary');
+      title.style.cssText = standard.firstElementChild.style.cssText;
+      const picker = _renderProfilePicker(users, entry.users, title);
+      const form = document.createElement('div');
+      row.append(title, picker, form);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 's-btn';
+      remove.textContent = _connectionText(7);
+      remove.onclick = () => {
+        row.remove();
+        save();
+      };
+      row.append(remove);
+      personal.append(row);
+      row.formReady = this.renderConnectionForm(form, entry.settings, true);
+    };
+    configured.connections.forEach(entry => {
+      const current = entry.users.filter(id => users.some(user => user.id === id));
+      if (current.length) addForm({ ...entry, users: current });
+    });
+    add.disabled = false;
+    add.onclick = () => addForm({ id: Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join(''), users: [], settings: {
+      provider: standardForm.querySelector('#mvmai-provider-sel')?.value || 'gemini'
+    } }, true);
+    return standardReady;
+  },
+  async renderConnectionForm(wrap, saved, personal, globals) {
     const isBg = (window.mvmOS?.lang || 'en') === 'bg';
     const _MODELS = _MVMAI_MODELS;
     const NO_KEY = ['ollama'];
     const savedProvider = saved?.provider || 'gemini';
     const savedModel    = saved?.model    || '';
 
+    const keys = new Map(Object.entries(saved || {}).filter(([key, value]) => key.startsWith("api_key_") && !key.endsWith("-cli") && typeof value === "string").map(([key, value]) => [key.slice(8), value]));
     function _savedKey(p) {
-      return saved?.[`api_key_${p}`] ?? (p === savedProvider ? saved?.api_key || '' : '');
+      return keys.get(p) ?? saved?.[`api_key_${p}`] ?? (p === savedProvider ? saved?.api_key || '' : '');
     }
+    wrap.mvmaiKeys = keys;
+    wrap.classList.add("mvmai-connection-fields");
 
     const _row = (c) => `<div style="display:flex;flex-direction:column;gap:4px">${c}</div>`;
     const _lbl = (t) => `<label style="font-size:.8rem;color:var(--text-dim)">${t}</label>`;
@@ -421,6 +635,12 @@ mvmOS.registerApp({
       const r = await fetch('/api/mvmai/cli-providers');
       cliProviders = (await r.json()).cli_providers || [];
     } catch(_) {}
+
+    for (const id of [savedProvider, saved?.pub_provider]) {
+      if (id?.endsWith('-cli') && !cliProviders.some(provider => provider.id === id)) {
+        cliProviders.push({ id, name: id, model_choices: [] });
+      }
+    }
 
     // build provider options: CLI first (if any), then separator, then API
     const apiOptions = [
@@ -478,7 +698,7 @@ mvmOS.registerApp({
       </div>
       <div id="mvmai-baseurl-row" style="display:none;flex-direction:column;gap:4px">
         ${_lbl(isBg ? 'Base URL (само за Custom)' : 'Base URL (Custom provider only)')}
-        <input id="mvmai-baseurl-inp" type="text" class="s-input" value="${saved?.base_url || ''}">
+        <input id="mvmai-baseurl-inp" type="text" class="s-input" value="">
       </div>
       <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;opacity:.6">
       <div style="display:flex;flex-direction:column;gap:10px">
@@ -496,8 +716,7 @@ mvmOS.registerApp({
           <input id="mvmai-pub-images-daily" type="number" min="0" max="1000" step="1" class="s-input" value="${saved?.pub_images_daily || ''}">`)}
       </div>
       <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;opacity:.6">
-      <div id="mvmai-premium-segment" style="display:flex;flex-direction:column;gap:10px">
-        <div style="font-weight:600;font-size:.85rem">${_ait('segment_premium')}</div>
+
         <div style="display:flex;flex-direction:column;gap:10px">
         <div style="font-weight:600;font-size:.85rem">${_ait('segment_public')}</div>
         ${_row(`${_lbl(_ait('pub_provider_label'))}
@@ -510,12 +729,24 @@ mvmOS.registerApp({
           <select id="mvmai-pub-model-cli-sel" class="s-input" style="display:none"></select>
           <input id="mvmai-pub-model-cli-inp" type="text" class="s-input" style="display:none">
           <div id="mvmai-pub-models-status" style="font-size:.75rem;color:var(--text-dim);min-height:1.2em"></div>`)}
+        <div id="mvmai-pub-key-row">${_row(`${_lbl(isBg ? 'API ключ' : 'API key')}
+          <input id="mvmai-pub-key-inp" type="password" class="s-input" autocomplete="new-password">`)}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          ${[[3, 4, 'use_credits'], [5, 6, 'use_image_credits']].map(([label, hint, key]) => `
+            <div style="display:flex;align-items:center;gap:8px">
+              <label><input type="checkbox" data-mvmai-credit="${key}" ${saved?.[key] === false ? '' : 'checked'}> ${_connectionText(label)}</label>
+              <button type="button" class="s-btn" data-credit-info="${hint}" aria-label="${_connectionText(hint)}">ⓘ</button>
+              <span data-credit-help="${hint}" hidden>${_connectionText(hint)}</span>
+            </div>`).join('')}
+        </div>
+      ${personal ? '' : `<div id="mvmai-premium-segment" style="display:flex;flex-direction:column;gap:10px">
+        <div style="font-weight:600;font-size:.85rem">${_ait('segment_premium')}</div>
         ${_row(`<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.85rem">
             <input type="checkbox" id="mvmai-pub-bridge-chk" ${saved?.pub_data_bridge_enabled ? 'checked' : ''}>
             ${_ait('pub_bridge_label')}
           </label>
           <div style="font-size:.74rem;color:var(--text-dim)">${_ait('pub_bridge_hint')}</div>`)}
-        </div>
         <div style="display:flex;flex-direction:column;gap:10px">
         <div style="font-weight:600;font-size:.85rem">${_ait('segment_compaction')}</div>
         ${_row(`${_lbl(_ait('compact_keep_label'))}
@@ -546,7 +777,16 @@ mvmOS.registerApp({
             <div style="font-size:.74rem;color:var(--text-dim)">${_ait('terminal_hint')}</div>`)}
         </div>
       </div>
-      <div style="font-size:.74rem;color:var(--text-dim)">${_ait('sett_hint')}</div>`;
+      <div style="font-size:.74rem;color:var(--text-dim)">${_ait('sett_hint')}</div>`}`;
+    const premiumSegment = wrap.querySelector('#mvmai-premium-segment');
+    if (globals && premiumSegment) globals.append(premiumSegment);
+    wrap.querySelectorAll('[data-credit-info]').forEach(button => {
+      button.onclick = () => {
+        const hint = wrap.querySelector(`[data-credit-help="${button.dataset.creditInfo}"]`);
+        hint.hidden = !hint.hidden;
+        button.setAttribute('aria-expanded', String(!hint.hidden));
+      };
+    });
 
     const provSel    = wrap.querySelector('#mvmai-provider-sel');
     const keyRow     = wrap.querySelector('#mvmai-key-row');
@@ -557,6 +797,7 @@ mvmOS.registerApp({
     const status     = wrap.querySelector('#mvmai-models-status');
     const baseUrlRow = wrap.querySelector('#mvmai-baseurl-row');
     const baseUrlInp = wrap.querySelector('#mvmai-baseurl-inp');
+    baseUrlInp.value = saved?.base_url || '';
 
     function _isCli(p) { return p.endsWith('-cli'); }
     function _isFetch(p) { return (_MODELS[p]?.length === 0); }
@@ -579,6 +820,8 @@ mvmOS.registerApp({
     // has to be fetched live (the public segment has no key input of its
     // own, so it reuses whatever key is already saved for that provider).
     async function _updateModelControls(refs, provider, current, keyForFetch) {
+      const revision = (refs.sel.modelRevision || 0) + 1;
+      refs.sel.modelRevision = revision;
       const cli = _isCli(provider);
       refs.status.textContent = '';
       refs.status.style.color = '';
@@ -589,13 +832,14 @@ mvmOS.registerApp({
         const choices = (cliInfo && cliInfo.model_choices) || [];
         refs.cliSel.style.display = '';
         refs.cliSel.innerHTML = `<option value="">${_ait('model_tool_default')}</option>`;
-        choices.forEach(m => {
+        const values = current && !choices.includes(current) ? [current, ...choices] : choices;
+        values.forEach(m => {
           const option = document.createElement('option');
           option.value = m;
           option.textContent = m;
           refs.cliSel.appendChild(option);
         });
-        refs.cliSel.value = choices.includes(current) ? current : '';
+        refs.cliSel.value = current || '';
         if (cliInfo?.models_dynamic && choices.length) {
           refs.status.textContent = _ait('models_found').replace('{count}', choices.length);
         } else if (cliInfo?.models_dynamic) {
@@ -613,15 +857,16 @@ mvmOS.registerApp({
         _fillModelSelectInto(refs.sel, _MODELS[provider], current || '');
         return;
       }
-      refs.sel.innerHTML = `<option value="">${isBg ? 'Зарежда…' : 'Loading…'}</option>`;
+      _fillModelSelectInto(refs.sel, [], current || '');
       try {
         const res = await fetch('/api/mvmai/models', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ provider, api_key: keyForFetch(provider), base_url: baseUrlInp?.value || saved?.base_url || '' }),
         });
         const d = await res.json();
+        if (refs.sel.modelRevision !== revision) return;
         if (d.error) {
-          _fillModelSelectInto(refs.sel, [], '');
+          _fillModelSelectInto(refs.sel, [], current || '');
           refs.status.style.color = '#e25555';
           refs.status.textContent = d.error.slice(0, 120);
           return;
@@ -629,7 +874,8 @@ mvmOS.registerApp({
         _fillModelSelectInto(refs.sel, d.models, current || '');
         refs.status.textContent = `${d.models.length} ${isBg ? 'модела' : 'models'}`;
       } catch(e) {
-        _fillModelSelectInto(refs.sel, [], '');
+        if (refs.sel.modelRevision !== revision) return;
+        _fillModelSelectInto(refs.sel, [], current || '');
         refs.status.style.color = '#e25555';
         refs.status.textContent = e.message;
       }
@@ -661,7 +907,7 @@ mvmOS.registerApp({
     const cliUsersList = wrap.querySelector('#mvmai-cliusers-list');
     cliProviders.forEach(cp => {
       const cur = saved?.[`cli_user_${cp.id}`];
-      const usable = (usableUsers[cp.id] || []).length ? usableUsers[cp.id] : ['root'];
+      const usable = personal ? linuxUsers.filter(name => name !== 'root') : ((usableUsers[cp.id] || []).length ? usableUsers[cp.id] : ['root']);
       const names = (!cur || usable.includes(cur)) ? usable : [...usable, cur];
       const row = document.createElement('label');
       row.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:.85rem';
@@ -687,38 +933,54 @@ mvmOS.registerApp({
     });
     if (cliProviders.length) cliUsersBlock.style.display = 'flex';
 
-    _updateForProvider(savedProvider, savedModel);
-    provSel.addEventListener('change', () => _updateForProvider(provSel.value, ''));
-    keyInp.addEventListener('change', () => _updateForProvider(provSel.value, ''));
-    baseUrlInp.addEventListener('change', () => _updateForProvider(provSel.value, ''));
+    let desktopProvider = savedProvider;
+    provSel.addEventListener('change', () => {
+      desktopProvider = provSel.value;
+      _updateForProvider(desktopProvider, '');
+      if (!pubProvSel.value) _updatePubModel('');
+      showPublicKey();
+    });
+    keyInp.addEventListener('input', () => keys.set(desktopProvider, keyInp.value));
+    keyInp.addEventListener('change', () => _updateForProvider(desktopProvider, sel.value));
+    baseUrlInp.addEventListener('change', () => _updateForProvider(desktopProvider, sel.value));
 
-    // Public-page AI is a store-premium feature: the whole segment stays
-    // visible and browsable, but without premium it's locked behind
-    // mvmOS.premiumGate (same pattern as mvmPasswords' TOTP setting) — the
-    // actual enforcement lives server-side in apps/mvmai/premium/backend.py
-    // (resolve_pub_cfg), this is only the cosmetic desktop lock. It reuses
-    // the desktop's own saved API keys/base URL — there's no separate key
-    // input for the public provider.
     const pubProvSel   = wrap.querySelector('#mvmai-pub-provider-sel');
     const pubSel       = wrap.querySelector('#mvmai-pub-model-sel');
     const pubCliSel    = wrap.querySelector('#mvmai-pub-model-cli-sel');
     const pubCliInp    = wrap.querySelector('#mvmai-pub-model-cli-inp');
     const pubStatus    = wrap.querySelector('#mvmai-pub-models-status');
-    const pubBridgeChk = wrap.querySelector('#mvmai-pub-bridge-chk');
+    const publicKey = wrap.querySelector('#mvmai-pub-key-inp');
+    function showPublicKey() {
+      const p = pubProvSel.value;
+      const visible = p && p !== provSel.value && !_isCli(p) && !NO_KEY.includes(p);
+      wrap.querySelector('#mvmai-pub-key-row').hidden = !visible;
+      publicKey.value = visible ? _savedKey(p) : '';
+    }
+    publicKey.addEventListener('input', () => keys.set(pubProvSel.value, publicKey.value));
+    publicKey.addEventListener('change', () => _updatePubModel(pubSel.value));
+    showPublicKey();
 
     // The picture generators this server has, and which are ready.
-    (async () => {
+    const imageReady = (async () => {
       const sel = wrap.querySelector('#mvmai-image-backend-sel');
       const status = wrap.querySelector('#mvmai-image-backend-status');
       if (!sel) return;
       let info = { backends: [], choice: saved?.image_backend || 'auto', active: null };
-      try { const r = await fetch('/api/mvmai/image-backends'); if (r.ok) info = await r.json(); } catch (e) { /* the list stays short */ }
-      const choice = saved?.image_backend || info.choice || 'auto';
+      try {
+        const response = await fetch('/api/mvmai/image-backends');
+        const result = response.ok ? await response.json() : null;
+        if (Array.isArray(result?.backends)) info = result;
+      } catch (_) {}
+      if (personal && !info.backends.length) {
+        info.backends = [{ id: 'codex-cli', name: 'Codex' }, { id: 'openai', name: 'OpenAI' }, { id: 'gemini', name: 'Google Gemini' }];
+      }
+      const choice = saved?.image_backend || (personal ? 'auto' : info.choice) || 'auto';
       sel.innerHTML = `<option value="auto">${_ait('image_backend_auto')}</option>` +
-        info.backends.map(b => `<option value="${b.id}">${b.name} — ${b.ready ? _ait('image_backend_ready') : _ait('image_backend_wait')}</option>`).join('') +
+        info.backends.map(b => `<option value="${b.id}">${b.name}${personal ? '' : ' — ' + _ait(b.ready ? 'image_backend_ready' : 'image_backend_wait')}</option>`).join('') +
         `<option value="off">${_ait('image_backend_off')}</option>`;
       sel.value = [...sel.options].some(o => o.value === choice) ? choice : 'auto';
       const show = () => {
+        if (personal) return;
         const b = info.backends.find(x => x.id === sel.value);
         status.textContent = sel.value === 'off' ? '' : (sel.value === 'auto' ? (info.active ? '✓ ' + (info.backends.find(x => x.id === info.active) || {}).name : '') : (b ? (b.ready ? '✓ ' : '⚠ ') + b.name : ''));
       };
@@ -726,7 +988,7 @@ mvmOS.registerApp({
       show();
     })();
 
-    function _pubEffectiveProvider() { return pubProvSel.value || savedProvider; }
+    function _pubEffectiveProvider() { return pubProvSel.value || provSel.value; }
     async function _updatePubModel(current) {
       await _updateModelControls(
         { sel: pubSel, cliSel: pubCliSel, cliInp: pubCliInp, status: pubStatus },
@@ -736,74 +998,57 @@ mvmOS.registerApp({
     }
 
     const initialPubModel = saved?.pub_model !== undefined ? saved.pub_model : savedModel;
-    _updatePubModel(initialPubModel);
-    pubProvSel.addEventListener('change', () => _updatePubModel(''));
+    const ready = Promise.all([imageReady, _updateForProvider(savedProvider, savedModel), _updatePubModel(initialPubModel)]);
+    pubProvSel.addEventListener('change', () => { showPublicKey(); _updatePubModel(''); });
+    if (personal) return ready;
 
     // The settings of the Premium block look like any other settings; without
     // Premium they are locked and a click on the block opens the Premium dialog.
     // The enforcement lives server-side (premium/backend.py), this is only the
     // cosmetic desktop lock.
     await _loadMvmaiWidget();
-    wrap.querySelector('#mvmai-agents-label').textContent = window.t('mvmai_agent_enable');
-    wrap.querySelector('#mvmai-agents-hint').textContent = window.t('mvmai_agent_setting_hint');
-    wrap.querySelector('#mvmai-agent-search-label').textContent = window.t('mvmai_agent_search_key');
-    wrap.querySelector('#mvmai-agent-search-hint').textContent = window.t('mvmai_agent_search_hint');
-    wrap.querySelector('#mvmai-agent-search-key').value = saved?.agent_search_key || '';
-    const premiumSegment = wrap.querySelector('#mvmai-premium-segment');
+    globals.querySelector('#mvmai-agents-label').textContent = window.t('mvmai_agent_enable');
+    globals.querySelector('#mvmai-agents-hint').textContent = window.t('mvmai_agent_setting_hint');
+    globals.querySelector('#mvmai-agent-search-label').textContent = window.t('mvmai_agent_search_key');
+    globals.querySelector('#mvmai-agent-search-hint').textContent = window.t('mvmai_agent_search_hint');
+    globals.querySelector('#mvmai-agent-search-key').value = saved?.agent_search_key || '';
     if (window.mvmOS?.premiumStatus !== 'premium') {
       premiumSegment.querySelectorAll('input, select').forEach(el => el.disabled = true);
     }
     window.mvmOS?.premiumGate?.(premiumSegment, _ait('premium_hint'));
+    return ready;
   },
 
-  saveSettingsExtra(panel) {
-    const provider    = panel.querySelector('#mvmai-provider-sel')?.value || 'gemini';
-    const keyInp      = panel.querySelector('#mvmai-key-inp');
-    const baseUrlInp  = panel.querySelector('#mvmai-baseurl-inp');
-    const pubProvSel   = panel.querySelector('#mvmai-pub-provider-sel');
-    const pubBridgeChk = panel.querySelector('#mvmai-pub-bridge-chk');
-    const imageSel = panel.querySelector('#mvmai-image-backend-sel');
-    const pubImagesChk = panel.querySelector('#mvmai-pub-images-chk');
-    const pubImagesDaily = panel.querySelector('#mvmai-pub-images-daily');
-    const terminalChk  = panel.querySelector('#mvmai-terminal-chk');
-    const db = mvmOS.db('mvmai');
-    const s = (k, v) => db.run('INSERT OR REPLACE INTO cfg (key,value) VALUES (?,?)', [k, JSON.stringify(v)]);
-    const saves = [s('provider', provider)];
-    const cli = provider.endsWith('-cli');
-    const cliModelSel = panel.querySelector('#mvmai-model-cli-sel');
-    const cliModelInp = panel.querySelector('#mvmai-model-cli-inp');
-    let modelVal;
-    if (cli) {
-      if (cliModelSel && cliModelSel.style.display !== 'none') modelVal = cliModelSel.value.trim();
-      else if (cliModelInp && cliModelInp.style.display !== 'none') modelVal = cliModelInp.value.trim();
-    } else {
-      modelVal = panel.querySelector('#mvmai-model-sel')?.value.trim();
+  async savePersonalConnections(personal) {
+    const seen = new Set();
+    const entries = [];
+    for (const row of personal.querySelectorAll('.mvmai-personal-connection')) {
+      await row.formReady;
+      const users = [...row.querySelectorAll('fieldset input:checked')].map(input => input.value);
+      // An unassigned row is a draft and has no effect on a profile.
+      if (!users.length) continue;
+      if (users.some(user => seen.has(user))) throw new Error(_connectionText(8));
+      users.forEach(user => seen.add(user));
+      entries.push({ id: row.dataset.id, users, settings: this.readConnectionForm(row) });
     }
-    if (modelVal !== undefined) saves.push(s('model', modelVal));
-    if (keyInp)     saves.push(s(`api_key_${provider}`,  keyInp.value.trim()));
-    if (baseUrlInp) saves.push(s('base_url',             baseUrlInp.value.trim()));
-    if (pubProvSel) saves.push(s('pub_provider',         pubProvSel.value));
+    const result = await fetch('/api/mvmai/connections', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entries)
+    });
+    if (!result.ok) throw new Error(_connectionText(9));
+  },
 
-    const pubProvider = (pubProvSel && pubProvSel.value) || provider;
-    const pubCli = pubProvider.endsWith('-cli');
-    const pubCliModelSel = panel.querySelector('#mvmai-pub-model-cli-sel');
-    const pubCliModelInp = panel.querySelector('#mvmai-pub-model-cli-inp');
-    let pubModelVal;
-    if (pubCli) {
-      if (pubCliModelSel && pubCliModelSel.style.display !== 'none') pubModelVal = pubCliModelSel.value.trim();
-      else if (pubCliModelInp && pubCliModelInp.style.display !== 'none') pubModelVal = pubCliModelInp.value.trim();
-    } else {
-      pubModelVal = panel.querySelector('#mvmai-pub-model-sel')?.value.trim();
-    }
-    if (pubModelVal !== undefined) saves.push(s('pub_model', pubModelVal));
-    panel.querySelectorAll('select[data-cli-user]').forEach(el => saves.push(s(`cli_user_${el.dataset.cliUser}`, el.value)));
-    if (pubBridgeChk) saves.push(s('pub_data_bridge_enabled', pubBridgeChk.checked));
-    if (imageSel && imageSel.options.length) saves.push(s('image_backend', imageSel.value));
-    if (pubImagesChk) saves.push(s('pub_images_enabled', pubImagesChk.checked));
-    if (pubImagesDaily) {
-      const n = parseInt(pubImagesDaily.value.trim(), 10);
-      saves.push(s('pub_images_daily', Number.isFinite(n) && n > 0 ? n : null));
-    }
+  async saveSettingsExtra(panel) {
+    const wrap = panel.matches('.mvmai-connections') ? panel : panel.querySelector('.mvmai-connections');
+    if (!wrap) return;
+    const standard = wrap.querySelector('.mvmai-standard-connection');
+    await standard.formReady;
+    const db = mvmOS.db('mvmai');
+    const entries = this.readConnectionForm(standard);
+    const s = (k, v) => db.run('INSERT OR REPLACE INTO cfg (key,value) VALUES (?,?)', [k, JSON.stringify(v)]);
+    const saves = Object.entries(entries).map(([key, value]) => s(key, value));
+    const pubBridgeChk = panel.querySelector('#mvmai-pub-bridge-chk');
+    if (pubBridgeChk && !pubBridgeChk.disabled) saves.push(s('pub_data_bridge_enabled', pubBridgeChk.checked));
+    const terminalChk  = panel.querySelector('#mvmai-terminal-chk');
     if (terminalChk) saves.push(s('terminal_enabled', terminalChk.checked));
     const agentsChk = panel.querySelector('#mvmai-agents-chk');
     if (agentsChk && !agentsChk.disabled) saves.push(s('agents_enabled', agentsChk.checked));
@@ -823,6 +1068,61 @@ mvmOS.registerApp({
     }
     return Promise.all(saves);
   },
+
+  readConnectionForm(panel) {
+    const provider = panel.querySelector('#mvmai-provider-sel')?.value || 'gemini';
+    const keyInp = panel.querySelector('#mvmai-key-inp');
+    const baseUrlInp = panel.querySelector('#mvmai-baseurl-inp');
+    const pubProvSel = panel.querySelector('#mvmai-pub-provider-sel');
+    const imageSel = panel.querySelector('#mvmai-image-backend-sel');
+    const pubImagesChk = panel.querySelector('#mvmai-pub-images-chk');
+    const pubImagesDaily = panel.querySelector('#mvmai-pub-images-daily');
+    const settings = { provider };
+    const s = (key, value) => { settings[key] = value; };
+    const form = keyInp?.closest('.mvmai-connection-fields');
+    for (const [providerId, key] of form?.mvmaiKeys || []) s(`api_key_${providerId}`, key.trim());
+    const cli = provider.endsWith('-cli');
+    const cliModelSel = panel.querySelector('#mvmai-model-cli-sel');
+    const cliModelInp = panel.querySelector('#mvmai-model-cli-inp');
+    let modelVal;
+    if (cli) {
+      if (cliModelSel && cliModelSel.style.display !== 'none') modelVal = cliModelSel.value.trim();
+      else if (cliModelInp && cliModelInp.style.display !== 'none') modelVal = cliModelInp.value.trim();
+    } else {
+      modelVal = panel.querySelector('#mvmai-model-sel')?.value.trim();
+    }
+    if (modelVal !== undefined) s('model', modelVal);
+    if (keyInp && !cli) s(`api_key_${provider}`,  keyInp.value.trim());
+    if (baseUrlInp) s('base_url',             baseUrlInp.value.trim());
+    if (pubProvSel) s('pub_provider',         pubProvSel.value);
+
+    const pubProvider = (pubProvSel && pubProvSel.value) || provider;
+    const pubCli = pubProvider.endsWith('-cli');
+    const pubCliModelSel = panel.querySelector('#mvmai-pub-model-cli-sel');
+    const pubCliModelInp = panel.querySelector('#mvmai-pub-model-cli-inp');
+    let pubModelVal;
+    if (pubCli) {
+      if (pubCliModelSel && pubCliModelSel.style.display !== 'none') pubModelVal = pubCliModelSel.value.trim();
+      else if (pubCliModelInp && pubCliModelInp.style.display !== 'none') pubModelVal = pubCliModelInp.value.trim();
+    } else {
+      pubModelVal = panel.querySelector('#mvmai-pub-model-sel')?.value.trim();
+    }
+    if (pubModelVal !== undefined) s('pub_model', pubModelVal);
+    panel.querySelectorAll('select[data-cli-user]').forEach(el => s(`cli_user_${el.dataset.cliUser}`, el.value));
+    if (imageSel && imageSel.options.length) s('image_backend', imageSel.value);
+    if (pubImagesChk) s('pub_images_enabled', pubImagesChk.checked);
+    if (pubImagesDaily) {
+      const n = parseInt(pubImagesDaily.value.trim(), 10);
+      s('pub_images_daily', Number.isFinite(n) && n > 0 ? n : null);
+    }
+    const publicKey = panel.querySelector('#mvmai-pub-key-inp');
+    if (pubProvSel?.value && publicKey && !publicKey.closest('#mvmai-pub-key-row').hidden && !pubCli && pubProvider !== provider && pubProvider !== 'ollama') {
+      s(`api_key_${pubProvider}`, publicKey.value.trim());
+    }
+    panel.querySelectorAll('[data-mvmai-credit]').forEach(input => s(input.dataset.mvmaiCredit, input.checked));
+    return settings;
+  },
+
   launch() {
     mvmOS.createWindow({
       id: 'mvmai',

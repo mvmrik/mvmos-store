@@ -193,7 +193,7 @@
     return () => {
       const custom = chosenVariant.startsWith('custom:') ? saved()[chosenVariant.slice(7)] : null;
       pendingStartedVariant = {room: mp.roomId(), variant: chosenVariant};
-      return {name_language:window.mvmOS?.lang || 'en', rules:custom ? {...standardFor(baseOf(custom)), ...custom} : {...standardFor(chosenVariant)}, seats:seatIds.slice(), ai: aiInfo?.available ? aiSeats.slice() : undefined};
+      return {name_language:window.mvmOS?.lang || 'en', rules:custom ? {...standardFor(baseOf(custom)), ...custom} : {...standardFor(chosenVariant)}, seats:seatIds.slice(), ai: aiInfo?.available ? aiSeats.slice() : undefined, ai_credit_confirmation: (Number(aiInfo?.price) || 0) * aiSeats.filter(Boolean).length};
     };
   }
   let pickedSeat = null;
@@ -245,7 +245,7 @@
         const count = aiSeats.filter(Boolean).length;
         if (count >= maxAi) return drawSeats();
         // A priced AI bot is only switched on once the host has agreed to pay for it.
-        if (price > 0 && !(await askToPay(price, (count + 1) * price, Number(aiInfo.balance) || 0))) return;
+        if (price > 0 && !(await askToPay((count + 1) * price, Number(aiInfo.balance) || 0))) return;
         aiSeats[seat] = true;
         drawSeats();
       };
@@ -263,18 +263,8 @@
       drawSeats();
     });
   }
-  // Asks the host to confirm what the AI bots will cost; resolves true or false.
-  function askToPay(price, total, balance) {
-    return new Promise(resolve => {
-      const box = document.createElement('div');
-      box.className = 'bl-ask bl-ask-fixed';
-      box.innerHTML = `<div class="bl-bidpanel"><div class="bl-bidnow">${esc(tr('bl_ai_confirm_title','Use an AI bot?'))}</div>` +
-        `<p class="bl-ask-text">${esc(tr('bl_ai_confirm_body','An AI bot costs %price% credits, taken when the game starts. With this bot the table costs %total% credits. You have %balance%.').replace('%price%', price).replace('%total%', total).replace('%balance%', balance))}</p>` +
-        `<button type="button" data-yes="1">${esc(tr('bl_ai_confirm_yes','Use AI'))}</button>` +
-        `<button type="button" class="alt" data-yes="0">${esc(tr('bl_ai_confirm_no','Cancel'))}</button></div>`;
-      document.body.appendChild(box);
-      box.querySelectorAll('button').forEach(button => button.onclick = () => { box.remove(); resolve(button.dataset.yes === '1'); });
-    });
+  function askToPay(total, balance) {
+    return window.mvmAICredits?.confirm({ total, balance }, tr('bl_ai_confirm_title', 'Belot AI bot')) || Promise.resolve(false);
   }
   async function loadAiInfo() {
     const token = localStorage.getItem('apphub_token');

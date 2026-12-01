@@ -149,11 +149,19 @@ mvmAI can make pictures, in its own chat and for other apps. Which generator mak
 In the chat the assistant gets a "make a picture" tool whenever a generator is ready, for everyone except an administrator with full access on Codex, and for the others only when the administrator allows it (Let public users make pictures, off by default); with full access (command execution on and automatic) Codex keeps its own picture tool, so an administrator makes pictures as before; an administrator on Claude or Gemini CLI, or without full access, gets the tool like anyone else. The administrator can set a daily limit per public user, and a price in credits per picture under Apps Hub (Credit services, "AI picture"), charged first and given back when no picture is made. The picture appears in the chat with a download link and is kept with the chat; a person's pictures are deleted after 90 days. A picture takes a minute or more.
 
 
+## AI connections
+
+The collapsed default connection contains the desktop and public-chat provider and model, Linux accounts for the CLI providers, picture settings and separate credit toggles for text and images. A separate public-chat model is available on the standard connection without a subscription. Existing settings are read as the default connection.
+
+With Premium, an administrator can save a connection for one or more Apps Hub profiles. Each profile can be assigned to one connection. A profile with no assignment uses the default connection. The AI requests made by integrated apps use the same assignment as the public chat. Each connection can use API or CLI providers, and a personal CLI connection requires an explicit non-root Linux account.
+
+The text and image credit switches start enabled. Turning a switch off makes those AI operations free in Apps Hub for users of the connection. When enabled, the application’s configured price applies and the user confirms the displayed amount before execution.
+
 ## Services for other apps
 
 Through the app API mvmAI answers two things for other apps: `ask` (a one-off question to the public-page AI; the prompt may be up to 200,000 characters when the asker requests it, 20,000 by default) and pictures.
 
-`image_status` says whether a picture can be made, and `image` makes one for a profile (`aspect` is portrait, landscape or square). An asking app never learns which generator answered; the choice is the one made in the Pictures settings (stored as `image_backend`: `auto`, `codex-cli`, `openai`, `gemini` or `off`; `image_model_openai` and `image_model_gemini` change the model). Like `ask`, both functions work only after the administrator switches mvmAI's app API on, and they are marked internal so the assistant never offers them as tools. Pictures are not stored and no chat credits are charged: the asking app decides what a picture costs.
+`image_status` says whether a picture can be made, and `image` makes one for a profile (`aspect` is portrait, landscape or square). An asking app never learns which generator answered; the choice is the one made in the Pictures settings (stored as `image_backend`: `auto`, `codex-cli`, `openai`, `gemini` or `off`; `image_model_openai` and `image_model_gemini` change the model). Like `ask`, both functions work only after the administrator switches mvmAI's app API on, and they are marked internal so the assistant never offers them as tools. Pictures are not stored. Integrated apps use the shared mvmAI credit API for their configured price and confirmation.
 
 ## Conversations from other apps and task status
 

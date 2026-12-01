@@ -48,7 +48,7 @@ import time
 import uuid
 
 import httpx
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -111,7 +111,7 @@ def _ensure_tables():
             conn.execute("ALTER TABLE pub_sessions ADD COLUMN branch TEXT")
         # The provider and model a chat started with, which it keeps whatever
         # the settings say later, and the state of its CLI session (JSON).
-        for column in ("provider", "model", "cli_state"):
+        for column in ("provider", "model", "cli_state", "connection_id"):
             if column not in cols:
                 conn.execute(f"ALTER TABLE pub_sessions ADD COLUMN {column} TEXT")
         if "archived_at" not in cols:
@@ -383,22 +383,24 @@ def _persist_turn(user_id, session_id, messages, reply, project_id=None, meta=No
         if row:
             # A chat made before the provider was kept is pinned by its next turn.
             conn.execute(
-                "UPDATE pub_sessions SET updated_at=?, last_used_at=?, provider=COALESCE(provider, ?), "
-                "model=CASE WHEN provider IS NULL THEN ? ELSE model END, cli_state=COALESCE(?, cli_state), "
+                "UPDATE pub_sessions SET updated_at=?, last_used_at=?, provider=COALESCE(?, provider), "
+                "model=COALESCE(?, model), cli_state=CASE WHEN ? IS NOT NULL AND ? IS NOT connection_id THEN ? ELSE COALESCE(?, cli_state) END, "
+                "connection_id=CASE WHEN ? IS NOT NULL THEN ? ELSE connection_id END, "
                 "section_id=COALESCE(?, section_id), "
                 "last_message_at=CASE WHEN ? THEN ? ELSE last_message_at END, "
                 "last_sent_at=CASE WHEN ? THEN ? ELSE last_sent_at END WHERE id=?",
-                (now, used_at, meta.get("provider"), meta.get("model"), meta.get("cli_state"), meta.get("section_id"),
+                (now, used_at, meta.get("provider"), meta.get("model"), meta.get("provider"), meta.get("connection_id"), meta.get("cli_state"),
+                 meta.get("cli_state"), meta.get("provider"), meta.get("connection_id"), meta.get("section_id"),
                  record_activity, now, record_activity, used_at, session_id),
             )
         else:
             session_id = new_id or uuid.uuid4().hex
             conn.execute(
                 "INSERT INTO pub_sessions (id, user_id, title, project_id, section_id, created_at, updated_at, provider, model, "
-                "cli_state, title_kind, last_used_at, last_message_at, last_sent_at, branch) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "cli_state, title_kind, last_used_at, last_message_at, last_sent_at, branch, connection_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (session_id, user_id, _make_title(messages), project_id, meta.get("section_id"), now, now,
                  meta.get("provider"), meta.get("model"), meta.get("cli_state"), "initial", used_at, now, used_at,
-                 meta.get("branch") or ""),
+                 meta.get("branch") or "", meta.get("connection_id")),
             )
         previous = conn.execute(
             "SELECT seq, role, content, created_at, duration_ms, place FROM pub_messages WHERE session_id=?", (session_id,)
@@ -472,14 +474,69 @@ def _premium():
     return prem.load_premium_backend(APP_ID) if prem else None
 
 
-def _provider_label(desk, prem, use_public: bool):
-    """Resolve the provider name for admin-only UI disclosure."""
-    if desk is None:
+def _connection(desk, user_id, public=False):
+    if hasattr(desk, "resolve_connection"):
+        return desk.resolve_connection(user_id, public=public)
+    return desk._read_cfg()
+
+
+def _connection_revision(cfg):
+    if not cfg.get("_personal_connection"):
         return None
-    cfg = desk._read_cfg()
-    if use_public and prem and prem.is_available():
-        cfg = prem.resolve_pub_cfg(cfg)
-    return _label_from_cfg(desk, cfg)
+    data = {k: v for k, v in cfg.items()
+            if k.startswith(("cli_user_", "api_key_")) or k in
+            ("_personal_connection", "provider", "model", "api_key", "base_url")}
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def _credit_price(hub, cfg, app_id, feature, image=False):
+    key = "use_image_credits" if image else "use_credits"
+    return hub.get_credit_feature_price(app_id, feature) if hub and hub.credits_available() and cfg.get(key) is not False else 0
+
+
+def _credit_quote(user_id, app_id, feature, *, image=False, units=1, cfg=None):
+    if type(units) is not int or units < 0:
+        raise ValueError("invalid_credit_units")
+    hub, desk = _hub(), _desktop()
+    if cfg is None:
+        cfg = _connection(desk, user_id) if desk else {}
+    price = _credit_price(hub, cfg, app_id, feature, image)
+    return {"price": price, "total": price * units, "balance": hub.get_credit_balance(user_id) if hub else 0,
+            "kind": "image" if image else "translation" if app_id == "mvmplayer" else "bot" if app_id == "belot" else "message"}
+
+
+def _credit_check(user_id, app_id, feature, reason, *, image=False, units=1, cfg=None,
+                  confirmed=None):
+    hub = _hub()
+    quote = _credit_quote(user_id, app_id, feature, image=image, units=units, cfg=cfg)
+    if quote["total"]:
+        if confirmed is None:
+            confirmation = getattr(hub, "ai_credit_confirmation", None)
+            confirmed = confirmation.get() if confirmation else None
+        if quote["balance"] < quote["total"]:
+            raise HTTPException(402, {"error": "insufficient_credits", "action": reason, **quote})
+        if confirmed != quote["total"]:
+            raise HTTPException(402, {"error": "confirm_ai_credits", "action": reason, **quote})
+    return user_id, app_id, reason, quote["total"]
+
+
+def _credit_spend(payment, key):
+    if not payment:
+        return 0
+    user_id, app_id, reason, total = payment
+    if total:
+        hub = _hub()
+        try:
+            hub.spend_credits(user_id, app_id, total, reason, key)
+        except hub.CreditError as exc:
+            raise HTTPException(402, {"error": "insufficient_credits", "action": reason,
+                                      "total": total, "balance": hub.get_credit_balance(user_id)}) from exc
+    return total
+
+
+def _credit_refund(user_id, app_id, price, reason, key):
+    if price:
+        _hub().grant_credits(user_id, app_id, price, reason, "refund:" + key)
 
 
 def _session_label(desk, row):
@@ -515,11 +572,7 @@ async def model_options(
     me, desk = _resolve(x_pub_token), _desktop()
     if not me or not me.get("is_admin") or desk is None:
         return JSONResponse({"error": "forbidden"}, status_code=403)
-    cfg = desk._read_cfg()
-    if not (x_mvmai_surface == "desktop" and os_session):
-        prem = _premium()
-        if prem and prem.is_available():
-            cfg = prem.resolve_pub_cfg(cfg)
+    cfg = _connection(desk, me["id"], not (x_mvmai_surface == "desktop" and os_session))
     user = desk._resolve_os_user(os_session.get("effective_user") if os_session else None)
     def installed_cli():
         users = desk._cli_user_candidates(user)
@@ -555,7 +608,7 @@ async def model_options_cli_models(
         return JSONResponse({"error": "invalid_provider"}, status_code=400)
     user = desk._resolve_os_user(os_session.get("effective_user") if os_session else None)
     def discover():
-        runtime = desk._resolve_cli_runtime(provider, user)
+        runtime = desk._resolve_cli_runtime(provider, user, cfg=_connection(desk, me["id"]))
         if not runtime:
             return None
         cli_user, home, cmd_bin = runtime
@@ -1241,12 +1294,8 @@ async def get_me(
     prem = _premium()
     desk = _desktop()
     is_desktop = x_mvmai_surface == "desktop" and bool(os_session)
-    cfg = desk._read_cfg() if desk is not None else {}
-    if not is_desktop and prem and prem.is_available():
-        cfg = prem.resolve_pub_cfg(cfg)
-    price = 0
-    if hub and hub.credits_available():
-        price = hub.get_credit_feature_price(APP_ID, "chat_message")
+    cfg = _connection(desk, me["id"], not is_desktop) if desk else {}
+    price = _credit_price(hub, cfg, APP_ID, "chat_message")
     return JSONResponse({
         "id": me["id"],
         "is_admin": bool(me.get("is_admin")),
@@ -1255,8 +1304,8 @@ async def get_me(
         # install without the premium module; the public page never shows it.
         "bridge_premium": bool(prem and prem.is_available()),
         "credit_price": price,
-        "image_tool": bool(_image_allowed(me, desk._read_cfg(), _native_images(me, cfg, "" if is_desktop else "pub_"))) if desk is not None else False,
-        "image_price": (hub.get_credit_feature_price(APP_ID, "chat_image") if hub and hub.credits_available() else 0),
+        "image_tool": bool(_image_allowed(me, cfg, _native_images(me, cfg, "" if is_desktop else "pub_"))) if desk is not None else False,
+        "image_price": _credit_price(hub, cfg, APP_ID, "chat_image", image=True),
         "credit_balance": hub.get_credit_balance(me["id"]) if hub else 0,
         "compact_keep_recent": prem.resolve_compact_keep_recent(desk._read_cfg()) if (prem and desk is not None) else 20,
         **({"provider_label": _label_from_cfg(desk, cfg) if desk else None,
@@ -1283,7 +1332,7 @@ async def cli_usage(
         return JSONResponse({"error": "unsupported_provider"}, status_code=400)
     cli = next(p for p in desk.CLI_PROVIDERS if p["id"] == provider)
     user = desk._resolve_os_user(os_session.get("effective_user") if os_session else None)
-    runtime = desk._resolve_cli_runtime(cli, user)
+    runtime = desk._resolve_cli_runtime(cli, user, cfg=_connection(desk, me["id"]))
     if not runtime:
         return JSONResponse({"error": "provider_unavailable"}, status_code=404)
     cli_user, home, cmd_bin = runtime
@@ -1595,19 +1644,28 @@ class SessionBranchBody(BaseModel):
 @router.post("/sessions/{sid}/branch")
 async def set_session_branch(sid: str, body: SessionBranchBody, x_pub_token: str = Header(default=None)):
     """Change or remove (empty) the branch a chat belongs to. Admin-only, like projects."""
-    me = _resolve(x_pub_token)
-    if not me or not me.get("is_admin"):
+    me, desk = _resolve(x_pub_token), _desktop()
+    if not me or not me.get("is_admin") or desk is None:
         return JSONResponse({"error": "forbidden"}, status_code=403)
     branch = (body.branch or "").strip()
     if len(branch) > 250:
         return JSONResponse({"error": "invalid_branch"}, status_code=400)
     with _sdb() as conn:
+        row = conn.execute(
+            "SELECT project_id, section_id FROM pub_sessions WHERE id=? AND user_id=? AND kind='chat' AND archived_at IS NULL",
+            (sid, me["id"]),
+        ).fetchone()
+        if not row:
+            return JSONResponse({"error": "not_found"}, status_code=404)
+        project = apply_section_of(desk, row["project_id"], row["section_id"]) if row["project_id"] else None
+        if project and desk.locked_project_branch(project):
+            return JSONResponse({"error": "branch_locked"}, status_code=409)
         cur = conn.execute(
-            "UPDATE pub_sessions SET branch=? WHERE id=? AND user_id=? AND kind='chat' AND archived_at IS NULL",
-            (branch, sid, me["id"]),
+            "UPDATE pub_sessions SET branch=? WHERE id=? AND user_id=? AND kind='chat' AND archived_at IS NULL AND section_id IS ?",
+            (branch, sid, me["id"], row["section_id"]),
         )
         if cur.rowcount == 0:
-            return JSONResponse({"error": "not_found"}, status_code=404)
+            return JSONResponse({"error": "chat_changed"}, status_code=409)
     return JSONResponse({"ok": True, "branch": branch})
 
 
@@ -1752,6 +1810,11 @@ async def chat(
     x_mvmai_surface: str = Header(default=""),
     os_session=Depends(_os_session_optional),
 ):
+    me = _resolve(x_pub_token)
+    if body.no_persist and body.compact_last is None:
+        return JSONResponse({"error": "invalid_compaction"}, status_code=409)
+    if me and not body.no_persist:
+        _credit_check(me["id"], APP_ID, "chat_message", "mvmAI chat message")
     # Return pending for long turns. A long-lived response can be closed by a
     # proxy even while keepalive bytes are flowing, leaving only whitespace.
     for old_id, old_turn in list(_TURNS.items()):
@@ -1897,12 +1960,15 @@ def _chat_reply(desk, is_admin, sid, msg, pin, model_used):
 
 
 async def _chat(body: ChatRequest, x_pub_token, x_mvmai_surface, os_session, me=None):
-    # Serialize turns and validate a compaction request against the latest saved reply.
-    if body.session_id and (not body.no_persist or body.compact_cli or body.compact_last is not None):
-        async with _CHAT_LOCKS.setdefault(body.session_id, asyncio.Lock()):
-            return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me)
-    return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me)
+    try:
+        # Serialize turns and validate a compaction request against the latest saved reply.
+        if body.session_id and (not body.no_persist or body.compact_cli or body.compact_last is not None):
+            async with _CHAT_LOCKS.setdefault(body.session_id, asyncio.Lock()):
+                return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me)
+        return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me)
 
+    except HTTPException as exc:
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
 async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_session, me=None):
     request_started = time.monotonic()
@@ -1926,7 +1992,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         with _sdb() as conn:
             _archive_stale(conn, me["id"])
             saved = conn.execute(
-                "SELECT id, project_id, section_id, provider, model, cli_state, archived_at, kind FROM pub_sessions WHERE id=? AND user_id=?",
+                "SELECT id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch FROM pub_sessions WHERE id=? AND user_id=?",
                 (body.session_id, me["id"]),
             ).fetchone()
             if saved:
@@ -1965,14 +2031,20 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
     project = apply_section_of(desk, project_id, section_id or None) if is_admin and project_id else None
     section_id = ((project or {}).get("active_section") or {}).get("id") or ""
     place = await asyncio.to_thread(_place_of, desk, project) if project else None
+    if project:
+        # The branch the admin chose for this chat: the AI is told it is the main one here.
+        chat_branch = (saved["branch"] if saved else "") or ""
+        if not saved and isinstance(body.project_model, dict) and isinstance(body.project_model.get("branch"), str):
+            chat_branch = body.project_model["branch"][:250]
+        project = {**project, "chat_branch": chat_branch.strip(),
+                   "current_branch": (place or {}).get("b") or ""}
 
-    price = 0
-    if not body.no_persist and hub and hub.credits_available():
-        price = hub.get_credit_feature_price(APP_ID, "chat_message")
-        if price and hub.get_credit_balance(me["id"]) < price:
-            return JSONResponse({"error": "insufficient_credits", "price": price}, status_code=402)
-
-    cfg = desk._read_cfg()
+    cfg = _connection(desk, me["id"], not is_desktop)
+    payment = None
+    if not body.no_persist:
+        automatic_price = _credit_price(hub, cfg, APP_ID, "chat_message") if agent_context else None
+        payment = _credit_check(me["id"], APP_ID, "chat_message", "mvmAI chat message",
+                                cfg=cfg, confirmed=automatic_price)
     exec_prefix = "" if is_desktop else "pub_"
     exec_enabled = bool(cfg.get(f"{exec_prefix}exec_enabled"))
     tools = [] if body.no_persist else desk._server_tools(is_admin, exec_enabled)
@@ -1984,8 +2056,6 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
             if app_tools:
                 tools = tools + app_tools
                 app_prompt = prem.app_prompt(body.app_id)
-        if not is_desktop:
-            cfg = prem.resolve_pub_cfg(cfg)
     if agent_context:
         # Internal context is set only by the Premium worker; HTTP clients cannot supply it.
         if not is_admin or not prem or not hasattr(prem, "agents_enabled") or not prem.agents_enabled(cfg):
@@ -1998,7 +2068,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         app_prompt = agent_context["prompt"]
     # A confirmed model applies only to an admin's first turn in a new chat.
     # Existing chats always keep their pinned provider and model.
-    if not saved and is_admin and body.project_model and not body.no_persist:
+    if not saved and is_admin and body.project_model and not body.no_persist and not cfg.get("_personal_connection"):
         requested_provider = body.project_model.get("provider")
         requested_model = body.project_model.get("model")
         known = isinstance(requested_provider, str) and (requested_provider in desk.PROVIDERS or any(
@@ -2009,15 +2079,17 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         cfg = {**cfg, "provider": requested_provider, "model": requested_model}
     # A chat keeps the provider and model it started with, whatever the
     # settings say later; an older chat is pinned by its next answer.
-    if saved and saved["provider"]:
+    connection_id = cfg.get("_personal_connection")
+    same_connection = saved and saved["connection_id"] == connection_id
+    if same_connection and not connection_id and saved["provider"]:
         cfg = {**cfg, "provider": saved["provider"], "model": saved["model"] or ""}
-    pin = {"provider": cfg.get("provider") or "", "model": cfg.get("model") or "", "section_id": section_id}
+    pin = {"provider": cfg.get("provider") or "", "model": cfg.get("model") or "", "section_id": section_id, "connection_id": connection_id}
     if not saved and is_admin and isinstance(body.project_model, dict):
         new_branch = body.project_model.get("branch")
         if isinstance(new_branch, str) and 0 < len(new_branch) <= 250:
             pin["branch"] = new_branch
     if not body.no_persist and not agent_context and _image_allowed(
-            me, desk._read_cfg(), _native_images(me, cfg, exec_prefix)):
+            me, cfg, _native_images(me, cfg, exec_prefix)):
         tools = tools + [_IMAGE_TOOL]
         app_prompt = (app_prompt + " " + _IMAGE_PROMPT).strip()
     if not body.no_persist:
@@ -2050,9 +2122,9 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
     cli_state = None
     label_model = ""
     if cli_provider:
-        state = _parse_cli_state(saved["cli_state"]) if saved else {}
+        state = _parse_cli_state(saved["cli_state"]) if same_connection else {}
         unseen = _unseen_messages(body.messages, state.get("last")) if state.get("session_id") else None
-        can_resume = unseen is not None
+        can_resume = unseen is not None and (not connection_id or state.get("connection") == _connection_revision(cfg))
         # A new or changed summary means the chat was compacted: continue in a
         # new session that is told the summary, like after the idle time.
         summary_id = _summary_fingerprint(body.messages)
@@ -2078,6 +2150,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
                 identity_prompt=public_identity,
                 project=project,
                 session=os_session,
+                cfg=cfg,
                 extra_prompt=app_prompt,
                 images=images,
                 cli_resume=({
@@ -2098,7 +2171,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
             cli = cli_provider["id"]
             runtime = await asyncio.to_thread(
                 desk._resolve_cli_runtime, cli_provider,
-                os_session.get("effective_user") if os_session else None,
+                os_session.get("effective_user") if os_session else None, cfg=cfg,
             )
             if (not runtime or runtime[0] != state.get("user") or
                     not desk._SESSION_ID_RE.fullmatch(str(state.get("session_id") or ""))):
@@ -2119,7 +2192,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
                         desk.CliChatRequest(provider_id=cli, messages=[], model=cfg.get("model") or ""),
                         tools=compact_tools, is_admin=is_admin,
                         exec_enabled=exec_enabled, exec_auto=bool(cfg.get(f"{exec_prefix}exec_auto")),
-                        identity_prompt=public_identity, project=project, session=os_session,
+                        identity_prompt=public_identity, project=project, session=os_session, cfg=cfg,
                         extra_prompt=compact_prompt,
                         cli_resume={**state, "chat_id": saved["id"]}, native_compact=True,
                     )
@@ -2166,15 +2239,12 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
                 rest = _CLI_TOOL_CALL_RE.sub("", content).strip()
                 msg = {"role": "assistant", "content": rest or None, "tool_calls": calls}
 
-        if price:
-            try:
-                hub.charge_credit_feature(me["id"], APP_ID, "chat_message", "mvmAI chat message")
-            except hub.CreditError:
-                return JSONResponse({"error": "insufficient_credits", "price": price}, status_code=402)
+        _credit_spend(payment, uuid.uuid4().hex)
         if agent_context:
             for call in msg.get("tool_calls") or []:
                 call["id"] = "agent-" + uuid.uuid4().hex
         if cli_state:
+            cli_state["connection"] = _connection_revision(cfg)
             cli_state["last"] = _msg_fingerprint(msg)
             cli_state["sum"] = _summary_fingerprint(body.messages)
             cli_state["at"] = int(time.time())
@@ -2243,11 +2313,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
     except Exception:
         return JSONResponse({"error": "Unexpected provider response"}, status_code=502)
 
-    if price:
-        try:
-            hub.charge_credit_feature(me["id"], APP_ID, "chat_message", "mvmAI chat message")
-        except hub.CreditError:
-            return JSONResponse({"error": "insufficient_credits", "price": price}, status_code=402)
+    _credit_spend(payment, uuid.uuid4().hex)
 
     msg["duration_ms"] = body.elapsed_ms + int((time.monotonic() - request_started) * 1000)
     if place:
@@ -2279,10 +2345,8 @@ async def _ask_in_app_session(user_id, prompt, lang, limit, app, intro):
     desk = _desktop()
     if desk is None:
         return None
-    cfg = desk._read_cfg()
+    cfg = _connection(desk, user_id, True)
     prem = _premium()
-    if prem and prem.is_available():
-        cfg = prem.resolve_pub_cfg(cfg)
     cli_provider = next((p for p in desk.CLI_PROVIDERS if p["id"] == cfg.get("provider")), None)
     if not cli_provider:
         return None
@@ -2300,6 +2364,8 @@ async def _ask_in_app_session(user_id, prompt, lang, limit, app, intro):
         state = _parse_cli_state(row["cli_state"]) if row else {}
         chat_id = row["chat_id"] if row else uuid.uuid4().hex
         resuming = bool(state.get("session_id")) and bool(state.get("at")) and time.time() - float(state["at"]) <= cache_minutes * 60
+        revision = _connection_revision(cfg)
+        resuming = resuming and state.get("connection") == revision
         for attempt in (0, 1):
             fresh = not resuming or attempt == 1
             if fresh:
@@ -2308,7 +2374,7 @@ async def _ask_in_app_session(user_id, prompt, lang, limit, app, intro):
             r = await desk._run_cli_chat(
                 desk.CliChatRequest(provider_id=cli_provider["id"], messages=[{"role": "user", "content": text}], model=cfg.get("model") or ""),
                 tools=[], is_admin=False, exec_enabled=False, exec_auto=False,
-                identity_prompt=identity, project=None, session=None, extra_prompt=_language_prompt(lang),
+                identity_prompt=identity, project=None, session=None, cfg=cfg, extra_prompt=_language_prompt(lang),
                 cli_resume={"chat_id": chat_id, "session_id": state.get("session_id") if not fresh else None,
                             "user": state.get("user"), "policy": state.get("policy"), "model_used": state.get("model_used")},
             )
@@ -2321,6 +2387,7 @@ async def _ask_in_app_session(user_id, prompt, lang, limit, app, intro):
             return {"error": str(data.get("error") or "mvmai_failed")}
         new_state = dict(data.get("cli_state") or {})
         new_state["at"] = int(time.time())
+        new_state["connection"] = revision
         with _sdb() as conn:
             _app_sessions_table(conn)
             conn.execute("INSERT OR REPLACE INTO app_sessions (user_id, app, chat_id, cli_state) VALUES (?,?,?,?)",
@@ -2507,6 +2574,7 @@ class PubProjectCreateBody(BaseModel):
     instructions_file: str = ""
     sections: list | None = None
     main_name: str = ""
+    main_locked_branch: str = ""
     remote: dict | None = None
 
 
@@ -2517,6 +2585,7 @@ class PubProjectUpdateBody(BaseModel):
     instructions_file: str | None = None
     sections: list | None = None
     main_name: str | None = None
+    main_locked_branch: str | None = None
     remote: dict | None = None
 
 
@@ -2542,7 +2611,8 @@ async def pub_projects_create(body: PubProjectCreateBody, x_pub_token: str = Hea
         return JSONResponse({"error": "mvmAI is not available"}, status_code=500)
     try:
         project = desk.create_project(body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name,
-                                      body.remote, remote_owner=(os_session or {}).get("effective_user"))
+                                      body.remote, remote_owner=(os_session or {}).get("effective_user"),
+                                      main_locked_branch=body.main_locked_branch)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"project": project})
@@ -2570,7 +2640,8 @@ async def pub_projects_update(project_id: str, body: PubProjectUpdateBody, x_pub
         return JSONResponse({"error": "mvmAI is not available"}, status_code=500)
     try:
         project = desk.update_project(project_id, body.name, body.path, body.instructions, body.instructions_file, body.sections,
-                                      body.main_name, body.remote, remote_owner=(os_session or {}).get("effective_user"))
+                                      body.main_name, body.remote, remote_owner=(os_session or {}).get("effective_user"),
+                                      main_locked_branch=body.main_locked_branch)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"project": project})
@@ -2628,7 +2699,11 @@ async def pub_project_checkout(project_id: str, body: BranchCheckoutBody, x_pub_
     project = apply_section_of(desk, project_id, body.section_id)
     if not project or not project.get("path"):
         return JSONResponse({"error": "Project not found"}, status_code=404)
-    result = await asyncio.to_thread(desk.project_git_checkout, project["path"], (body.branch or "").strip())
+    branch = body.branch.strip()
+    locked_branch = desk.locked_project_branch(project)
+    if locked_branch and branch != locked_branch:
+        return JSONResponse({"error": "branch_locked"}, status_code=409)
+    result = await asyncio.to_thread(desk.project_git_checkout, project["path"], branch)
     return JSONResponse(result, status_code=400 if result.get("error") else 200)
 
 
@@ -2858,7 +2933,7 @@ def _image_allowed(me, cfg, native=False) -> bool:
     if desk is None or native or not (me.get("is_admin") or cfg.get("pub_images_enabled")):
         return False
     try:
-        return bool(desk.image_status().get("available"))
+        return bool(desk.image_status(cfg=cfg).get("available"))
     except Exception:
         return False
 
@@ -2889,7 +2964,7 @@ def _prune_generated(folder: str) -> None:
 def _make_picture(me, args, native=False) -> dict:
     """The result of the generate_image tool for the model and the page, or {"error"}."""
     desk, hub = _desktop(), _hub()
-    cfg = desk._read_cfg() if desk is not None else {}
+    cfg = _connection(desk, me["id"]) if desk else {}
     if not _image_allowed(me, cfg, native):
         return {"error": "not_available"}
     prompt = str((args or {}).get("prompt") or "").strip()
@@ -2903,22 +2978,16 @@ def _make_picture(me, args, native=False) -> dict:
             limit = 0
         if limit > 0 and _images_today(me["id"]) >= limit:
             return {"error": "daily_limit", "limit": limit}
-    price, key = 0, uuid.uuid4().hex
-    if hub and hub.credits_available():
-        price = hub.get_credit_feature_price(APP_ID, "chat_image")
-        if price:
-            try:
-                hub.charge_credit_feature(me["id"], APP_ID, "chat_image", "mvmAI picture", key)
-            except Exception:
-                return {"error": "insufficient_credits", "price": price}
+    key = uuid.uuid4().hex
+    payment = _credit_check(me["id"], APP_ID, "chat_image", "mvmAI picture", image=True, cfg=cfg)
+    price = _credit_spend(payment, key)
     try:
-        made = desk.generate_image(prompt, aspect, 240)
+        made = desk.generate_image(prompt, aspect, 240, cfg=cfg)
     except Exception as exc:
-        if price:
-            try:
-                hub.grant_credits(me["id"], APP_ID, price, "mvmAI picture", "refund:" + key)
-            except Exception:
-                pass
+        try:
+            _credit_refund(me["id"], APP_ID, price, "mvmAI picture", key)
+        except Exception as refund_error:
+            print(f"[mvmai] image refund failed: {refund_error}")
         return {"error": getattr(exc, "code", None) or "image_failed"}
     ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(made["mime"], "png")
     folder = _gen_user_dir(me["id"])
@@ -2997,8 +3066,8 @@ async def tool_call(body: ToolCallRequest, x_pub_token: str = Header(default=Non
         if not me:
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         desk = _desktop()
-        surface_cfg = desk._read_cfg() if desk is not None else {}
         prefix = "" if x_mvmai_surface == "desktop" and os_session else "pub_"
+        surface_cfg = _connection(desk, me["id"], bool(prefix)) if desk else {}
         result = await asyncio.to_thread(_make_picture, me, body.arguments or {}, _native_images(me, surface_cfg, prefix))
         if result.get("error"):
             return JSONResponse({"error": result["error"], **{k: v for k, v in result.items() if k != "error"}}, status_code=402 if result["error"] == "insufficient_credits" else 429 if result["error"] == "daily_limit" else 400)

@@ -414,6 +414,8 @@ def _start_image_job(module, user_id, body, surface):
     async def run():
         try:
             job['result'] = await module.image(user_id, body, surface)
+        except HTTPException as exc:
+            job['result'] = {'error': 'aiNoCredits', 'credit_detail': exc.detail}
         except ValueError as exc:
             job['result'] = {'error': str(exc) if str(exc) in ('invalidProject','aiContextTooLarge','aiInvalidActions','aiUnavailable') else 'aiInvalidActions'}
         except Exception:
@@ -451,9 +453,12 @@ async def _ai_call(request, surface, user, kind):
     except (ValueError,UnicodeDecodeError):
         raise HTTPException(400,'invalidProject')
     if kind=='image':
+        module.check_image_payment(user['id'])
         return JSONResponse({'job':_start_image_job(module,user['id'],body,surface)},headers={'Cache-Control':'private, no-store'})
     try:
         result=await getattr(module,kind)(user['id'],body,surface)
+    except HTTPException:
+        raise
     except ValueError as exc:
         return JSONResponse({'error':str(exc) if str(exc) in ('invalidProject','aiContextTooLarge','aiInvalidActions','aiUnavailable') else 'aiInvalidActions'},status_code=400,headers={'Cache-Control':'no-store'})
     except Exception:

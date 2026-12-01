@@ -9,7 +9,7 @@ import concurrent.futures
 import contextvars
 import sys
 
-INTERNAL_ONLY = {"ask", "image", "image_status", "start_chat"}
+INTERNAL_ONLY = {"ask", "image", "image_status", "start_chat", "credit_quote", "credit_check", "credit_charge", "credit_refund"}
 
 
 def ask(user_id: str, prompt: str, lang: str = None, timeout: int = 60, max_chars: int = 20000,
@@ -86,7 +86,7 @@ def start_chat(user_id: str, title: str, messages: list):
     return {"session_id": sid}
 
 
-def image_status():
+def image_status(user_id=None):
     """Whether mvmAI can make a picture right now: {"available": bool}.
 
     Which generator does it (an image API with a key mvmAI holds, or Codex) is
@@ -95,7 +95,7 @@ def image_status():
     if desk is None:
         return {"available": False}
     try:
-        return {"available": bool(desk.image_status().get("available"))}
+        return {"available": bool(desk.image_status(cfg=desk.resolve_connection(user_id)).get("available"))}
     except Exception:
         return {"available": False}
 
@@ -129,7 +129,7 @@ def image(user_id: str, prompt: str, aspect: str = "portrait", timeout: int = 24
 
     def run():
         try:
-            return desk.generate_image(prompt, aspect, timeout)
+            return desk.generate_image(prompt, aspect, timeout, cfg=desk.resolve_connection(user_id))
         except Exception as exc:
             return {"error": getattr(exc, "code", None) or str(exc) or "image_failed"}
 
@@ -138,3 +138,28 @@ def image(user_id: str, prompt: str, aspect: str = "portrait", timeout: int = 24
             return pool.submit(contextvars.copy_context().run, run).result(timeout + 15)
         except concurrent.futures.TimeoutError:
             return {"error": "image_timeout"}
+
+
+def credit_quote(user_id: str, app_id: str, feature: str, image: bool = False, units: int = 1):
+    """Get the effective Apps Hub price for the named AI service and user."""
+    api = sys.modules["app_public_mvmai"]
+    return api._credit_quote(user_id, app_id, feature, image=image, units=units)
+
+
+def credit_charge(user_id: str, app_id: str, feature: str, reason: str, key: str,
+                  image: bool = False, units: int = 1, confirmed: int | None = None):
+    """Require confirmation and sufficient balance, then debit once."""
+    api = sys.modules["app_public_mvmai"]
+    payment = api._credit_check(user_id, app_id, feature, reason, image=image, units=units,
+                               confirmed=confirmed)
+    return api._credit_spend(payment, key)
+
+
+def credit_refund(user_id: str, app_id: str, price: int, reason: str, key: str):
+    """Refund a failed AI operation under the original app and request key."""
+    sys.modules["app_public_mvmai"]._credit_refund(user_id, app_id, price, reason, key)
+
+def credit_check(user_id: str, app_id: str, feature: str, reason: str,
+                 image: bool = False, units: int = 1):
+    """Check balance and confirmation before allocating work."""
+    sys.modules["app_public_mvmai"]._credit_check(user_id, app_id, feature, reason, image=image, units=units)

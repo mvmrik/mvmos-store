@@ -4154,6 +4154,8 @@
 
   var PROJECT_SECTION_STRINGS = {
     "en": {
+      "mvmai_pub_lock_to_branch": "Lock to branch:",
+      "mvmai_pub_invalid_locked_branch": "Enter a valid Git branch name.",
       "mvmai_pub_section_title": "Sections",
       "mvmai_pub_section_add": "+ Add section",
       "mvmai_pub_section_name_label": "Section name (for example Dev)",
@@ -4161,7 +4163,7 @@
       "mvmai_pub_section_description_label": "Description: what this section is for",
       "mvmai_pub_section_remove": "Remove section",
       "mvmai_pub_section_remove_confirm": "Remove this section? The folder itself is not touched.",
-      "mvmai_pub_section_hint": "The project itself is the main section, and a new chat starts there. Add more sections, each with its own folder, description and instructions, for example Dev, Test and Production. You can switch the section in any chat, and the AI is told which one you are in.",
+      "mvmai_pub_section_hint": "The project itself is the main section, and a new chat starts there by default. Add more sections, each with its own folder, description and instructions, for example Dev, Test and Production. You can switch the section in any chat, and the AI is told which one you are in.",
       "mvmai_pub_section_pick": "Section",
       "mvmai_pub_section_empty": "No sections yet. The project then uses its own folder above.",
       "mvmai_pub_project_general": "Main section (the project itself)",
@@ -4179,6 +4181,7 @@
       "mvmai_pub_branch_warn_title": "This chat is for branch {chat}",
       "mvmai_pub_branch_warn_text": "This chat belongs to another branch, but the folder is on {now}. Branch of this chat:",
       "mvmai_pub_branch_warn_hint": "Click it to switch the folder to this branch.",
+      "mvmai_pub_branch_warn_use_current": "… or make {branch} the default for this chat.",
       "mvmai_pub_branch_ask_text": "Different branch",
       "mvmai_pub_branch_ask_chat": "Chat branch",
       "mvmai_pub_branch_ask_now": "Folder is on",
@@ -4194,6 +4197,8 @@
       "mvmai_pub_main_name_label": "Main section name (optional; “Main” if empty)"
     },
     "bg": {
+      "mvmai_pub_lock_to_branch": "Заключи към бранч:",
+      "mvmai_pub_invalid_locked_branch": "Въведи валидно име на Git бранч.",
       "mvmai_pub_section_title": "Раздели",
       "mvmai_pub_section_add": "+ Добави раздел",
       "mvmai_pub_section_name_label": "Име на раздела (например Dev)",
@@ -4201,7 +4206,7 @@
       "mvmai_pub_section_description_label": "Описание: за какво служи този раздел",
       "mvmai_pub_section_remove": "Премахни раздела",
       "mvmai_pub_section_remove_confirm": "Премахване на този раздел? Самата папка не се пипа.",
-      "mvmai_pub_section_hint": "Самият проект е основният раздел и новият чат започва от него. Добави още раздели, всеки със своя папка, описание и инструкции, например Dev, Test и Production. Раздела можеш да смениш във всеки чат, а AI знае кой е текущият.",
+      "mvmai_pub_section_hint": "Самият проект е основният раздел и по подразбиране новият чат започва от него. Добави още раздели, всеки със своя папка, описание и инструкции, например Dev, Test и Production. Раздела можеш да смениш във всеки чат, а AI знае кой е текущият.",
       "mvmai_pub_section_pick": "Раздел",
       "mvmai_pub_section_empty": "Все още няма раздели. Тогава проектът ползва собствената си папка по-горе.",
       "mvmai_pub_project_general": "Основен раздел (самият проект)",
@@ -4219,6 +4224,7 @@
       "mvmai_pub_branch_warn_title": "Този чат е за бранч {chat}",
       "mvmai_pub_branch_warn_text": "Този чат е към друг бранч, а папката е на {now}. Бранч на чата:",
       "mvmai_pub_branch_warn_hint": "Кликни върху него, за да смениш папката на този бранч.",
+      "mvmai_pub_branch_warn_use_current": "… или направи {branch} бранча по подразбиране за този чат.",
       "mvmai_pub_branch_ask_text": "Друг бранч",
       "mvmai_pub_branch_ask_chat": "Бранч на чата",
       "mvmai_pub_branch_ask_now": "Папката е на",
@@ -4234,6 +4240,8 @@
       "mvmai_pub_main_name_label": "Име на основния раздел (незадължително; ако е празно, „Основен“)"
     },
     "de": {
+      "mvmai_pub_lock_to_branch": "Auf Branch festlegen:",
+      "mvmai_pub_invalid_locked_branch": "Gib einen gültigen Git-Branch-Namen ein.",
       "mvmai_pub_section_title": "Bereiche",
       "mvmai_pub_section_add": "+ Bereich hinzufügen",
       "mvmai_pub_section_name_label": "Name des Bereichs (z. B. Dev)",
@@ -4241,7 +4249,7 @@
       "mvmai_pub_section_description_label": "Beschreibung: wofür dieser Bereich da ist",
       "mvmai_pub_section_remove": "Bereich entfernen",
       "mvmai_pub_section_remove_confirm": "Diesen Bereich entfernen? Der Ordner selbst bleibt unberührt.",
-      "mvmai_pub_section_hint": "Das Projekt selbst ist der Hauptbereich, und ein neuer Chat beginnt dort. Füge weitere Bereiche mit eigenem Ordner, eigener Beschreibung und eigenen Anweisungen hinzu, zum Beispiel Dev, Test und Production. Du kannst den Bereich in jedem Chat wechseln, und die KI weiß, in welchem du bist.",
+      "mvmai_pub_section_hint": "Das Projekt selbst ist der Hauptbereich, und ein neuer Chat beginnt standardmäßig dort. Füge weitere Bereiche mit eigenem Ordner, eigener Beschreibung und eigenen Anweisungen hinzu, zum Beispiel Dev, Test und Production. Du kannst den Bereich in jedem Chat wechseln, und die KI weiß, in welchem du bist.",
       "mvmai_pub_section_pick": "Bereich",
       "mvmai_pub_section_empty": "Noch keine Bereiche. Das Projekt nutzt dann seinen eigenen Ordner von oben.",
       "mvmai_pub_project_general": "Hauptbereich (das Projekt selbst)",
@@ -4259,6 +4267,7 @@
       "mvmai_pub_branch_warn_title": "Dieser Chat gehört zum Branch {chat}",
       "mvmai_pub_branch_warn_text": "Dieser Chat gehört zu einem anderen Branch, der Ordner steht aber auf {now}. Branch dieses Chats:",
       "mvmai_pub_branch_warn_hint": "Klicke darauf, um den Ordner auf diesen Branch zu wechseln.",
+      "mvmai_pub_branch_warn_use_current": "… oder lege {branch} als Standard-Branch für diesen Chat fest.",
       "mvmai_pub_branch_ask_text": "Anderer Branch",
       "mvmai_pub_branch_ask_chat": "Branch des Chats",
       "mvmai_pub_branch_ask_now": "Ordner steht auf",
@@ -4274,6 +4283,8 @@
       "mvmai_pub_main_name_label": "Name des Hauptbereichs (optional; sonst „Haupt“)"
     },
     "es": {
+      "mvmai_pub_lock_to_branch": "Fijar a la rama:",
+      "mvmai_pub_invalid_locked_branch": "Introduce un nombre de rama de Git válido.",
       "mvmai_pub_section_title": "Secciones",
       "mvmai_pub_section_add": "+ Añadir sección",
       "mvmai_pub_section_name_label": "Nombre de la sección (por ejemplo Dev)",
@@ -4281,7 +4292,7 @@
       "mvmai_pub_section_description_label": "Descripción: para qué sirve esta sección",
       "mvmai_pub_section_remove": "Quitar sección",
       "mvmai_pub_section_remove_confirm": "¿Quitar esta sección? La carpeta en sí no se modifica.",
-      "mvmai_pub_section_hint": "El propio proyecto es la sección principal y un chat nuevo empieza ahí. Añade más secciones, cada una con su carpeta, descripción e instrucciones, por ejemplo Dev, Test y Production. Puedes cambiar de sección en cualquier chat y la IA sabe en cuál estás.",
+      "mvmai_pub_section_hint": "El propio proyecto es la sección principal y un chat nuevo empieza ahí de forma predeterminada. Añade más secciones, cada una con su carpeta, descripción e instrucciones, por ejemplo Dev, Test y Production. Puedes cambiar de sección en cualquier chat y la IA sabe en cuál estás.",
       "mvmai_pub_section_pick": "Sección",
       "mvmai_pub_section_empty": "Aún no hay secciones. El proyecto usa entonces su propia carpeta de arriba.",
       "mvmai_pub_project_general": "Sección principal (el propio proyecto)",
@@ -4299,6 +4310,7 @@
       "mvmai_pub_branch_warn_title": "Este chat es de la rama {chat}",
       "mvmai_pub_branch_warn_text": "Este chat pertenece a otra rama, pero la carpeta está en {now}. Rama del chat:",
       "mvmai_pub_branch_warn_hint": "Haz clic para cambiar la carpeta a esta rama.",
+      "mvmai_pub_branch_warn_use_current": "… o establece {branch} como rama predeterminada de este chat.",
       "mvmai_pub_branch_ask_text": "Otra rama",
       "mvmai_pub_branch_ask_chat": "Rama del chat",
       "mvmai_pub_branch_ask_now": "La carpeta está en",
@@ -4314,6 +4326,8 @@
       "mvmai_pub_main_name_label": "Nombre de la sección principal (opcional; si está vacío, «Principal»)"
     },
     "fr": {
+      "mvmai_pub_lock_to_branch": "Verrouiller sur la branche :",
+      "mvmai_pub_invalid_locked_branch": "Saisissez un nom de branche Git valide.",
       "mvmai_pub_section_title": "Sections",
       "mvmai_pub_section_add": "+ Ajouter une section",
       "mvmai_pub_section_name_label": "Nom de la section (par exemple Dev)",
@@ -4321,7 +4335,7 @@
       "mvmai_pub_section_description_label": "Description : à quoi sert cette section",
       "mvmai_pub_section_remove": "Supprimer la section",
       "mvmai_pub_section_remove_confirm": "Supprimer cette section ? Le dossier lui-même n'est pas modifié.",
-      "mvmai_pub_section_hint": "Le projet lui-même est la section principale et un nouveau chat y démarre. Ajoutez d'autres sections, chacune avec son dossier, sa description et ses instructions, par exemple Dev, Test et Production. Vous pouvez changer de section dans n'importe quel chat, et l'IA sait dans laquelle vous êtes.",
+      "mvmai_pub_section_hint": "Le projet lui-même est la section principale et un nouveau chat y démarre par défaut. Ajoutez d'autres sections, chacune avec son dossier, sa description et ses instructions, par exemple Dev, Test et Production. Vous pouvez changer de section dans n'importe quel chat, et l'IA sait dans laquelle vous êtes.",
       "mvmai_pub_section_pick": "Section",
       "mvmai_pub_section_empty": "Aucune section pour l'instant. Le projet utilise alors son propre dossier ci-dessus.",
       "mvmai_pub_project_general": "Section principale (le projet lui-même)",
@@ -4339,6 +4353,7 @@
       "mvmai_pub_branch_warn_title": "Cette conversation concerne la branche {chat}",
       "mvmai_pub_branch_warn_text": "Cette conversation appartient à une autre branche, mais le dossier est sur {now}. Branche de la conversation :",
       "mvmai_pub_branch_warn_hint": "Cliquez dessus pour passer le dossier sur cette branche.",
+      "mvmai_pub_branch_warn_use_current": "… ou définissez {branch} comme branche par défaut de cette conversation.",
       "mvmai_pub_branch_ask_text": "Autre branche",
       "mvmai_pub_branch_ask_chat": "Branche de la conversation",
       "mvmai_pub_branch_ask_now": "Le dossier est sur",
@@ -4354,6 +4369,8 @@
       "mvmai_pub_main_name_label": "Nom de la section principale (facultatif ; « Principale » si vide)"
     },
     "ja": {
+      "mvmai_pub_lock_to_branch": "ブランチを固定:",
+      "mvmai_pub_invalid_locked_branch": "有効な Git ブランチ名を入力してください。",
       "mvmai_pub_section_title": "セクション",
       "mvmai_pub_section_add": "+ セクションを追加",
       "mvmai_pub_section_name_label": "セクション名（例：Dev）",
@@ -4361,7 +4378,7 @@
       "mvmai_pub_section_description_label": "説明：このセクションの用途",
       "mvmai_pub_section_remove": "セクションを削除",
       "mvmai_pub_section_remove_confirm": "このセクションを削除しますか？フォルダ自体は変更されません。",
-      "mvmai_pub_section_hint": "プロジェクト自体がメインセクションで、新しいチャットはここから始まります。Dev、Test、Production のように、専用のフォルダ、説明、指示を持つセクションを追加できます。どのチャットでもセクションを切り替えられ、AI は現在のセクションを把握します。",
+      "mvmai_pub_section_hint": "プロジェクト自体がメインセクションで、新しいチャットは既定でここから始まります。Dev、Test、Production のように、専用のフォルダ、説明、指示を持つセクションを追加できます。どのチャットでもセクションを切り替えられ、AI は現在のセクションを把握します。",
       "mvmai_pub_section_pick": "セクション",
       "mvmai_pub_section_empty": "セクションはまだありません。その場合、プロジェクトは上の自身のフォルダを使います。",
       "mvmai_pub_project_general": "メインセクション（プロジェクト自体）",
@@ -4379,6 +4396,7 @@
       "mvmai_pub_branch_warn_title": "このチャットはブランチ {chat} 用です",
       "mvmai_pub_branch_warn_text": "このチャットは別のブランチ用ですが、フォルダーは {now} です。このチャットのブランチ：",
       "mvmai_pub_branch_warn_hint": "クリックするとフォルダーをこのブランチに切り替えます。",
+      "mvmai_pub_branch_warn_use_current": "…または {branch} をこのチャットの既定のブランチに設定します。",
       "mvmai_pub_branch_ask_text": "別のブランチ",
       "mvmai_pub_branch_ask_chat": "チャットのブランチ",
       "mvmai_pub_branch_ask_now": "フォルダーの現在のブランチ",
@@ -4394,6 +4412,8 @@
       "mvmai_pub_main_name_label": "メインセクション名（任意。空の場合は「メイン」）"
     },
     "pt-BR": {
+      "mvmai_pub_lock_to_branch": "Fixar na branch:",
+      "mvmai_pub_invalid_locked_branch": "Insira um nome de branch Git válido.",
       "mvmai_pub_section_title": "Seções",
       "mvmai_pub_section_add": "+ Adicionar seção",
       "mvmai_pub_section_name_label": "Nome da seção (por exemplo Dev)",
@@ -4401,7 +4421,7 @@
       "mvmai_pub_section_description_label": "Descrição: para que serve esta seção",
       "mvmai_pub_section_remove": "Remover seção",
       "mvmai_pub_section_remove_confirm": "Remover esta seção? A pasta em si não é alterada.",
-      "mvmai_pub_section_hint": "O próprio projeto é a seção principal, e um novo chat começa nela. Adicione mais seções, cada uma com sua pasta, descrição e instruções, por exemplo Dev, Test e Production. Você pode trocar de seção em qualquer chat, e a IA sabe em qual você está.",
+      "mvmai_pub_section_hint": "O próprio projeto é a seção principal, e por padrão, um novo chat começa nela. Adicione mais seções, cada uma com sua pasta, descrição e instruções, por exemplo Dev, Test e Production. Você pode trocar de seção em qualquer chat, e a IA sabe em qual você está.",
       "mvmai_pub_section_pick": "Seção",
       "mvmai_pub_section_empty": "Ainda não há seções. O projeto usa então a própria pasta acima.",
       "mvmai_pub_project_general": "Seção principal (o próprio projeto)",
@@ -4419,6 +4439,7 @@
       "mvmai_pub_branch_warn_title": "Este chat é do branch {chat}",
       "mvmai_pub_branch_warn_text": "Este chat pertence a outro branch, mas a pasta está em {now}. Branch do chat:",
       "mvmai_pub_branch_warn_hint": "Clique nele para mudar a pasta para este branch.",
+      "mvmai_pub_branch_warn_use_current": "… ou defina {branch} como a branch padrão deste chat.",
       "mvmai_pub_branch_ask_text": "Outro branch",
       "mvmai_pub_branch_ask_chat": "Branch do chat",
       "mvmai_pub_branch_ask_now": "A pasta está em",
@@ -4434,6 +4455,8 @@
       "mvmai_pub_main_name_label": "Nome da seção principal (opcional; se vazio, “Principal”)"
     },
     "ru": {
+      "mvmai_pub_lock_to_branch": "Закрепить за веткой:",
+      "mvmai_pub_invalid_locked_branch": "Введите допустимое имя ветки Git.",
       "mvmai_pub_section_title": "Разделы",
       "mvmai_pub_section_add": "+ Добавить раздел",
       "mvmai_pub_section_name_label": "Название раздела (например, Dev)",
@@ -4441,7 +4464,7 @@
       "mvmai_pub_section_description_label": "Описание: для чего нужен этот раздел",
       "mvmai_pub_section_remove": "Удалить раздел",
       "mvmai_pub_section_remove_confirm": "Удалить этот раздел? Сама папка не затрагивается.",
-      "mvmai_pub_section_hint": "Сам проект — основной раздел, и новый чат начинается в нём. Добавьте другие разделы, у каждого своя папка, описание и инструкции, например Dev, Test и Production. Раздел можно сменить в любом чате, и ИИ знает, в каком вы находитесь.",
+      "mvmai_pub_section_hint": "Сам проект — основной раздел, и по умолчанию новый чат начинается в нём. Добавьте другие разделы, у каждого своя папка, описание и инструкции, например Dev, Test и Production. Раздел можно сменить в любом чате, и ИИ знает, в каком вы находитесь.",
       "mvmai_pub_section_pick": "Раздел",
       "mvmai_pub_section_empty": "Разделов пока нет. Тогда проект использует собственную папку выше.",
       "mvmai_pub_project_general": "Основной раздел (сам проект)",
@@ -4459,6 +4482,7 @@
       "mvmai_pub_branch_warn_title": "Этот чат для ветки {chat}",
       "mvmai_pub_branch_warn_text": "Этот чат относится к другой ветке, а папка сейчас на {now}. Ветка чата:",
       "mvmai_pub_branch_warn_hint": "Нажмите, чтобы переключить папку на эту ветку.",
+      "mvmai_pub_branch_warn_use_current": "… или назначьте {branch} веткой по умолчанию для этого чата.",
       "mvmai_pub_branch_ask_text": "Другая ветка",
       "mvmai_pub_branch_ask_chat": "Ветка чата",
       "mvmai_pub_branch_ask_now": "Папка сейчас на",
@@ -4474,6 +4498,8 @@
       "mvmai_pub_main_name_label": "Название основного раздела (необязательно; если пусто — «Основной»)"
     },
     "zh-CN": {
+      "mvmai_pub_lock_to_branch": "锁定到分支：",
+      "mvmai_pub_invalid_locked_branch": "请输入有效的 Git 分支名称。",
       "mvmai_pub_section_title": "分区",
       "mvmai_pub_section_add": "+ 添加分区",
       "mvmai_pub_section_name_label": "分区名称（例如 Dev）",
@@ -4481,7 +4507,7 @@
       "mvmai_pub_section_description_label": "说明：此分区的用途",
       "mvmai_pub_section_remove": "移除分区",
       "mvmai_pub_section_remove_confirm": "移除此分区？文件夹本身不会被改动。",
-      "mvmai_pub_section_hint": "项目本身就是主分区，新聊天从这里开始。可以添加更多分区，每个分区都有自己的文件夹、说明和指令，例如 Dev、Test 和 Production。在任何聊天中都可以切换分区，AI 会知道你当前所在的分区。",
+      "mvmai_pub_section_hint": "项目本身就是主分区，新聊天默认从这里开始。可以添加更多分区，每个分区都有自己的文件夹、说明和指令，例如 Dev、Test 和 Production。在任何聊天中都可以切换分区，AI 会知道你当前所在的分区。",
       "mvmai_pub_section_pick": "分区",
       "mvmai_pub_section_empty": "还没有分区。此时项目使用上方自己的文件夹。",
       "mvmai_pub_project_general": "主分区（项目本身）",
@@ -4499,6 +4525,7 @@
       "mvmai_pub_branch_warn_title": "此聊天属于分支 {chat}",
       "mvmai_pub_branch_warn_text": "此聊天属于另一个分支，但文件夹当前在 {now}。此聊天的分支：",
       "mvmai_pub_branch_warn_hint": "点击它可将文件夹切换到该分支。",
+      "mvmai_pub_branch_warn_use_current": "…或将 {branch} 设为此聊天的默认分支。",
       "mvmai_pub_branch_ask_text": "另一个分支",
       "mvmai_pub_branch_ask_chat": "聊天的分支",
       "mvmai_pub_branch_ask_now": "文件夹当前在",

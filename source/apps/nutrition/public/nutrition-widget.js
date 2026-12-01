@@ -249,7 +249,7 @@
     function api(path, o) {
       o = o || {};
       const headers = Object.assign({ 'X-Pub-Token': token, 'Content-Type': 'application/json' }, o.headers || {});
-      return fetch(API + path, Object.assign({}, o, { headers })).then(async r => {
+      return (window.mvmAICredits?.fetch || fetch)(API + path, Object.assign({}, o, { headers })).then(async r => {
         if (r.status === 401 && opts.onNeedLogin) opts.onNeedLogin(root);
         const data = await r.json().catch(() => ({}));
         if (!r.ok) { const e = new Error(data.error || ('http_' + r.status)); e.status = r.status; throw e; }
@@ -509,11 +509,13 @@
       st.add = { day: st.today, tool: null, meal: meal || defaultMealId(), forMeal: false, q: '', foods: [], recent: true, online: [], onlineMsg: '', pick: null, amount: '', check: null, busy: false, msg: '', cart: [], combos: [] };
       st.view = 'add'; render(); runSearch();
     }
+    let searchSeq = 0;
     async function runSearch() {
       const a = st.add; if (!a) return;
+      const seq = ++searchSeq;
       try {
         const d = await api('/search?q=' + encodeURIComponent(a.q) + '&lang=' + encodeURIComponent(lang()) + '&meal=' + encodeURIComponent(a.meal));
-        if (st.add !== a) return;
+        if (st.add !== a || seq !== searchSeq) return;
         a.foods = d.foods; a.recent = !!d.recent; a.forMeal = !!d.for_meal; if (d.filters) st.filters = d.filters; if (d.share_default != null) st.shareDefault = !!d.share_default;
       } catch (e) {}
       if (st.add === a && !a.pick) render(true);
@@ -1119,6 +1121,8 @@
       const aid = active && active.id && w.contains(active) ? active.id : null;
       const pos = aid && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
       const sc = w.querySelector('.nu-body')?.scrollTop || 0;
+      // A search box being typed in keeps its own element, so a re-render never drops letters of a fast typist.
+      const keepInput = aid && (aid === 'nu-q' || aid === 'nu-rq') ? active : null;
       let body;
       if (!st.ready) body = st.error ? `<div class="nu-err">${esc(st.error)}</div>` : '<div class="nu-hint">…</div>';
       else if (st.view === 'add') body = addView();
@@ -1131,6 +1135,7 @@
         ${[['today', '🍽️'], ['history', '📅'], ['foods', '🍲'], ['goals', '🎯']].map(([k, ic]) => `<button class="nu-btn${st.tab === k ? ' on' : ''}" data-act="tab" data-tab="${k}">${ic} ${esc(t('nu_tab_' + k))}</button>`).join('')}</div>
         <button class="nu-btn" data-act="settings" title="${esc(t('nu_settings'))}">⚙️</button></div>` : '';
       w.innerHTML = `${bar}<div class="nu-body">${st.error && st.ready ? `<div class="nu-err">${esc(st.error)}</div>` : ''}${body}</div>${scanOverlay()}${st.details && st.view === 'main' ? detailsDialog() : ''}`;
+      if (keepInput) { const fresh = w.querySelector('#' + aid); if (fresh) fresh.replaceWith(keepInput); }
       const nb = w.querySelector('.nu-body'); if (nb) nb.scrollTop = sc;
       if (st.view === 'settings' && st.mealForm) mountMealPicker();
       if (st.view === 'add' && st.add && !st.add.pick) mountAddDay();
@@ -1278,7 +1283,7 @@
       const e = ev.target;
       if (e.id === 'nu-ai-text' && st.aiFood) { st.aiFood.text = e.value; }
       else if (e.id === 'nu-ai-note' && st.aiGoals) { st.aiGoals.note = e.value; }
-      else if (e.id === 'nu-q' && st.add) { st.add.q = e.value; st.add.online = []; st.add.onlineMsg = ''; clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); }
+      else if (e.id === 'nu-q' && st.add) { st.add.q = e.value; st.add.online = []; st.add.onlineMsg = ''; clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); }
       else if (e.id === 'nu-water' && st.add && st.add.pick) { st.add.pick.water = Math.max(0, Math.min(100, Number(e.value) || 0)); render(true); }
       else if (e.id === 'nu-count' && st.add && st.add.pick) { st.add.count = e.value; st.add.amount = String(rnd((Number(e.value) || 0) * pieceOf(st.add.pick), 1)); clearTimeout(searchTimer); searchTimer = setTimeout(() => { render(true); runCheck(); }, 250); }
       else if (e.id === 'nu-e-count') { const g = w.querySelector('#nu-e-amount'), p = Number(e.dataset.piece) || 0; if (g && p) g.value = rnd((Number(e.value) || 0) * p, 1); }
@@ -1348,7 +1353,7 @@
       st.rewardOffered = !!me.reward_offered; if (me.reward) st.reward = me.reward; st.ai = me.ai || { offered: false };
       if (me.rewarded && me.rewarded.length) {
         const sum = me.rewarded.reduce((s, r) => s + r.amount, 0), cur = me.rewarded[0].currency;
-        st.notice = t('nu_reward_added', { v: rnd(sum, 2) + (typeof cur === 'string' && cur ? ' ' + cur : '') });
+        st.notice = t('nu_reward_added', { v: rnd(sum, 2) + (typeof cur === 'string' && cur ? ' ' + cur : ''), d: me.rewarded.map(r => fmtDate(r.day)).join(', ') });
       }
     }
 

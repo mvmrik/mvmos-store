@@ -114,7 +114,7 @@
       o = o || {};
       const headers = Object.assign({ 'X-Pub-Token': this.token }, this.surfaceHeaders(), o.headers || {});
       if (o.body != null && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-      const r = await fetch(API + path, Object.assign({}, o, { headers }));
+      const r = await (window.mvmAICredits?.fetch || fetch)(API + path, Object.assign({}, o, { headers }));
       const data = await r.json().catch(() => ({}));
       if (r.status === 401 && this.opts.onNeedLogin) this.opts.onNeedLogin();
       if (!r.ok) { const e = new Error(data.error || ('http_' + r.status)); e.status = r.status; e.data = data; throw e; }

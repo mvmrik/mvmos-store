@@ -9,12 +9,12 @@
     "spreadsheet",
     "word processor"
   ],
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Text documents on A4 pages and spreadsheets in one file, with tables inside the text, formulas across tables and pages, and calculated values right in your sentences.",
   "entry": "main.js",
   "public_url": "/pub/mvmoffice/",
   "public_directory": true,
-  "min_core_version": "1.15.0",
+  "min_core_version": "1.32.1",
   "credit_features": [
     {
       "id": "ai_message",

@@ -30,11 +30,11 @@ import uuid
 from glob import glob
 
 import httpx
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-get_current_session = sys.modules["backend.auth"].get_current_session
+from backend.auth import get_current_session, require_admin
 
 router = APIRouter(prefix="/api/mvmai", tags=["mvmai"])
 
@@ -105,6 +105,71 @@ def _write_cfg(key: str, value) -> None:
     conn.close()
 
 
+def resolve_public_config(cfg: dict) -> dict:
+    """Apply the public provider and model, including an explicit tool default."""
+    out = dict(cfg)
+    if cfg.get("pub_provider"):
+        out["provider"] = cfg["pub_provider"]
+    if "pub_model" in cfg:
+        out["model"] = cfg["pub_model"] or ""
+    return out
+
+
+def _read_connections():
+    path = os.path.join(os.path.dirname(_DB_PATH), ".runtime", "connections.db")
+    if not os.path.isfile(path):
+        return []
+    with sqlite3.connect(path) as conn:
+        has_table = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='connections'").fetchone()
+        row = conn.execute("SELECT value FROM connections WHERE id=1").fetchone() if has_table else None
+        return json.loads(row[0]) if row else []
+
+
+@router.get("/connections")
+def get_connections(session=Depends(require_admin)):
+    premium = sys.modules.get("backend.premium")
+    module = premium.load_premium_backend("mvmai") if premium else None
+    enabled = bool(module and hasattr(module, "resolve_connection") and module.is_available())
+    return JSONResponse({"enabled": enabled, "connections": _read_connections() if enabled else []},
+                        headers={"Cache-Control": "private, no-store"})
+
+
+@router.put("/connections")
+def put_connections(entries: list[dict], session=Depends(require_admin)):
+    premium = sys.modules.get("backend.premium")
+    module = premium.load_premium_backend("mvmai") if premium else None
+    if not module or not hasattr(module, "validate_connections") or not module.is_available():
+        raise HTTPException(403, "premium_required")
+    hub = sys.modules["backend.apphub"]
+    try:
+        user_ids = {u["id"] for u in hub.get_users_by_ids(list({
+            uid for entry in entries for uid in entry.get("users", []) if isinstance(uid, str)
+        }))}
+        validated = module.validate_connections(entries, set(PROVIDERS) | {p["id"] for p in CLI_PROVIDERS},
+                                                set(_linux_accounts()) - {"root"}, user_ids)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(400, "invalid_connections") from exc
+    path = os.path.join(os.path.dirname(_DB_PATH), ".runtime", "connections.db")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
+    os.close(fd)
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS connections (id INTEGER PRIMARY KEY, value TEXT NOT NULL)")
+        conn.execute("INSERT OR REPLACE INTO connections VALUES (1, ?)", (json.dumps(validated),))
+    return {"ok": True}
+
+
+def resolve_connection(user_id=None, *, public=False, cfg=None) -> dict:
+    """Resolve the settings once for the authenticated Apps Hub profile."""
+    cfg = _read_cfg() if cfg is None else cfg
+    if user_id:
+        premium = sys.modules.get("backend.premium")
+        module = premium.load_premium_backend("mvmai") if premium else None
+        if module and hasattr(module, "resolve_connection") and module.is_available():
+            cfg = module.resolve_connection(cfg, user_id, _read_connections())
+    return resolve_public_config(cfg) if public else cfg
+
+
 # ── AI Projects (admin-only; never exposed through the generic, un-gated
 #    /api/plugins/mvmai/db proxy — a project's `path` is exactly what /exec
 #    scopes shell access to, so it gets its own admin-gated table) ─────────────
@@ -126,6 +191,8 @@ def _projects_db():
         conn.execute("ALTER TABLE ai_projects ADD COLUMN last_used_at REAL")
     if "main_name" not in cols:
         conn.execute("ALTER TABLE ai_projects ADD COLUMN main_name TEXT NOT NULL DEFAULT ''")
+    if "main_locked_branch" not in cols:
+        conn.execute("ALTER TABLE ai_projects ADD COLUMN main_locked_branch TEXT NOT NULL DEFAULT ''")
     if "remote" not in cols:
         conn.execute("ALTER TABLE ai_projects ADD COLUMN remote TEXT NOT NULL DEFAULT ''")
     # Sections: one project, several folders — each with its own description and instructions.
@@ -133,13 +200,16 @@ def _projects_db():
         "CREATE TABLE IF NOT EXISTS ai_project_sections ("
         "id TEXT PRIMARY KEY, project_id TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL DEFAULT '', "
         "description TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', "
-        "instructions_file TEXT NOT NULL DEFAULT '', is_default INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL DEFAULT 0)"
+        "instructions_file TEXT NOT NULL DEFAULT '', is_default INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL DEFAULT 0, "
+        "locked_branch TEXT NOT NULL DEFAULT '')"
     )
+    if "locked_branch" not in {row[1] for row in conn.execute("PRAGMA table_info(ai_project_sections)")}:
+        conn.execute("ALTER TABLE ai_project_sections ADD COLUMN locked_branch TEXT NOT NULL DEFAULT ''")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ai_project_sections_project ON ai_project_sections(project_id)")
     return conn
 
 
-_PROJECT_COLUMNS = "id, name, path, instructions, instructions_file, created_at, last_used_at, main_name, remote"
+_PROJECT_COLUMNS = "id, name, path, instructions, instructions_file, created_at, last_used_at, main_name, remote, main_locked_branch"
 
 
 def _load_remote(raw) -> dict | None:
@@ -185,7 +255,7 @@ def _remote_dir(remote: dict) -> tuple[list | None, str, dict | None]:
     return ssh_connections._ssh_base(row), directory, row
 
 
-_SECTION_COLUMNS = "id, name, path, description, instructions, instructions_file, is_default"
+_SECTION_COLUMNS = "id, name, path, description, instructions, instructions_file, is_default, locked_branch"
 
 
 def _sections_of(conn, project_id: str) -> list:
@@ -224,6 +294,20 @@ def _get_project(project_id: str):
     return project
 
 
+def _clean_locked_branch(value) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("invalid_locked_branch")
+    branch = value.strip()
+    if branch and (
+        len(branch) > 250 or branch.startswith("-") or branch == "HEAD" or "\x00" in branch
+        or subprocess.run(["git", "check-ref-format", "refs/heads/" + branch], capture_output=True).returncode
+    ):
+        raise ValueError("invalid_locked_branch")
+    return branch
+
+
 def _clean_sections(sections) -> list:
     """Validate the sections sent by the editor; the list replaces the stored one."""
     cleaned = []
@@ -246,6 +330,7 @@ def _clean_sections(sections) -> list:
             "description": str(raw.get("description") or "").strip()[:2000],
             "instructions": str(raw.get("instructions") or "").strip(),
             "instructions_file": _project_rules_file(raw.get("instructions_file"), path),
+            "locked_branch": _clean_locked_branch(raw.get("locked_branch")),
             "is_default": False,  # the project itself is the main section; no section is "the default"
             "position": position,
         })
@@ -257,9 +342,9 @@ def _save_sections(conn, project_id: str, sections: list) -> None:
     for x in sections:
         conn.execute(
             "INSERT INTO ai_project_sections (id, project_id, name, path, description, instructions, instructions_file, "
-            "is_default, position) VALUES (?,?,?,?,?,?,?,?,?)",
+            "is_default, position, locked_branch) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (x["id"], project_id, x["name"], x["path"], x["description"], x["instructions"],
-             x["instructions_file"], int(x["is_default"]), x["position"]),
+             x["instructions_file"], int(x["is_default"]), x["position"], x["locked_branch"]),
         )
 
 
@@ -287,9 +372,14 @@ def apply_section(project: dict | None, section_id: str | None = None) -> dict |
     return merged
 
 
+def locked_project_branch(project: dict) -> str:
+    section = project.get("active_section")
+    return (section.get("locked_branch") if section else project.get("main_locked_branch")) or ""
+
+
 def create_project(name: str, path: str = "", instructions: str = "", instructions_file: str = "",
                    sections: list | None = None, main_name: str = "", remote: dict | None = None,
-                   remote_owner: str | None = None) -> dict:
+                   remote_owner: str | None = None, *, main_locked_branch: str = "") -> dict:
     """A project's folder is optional — without one it's just a named group of
     chats sharing the same instructions, no file tree / git status / shell cwd."""
     name = (name or "").strip()
@@ -302,6 +392,7 @@ def create_project(name: str, path: str = "", instructions: str = "", instructio
             raise ValueError(f"Not a directory: {path}")
     instructions_file = _project_rules_file(instructions_file, path)
     cleaned = _clean_sections(sections)
+    main_locked_branch = _clean_locked_branch(main_locked_branch)
     remote_json = _clean_remote(remote, remote_owner)
     if remote_json:
         path = ""
@@ -310,8 +401,10 @@ def create_project(name: str, path: str = "", instructions: str = "", instructio
     now = int(used_at)
     with _projects_db() as conn:
         conn.execute(
-            "INSERT INTO ai_projects (id, name, path, created_at, instructions, instructions_file, last_used_at, main_name, remote) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (project_id, name, path, now, (instructions or "").strip(), instructions_file, used_at, (main_name or "").strip()[:80], remote_json),
+            "INSERT INTO ai_projects (id, name, path, created_at, instructions, instructions_file, last_used_at, main_name, remote, main_locked_branch) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (project_id, name, path, now, (instructions or "").strip(), instructions_file, used_at,
+             (main_name or "").strip()[:80], remote_json, main_locked_branch),
         )
         _save_sections(conn, project_id, cleaned)
     return _get_project(project_id)
@@ -337,7 +430,7 @@ def touch_project(project_id: str):
 def update_project(project_id: str, name: str = None, path: str = None,
                     instructions: str = None, instructions_file: str = None, sections: list | None = None,
                     main_name: str | None = None, remote: dict | None = None,
-                    remote_owner: str | None = None) -> dict:
+                    remote_owner: str | None = None, *, main_locked_branch: str | None = None) -> dict:
     """PATCH semantics: a field left as None is untouched; an empty string clears it."""
     project = _get_project(project_id)
     if not project:
@@ -363,6 +456,8 @@ def update_project(project_id: str, name: str = None, path: str = None,
         fields["remote"] = ""
     if main_name is not None:
         fields["main_name"] = main_name.strip()[:80]
+    if main_locked_branch is not None:
+        fields["main_locked_branch"] = _clean_locked_branch(main_locked_branch)
     if instructions is not None:
         fields["instructions"] = instructions.strip()
     if instructions_file is not None:
@@ -467,6 +562,18 @@ def project_context_block(project: dict) -> str:
             ]
     else:
         parts = [f"You are currently assisting within project '{project['name']}' (it has no working directory set)."]
+    locked_branch = locked_project_branch(project)
+    chat_branch = (project.get("chat_branch") or "").strip()
+    if locked_branch:
+        parts.append(f"The active section is locked to the git branch '{locked_branch}'. It is the branch for work in this section.")
+    elif chat_branch:
+        line = (f"This chat is assigned to the git branch '{chat_branch}'. If that branch exists in the project, "
+                "it is the main branch of this chat and the work here belongs to it.")
+        current = (project.get("current_branch") or "").strip()
+        if current and current != chat_branch:
+            line += (f" The folder is currently on branch '{current}', which is not the chat's branch; "
+                     "warn the user about it before changing anything.")
+        parts.append(line)
     _read_rules_file(parts, "Project", project.get("instructions_file"))
     instr_text = (project.get("instructions") or "").strip()
     if instr_text:
@@ -474,6 +581,8 @@ def project_context_block(project: dict) -> str:
     sections = project.get("sections") or []
     if sections:
         main = f"- {(project.get('main_name') or 'Main').strip()} (the main section, the project itself)" + (f": {project['base_path']}" if project.get("base_path") else (f": {project['path']}" if project.get("path") and not active else ""))
+        if project.get("main_locked_branch"):
+            main += f" (locked git branch: {project['main_locked_branch']})"
         if not active:
             main += " [ACTIVE in this chat]"
         lines = [main]
@@ -483,6 +592,8 @@ def project_context_block(project: dict) -> str:
                 line += f": {x['path']}"
             if x.get("description"):
                 line += f" — {x['description']}"
+            if x.get("locked_branch"):
+                line += f" (locked git branch: {x['locked_branch']})"
             if active and x["id"] == active["id"]:
                 line += " [ACTIVE in this chat]"
             else:
@@ -1039,6 +1150,7 @@ class ProjectCreateBody(BaseModel):
     instructions_file: str = ""
     sections: list | None = None
     main_name: str = ""
+    main_locked_branch: str = ""
     remote: dict | None = None
 
 
@@ -1049,6 +1161,7 @@ class ProjectUpdateBody(BaseModel):
     instructions_file: str | None = None
     sections: list | None = None
     main_name: str | None = None
+    main_locked_branch: str | None = None
     remote: dict | None = None
 
 
@@ -1065,7 +1178,7 @@ async def projects_create(body: ProjectCreateBody, x_pub_token: str = Header(def
         return JSONResponse({"error": "forbidden"}, status_code=403)
     try:
         project = create_project(body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name,
-                                 body.remote, remote_owner=session.get("effective_user"))
+                                 body.remote, remote_owner=session.get("effective_user"), main_locked_branch=body.main_locked_branch)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"project": project})
@@ -1077,7 +1190,7 @@ async def projects_update(project_id: str, body: ProjectUpdateBody, x_pub_token:
         return JSONResponse({"error": "forbidden"}, status_code=403)
     try:
         project = update_project(project_id, body.name, body.path, body.instructions, body.instructions_file, body.sections, body.main_name,
-                                 body.remote, remote_owner=session.get("effective_user"))
+                                 body.remote, remote_owner=session.get("effective_user"), main_locked_branch=body.main_locked_branch)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"project": project})
@@ -1446,6 +1559,17 @@ def _cli_search_path(home: str) -> str:
     return os.pathsep.join(dict.fromkeys(p for p in system_paths + env_paths + user_paths + nvm_paths if p))
 
 
+def _cli_environment(eu, home, *, personal=False):
+    if personal:
+        # A service-level API key or config-directory override would select
+        # another account even when the child runs under the right Linux UID.
+        env = {key: value for key, value in os.environ.items()
+               if key in {"LANG", "TERM", "TZ"} or key.startswith("LC_")}
+    else:
+        env = dict(os.environ)
+    return {**env, "HOME": home, "USER": eu, "LOGNAME": eu, "PATH": _cli_search_path(home)}
+
+
 def _which(cmd: str, home: str) -> str | None:
     try:
         return shutil.which(cmd, path=_cli_search_path(home))
@@ -1490,18 +1614,13 @@ def _cli_is_logged_in(provider: dict, cmd_bin: str, eu: str, home: str) -> bool 
         return False
 
 
-def _resolve_cli_runtime(provider: dict, explicit: str | None = None, persist: bool = False):
-    """Resolve the CLI executable and the OS account it runs as.
-
-    The account chosen for this CLI in the mvmAI settings (`cli_user_<id>`)
-    wins, so desktop and public-page chats always run as the same account no
-    matter who is logged in where. Without a choice, the mvmOS session's
-    account (`explicit`) is used, and when there is no session either (a pure
-    Apps Hub visitor) the chat runs as root. Nothing is detected or stored
-    automatically.
-    """
-    configured = _read_cfg().get(f"cli_user_{provider['id']}")
+def _resolve_cli_runtime(provider: dict, explicit: str | None = None, persist: bool = False, cfg: dict | None = None):
+    """Resolve the executable and account for the selected connection."""
+    cfg = _read_cfg() if cfg is None else cfg
+    configured = cfg.get(f"cli_user_{provider['id']}")
     if not (isinstance(configured, str) and configured in _linux_accounts()):
+        if cfg.get("_personal_connection"):
+            return None
         configured = None
     eu = configured or explicit or "root"
     users = _cli_user_candidates(eu)
@@ -1512,14 +1631,14 @@ def _resolve_cli_runtime(provider: dict, explicit: str | None = None, persist: b
     return (eu, _home_for(eu), own_bins.get(eu) or any_bin)
 
 
-def generate_image(prompt: str, aspect: str = "portrait", timeout: int = 240) -> dict:
+def generate_image(prompt: str, aspect: str = "portrait", timeout: int = 240, cfg=None) -> dict:
     """A picture for another app (see images.py): {"data", "mime", "backend"}.
     Raises images.ImageError. Runs outside public-app isolation, because the
     generator may start a CLI as the Linux account that is signed in to it."""
     from backend.app_isolation import release
     with release():
         from backend.apps.mvmai import images
-        return images.generate(sys.modules[__name__], prompt, aspect, timeout)
+        return images.generate(sys.modules[__name__], prompt, aspect, timeout, cfg=cfg)
 
 
 def image_listing() -> dict:
@@ -1529,12 +1648,12 @@ def image_listing() -> dict:
         return images.listing(sys.modules[__name__])
 
 
-def image_status() -> dict:
+def image_status(cfg=None) -> dict:
     """{"available": bool, "backend": id or None} — whether a generator is ready."""
     from backend.app_isolation import release
     with release():
         from backend.apps.mvmai import images
-        return images.status(sys.modules[__name__])
+        return images.status(sys.modules[__name__], cfg=cfg)
 
 
 def _read_cli_usage(provider: str, user: str, home: str, cmd_bin: str,
@@ -1683,12 +1802,13 @@ async def _run_cli_chat(
     cli_resume: dict | None = None,
     output_callback=None,
     native_compact: bool = False,
+    cfg: dict | None = None,
 ):
     images = images or []
     provider = next((p for p in CLI_PROVIDERS if p["id"] == body.provider_id), None)
     if not provider:
         return JSONResponse({"error": f"Unknown CLI provider: {body.provider_id}"}, status_code=400)
-    runtime = await asyncio.to_thread(_resolve_cli_runtime, provider, (session or {}).get("effective_user"), persist=True)
+    runtime = await asyncio.to_thread(_resolve_cli_runtime, provider, (session or {}).get("effective_user"), persist=True, cfg=cfg)
     if not runtime:
         return JSONResponse({"error": f"'{provider['cmd']}' not found in PATH"}, status_code=400)
     eu, home, cmd_bin = runtime
@@ -1975,7 +2095,7 @@ async def _run_cli_chat(
             proc = await asyncio.to_thread(
                 _run_turn_process,
                 _wrap_as_user(cmd, eu), input=stdin_input, capture_output=True, text=True, timeout=cli_timeout, cwd=effective_dir, output_callback=output_callback,
-                env={**os.environ, "HOME": home, "USER": eu, "LOGNAME": eu, "PATH": _cli_search_path(home), **extra_env},
+                env={**_cli_environment(eu, home, personal=bool(cfg and cfg.get("_personal_connection"))), **extra_env},
             )
         raw_out = proc.stdout.strip()
         if native_compact:

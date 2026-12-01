@@ -628,7 +628,7 @@
     function bindPool(){pool.onStatusChange(function(){if(activeTab==='relays'&&!stack.length)renderRelayList()})}
     bindPool();
 
-    function api(path,options){options=options||{};var h=Object.assign({'X-Pub-Token':token,'Content-Type':'application/json'},options.headers||{});return fetch(API+path,Object.assign({},options,{headers:h})).then(async function(r){var d=await r.json().catch(function(){return{}});if(r.status===401&&opts.onNeedLogin)opts.onNeedLogin();if(!r.ok)throw new Error(d.error||'error');return d})}
+    function api(path,options){options=options||{};var h=Object.assign({'X-Pub-Token':token,'Content-Type':'application/json'},options.headers||{});return (window.mvmAICredits?.fetch || fetch)(API+path,Object.assign({},options,{headers:h})).then(async function(r){var d=await r.json().catch(function(){return{}});if(r.status===401&&opts.onNeedLogin)opts.onNeedLogin();if(!r.ok)throw new Error(d.error||'error');return d})}
     // Not extractable: the session is stored as this CryptoKey object itself, so
     // there is never a moment where the raw AES material exists as bytes in the page.
     async function derive(password,salt,iterations){var raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes(salt),iterations:iterations,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
@@ -2390,7 +2390,7 @@
       if(text)chat.messages.push({role:'user',content:text});
       chat.busy=true;chat.error='';renderAiChat();
       try{
-        var r=await fetch(API+'/ai/chat',{method:'POST',headers:{'X-Pub-Token':token,'Content-Type':'application/json'},
+        var r=await (window.mvmAICredits?.fetch || fetch)(API+'/ai/chat',{method:'POST',headers:{'X-Pub-Token':token,'Content-Type':'application/json'},
           body:JSON.stringify({chat_id:chat.chatId,mode:chat.mode,note:chat.note,text:text||null,lang:translateTargetLang()})});
         var d=await r.json().catch(function(){return{}});
         if(!r.ok||d.error)throw new Error(d.error||'error');

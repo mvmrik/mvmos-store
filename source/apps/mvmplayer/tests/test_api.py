@@ -125,8 +125,18 @@ class PlayerTests(unittest.TestCase):
         premium=importlib.util.module_from_spec(spec);spec.loader.exec_module(premium)
         premium._base=lambda:self.mod
         charges=[];refunds=[]
-        hub=types.SimpleNamespace(credits_available=lambda:True,get_credit_feature_price=lambda *a:3,get_credit_balance=lambda uid:99,
-            charge_credit_feature=lambda *a:charges.append(a),grant_credits=lambda *a:refunds.append(a))
+        def credit_api(app, method, *args, units=1):
+            self.assertEqual(app, 'mvmai')
+            if method == 'credit_quote':
+                return {'price': 3, 'total': 3 * units, 'balance': 99}
+            if method == 'credit_charge':
+                charges.append(units)
+                return 3 * units
+            if method == 'credit_refund':
+                refunds.append(args)
+            elif method != 'credit_check':
+                self.fail(method)
+        hub=types.SimpleNamespace(call_app_api=credit_api)
         premium._hub=lambda:hub
         class Immediate:
             def __init__(self,target,args,**kwargs):self.target,self.args=target,args
@@ -152,8 +162,18 @@ class PlayerTests(unittest.TestCase):
         premium=importlib.util.module_from_spec(spec);spec.loader.exec_module(premium)
         premium._base=lambda:self.mod
         charges=[];refunds=[]
-        hub=types.SimpleNamespace(credits_available=lambda:True,get_credit_feature_price=lambda *a:2,get_credit_balance=lambda uid:99,
-            charge_credit_feature=lambda *a:charges.append(a),grant_credits=lambda *a:refunds.append(a))
+        def credit_api(app, method, *args, units=1):
+            self.assertEqual(app, 'mvmai')
+            if method == 'credit_quote':
+                return {'price': 2, 'total': 2 * units, 'balance': 99}
+            if method == 'credit_charge':
+                charges.append(units)
+                return 2 * units
+            if method == 'credit_refund':
+                refunds.append(args)
+            elif method != 'credit_check':
+                self.fail(method)
+        hub=types.SimpleNamespace(call_app_api=credit_api)
         premium._hub=lambda:hub
         class Immediate:
             def __init__(self,target,args,**kwargs):self.target,self.args=target,args
@@ -169,13 +189,13 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual(self.pub('POST','/media/'+mid+'/translate/quote',json=body).json()['segments'],3)
             failed=self.pub('POST','/media/'+mid+'/translate',json=body).json()['id']
             self.assertEqual(self.pub('GET','/translate/'+failed).json()['status'],'failed')
-            self.assertEqual(len(charges),3);self.assertEqual(refunds[-1][2],2)
+            self.assertEqual(charges,[3]);self.assertEqual(refunds[-1][2],2)
             quote=self.pub('POST','/media/'+mid+'/translate/quote',json=body).json()
             self.assertEqual((quote['segments'],quote['resumed'],quote['total']),(1,2,2))
             before=len(calls)
             job=self.pub('POST','/media/'+mid+'/translate',json=body).json()['id']
             self.assertEqual(self.pub('GET','/translate/'+job).json()['status'],'done')
-            self.assertEqual(len(charges),4);self.assertEqual(len(calls)-before,1)
+            self.assertEqual(charges,[3,1]);self.assertEqual(len(calls)-before,1)
 
     def test_simkl_series_seasons_marks_and_watchlist(self):
         self.key='A'*32;self.mod.simkl.resolver=lambda uid:self.key;self.mod.simkl.save_token('a','T'*20,'A'*32)

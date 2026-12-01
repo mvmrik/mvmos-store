@@ -342,7 +342,7 @@ async def ai_status(request: Request, x_pub_token: Optional[str] = Header(None))
     surface = _surface(request)
     info = {"premium": module is not None, "ready": ready, "enabled": bool(module and module.enabled(surface))}
     if module is not None and info["enabled"]:
-        info["images"] = bool(ready and module.images_enabled(surface) and module.images_ready())
+        info["images"] = bool(ready and module.images_enabled(surface) and module.images_ready(user["id"]))
         info["credits"] = module.credits(user["id"])
     return JSONResponse(info, headers={"Cache-Control": "no-store"})
 

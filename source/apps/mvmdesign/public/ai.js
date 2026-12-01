@@ -21,7 +21,7 @@
     async request(path, body) {
       const token = this.public ? this.token : localStorage.getItem('apphub_token');
       if (this.public && token !== localStorage.getItem('apphub_token')) throw Error('loginRequired');
-      const response = await fetch(window.asset((this.public ? '/pub/mvmdesign' : '/api/apps/mvmdesign') + '/ai/' + path), {
+      const response = await (window.mvmAICredits?.fetch || fetch)(window.asset((this.public ? '/pub/mvmdesign' : '/api/apps/mvmdesign') + '/ai/' + path), {
         method: body === undefined ? 'GET' : 'POST', cache:'no-store',
         headers: {'Content-Type':'application/json','X-MvmDesign':'1', ...(token ? {'X-Pub-Token':token} : {})},
         ...(body === undefined ? {} : {body:JSON.stringify(body)})

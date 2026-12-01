@@ -100,7 +100,7 @@ function mount(host,options={}){
  function toast(message){toastNode.textContent=message;toastNode.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastNode.hidden=true,4500)}
  function explain(detail){return typeof detail==='string'&&window.MP_I18N.en[detail]?t(detail):t('error')}
  async function api(path,method='GET',body,admin=false){
-  const r=await fetch((admin?adminBase:base)+path,{method,headers:{'X-Pub-Token':token(),...(body!==undefined?{'Content-Type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+  const r=await (window.mvmAICredits?.fetch || fetch)((admin?adminBase:base)+path,{method,headers:{'X-Pub-Token':token(),...(body!==undefined?{'Content-Type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body)});
   if(!r.ok){let d={};try{d=await r.json()}catch{}if(r.status===401&&!admin)options.onNeedLogin?.();throw Error(explain(d.detail))}
   return r.json();
  }

@@ -15,7 +15,8 @@ const minutes = (sec, c) => {
   const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
   return d ? `${d} ${c.t('ap_unit_d')} ${h} ${c.t('ap_unit_h')}` : h ? `${h} ${c.t('ap_unit_h')} ${m} ${c.t('ap_unit_min')}` : `${Math.max(1, m)} ${c.t('ap_unit_min')}`;
 };
-const avgWear = u => u.wear.reduce((a, b) => a + b, 0) / u.wear.length;
+const tyreWear = set => Math.max(...set.wear);
+const target = (field, value) => `[data-${field}="${CSS.escape(String(value))}"]`;
 
 // What a level does, in the numbers of the ap_fx_<role> texts (the same formulas as the staff screen)
 const wxHalf = lv => Math.round(Math.max(0, Math.min(100, 1.2 * (100 - lv))) / 2);
@@ -28,66 +29,77 @@ function reports(c) {
   const { G, t } = c, S = G.specialists || {}, M = S.members || {}, team = G.team, d = G.driver;
   const carName = car => c.carName(car);
   const go = (label, run) => ({ label, run });
-  const to = (label, screen) => go(label, () => c.go(screen));
-  const staff = (label, tab) => go(label, () => c.openStaff(tab));
+  const to = (label, screen, selector) => go(label, () => c.go(screen, selector));
+  const staff = (label, tab, selector) => go(label, () => c.openStaff(tab, selector));
+  const specialist = role => staff('ap_specialists', 'specialists', target('specialist-role', role));
+  const specialistTraining = member => staff('ap_train', 'specialists', '[data-staff-train]' + target('member', member.id));
+  const pilot = (id, selector, label = 'ap_pilots') => id
+    ? go(label, () => c.openPilot(id, selector))
+    : staff('ap_pilots', 'pilots', '[data-training-hall]');
+  const garage = (car, selector) => go('ap_tab_garage', () => c.openCar(car.id, selector));
+  const crewAt = (car, selector, label = 'ap_pit_crew') => go(label, () => c.openCrew(car.id, selector));
+  const exercise = skill => G.games.find(g => (c.gameSkills[g] || []).includes(skill));
   const items = {}, say = (who, sev, icon, text, act) => (items[who] = items[who] || []).push({ sev, icon, text, act });
 
   const daily = (S.daily || 0) + Object.values(G.crew?.cars || {}).reduce((a, x) => a + (x.daily || 0), 0) + team.pilots.reduce((a, p) => a + (p.salary || 0), 0);
   const income = G.career?.sponsor_base || 0;
 
   // ── the manager: the sponsors (the money itself is on the finance screen) ──
-  const sponsors = to('ap_finances', 'finance');
-  if (!(income > 0)) say('manager', 1, '🤝', t('ap_hm_sponsor_none'), sponsors);
-  else say('manager', income >= daily ? 0 : 1, '🤝', t('ap_hm_sponsor_ok', { income: c.money(income), costs: c.money(daily) }), sponsors);
+  const sponsorOffers = to('ap_sp_offers', 'finance', '[data-sponsor-offers]');
+  if (!(income > 0)) say('manager', 1, '🤝', t('ap_hm_sponsor_none'), sponsorOffers);
+  else say('manager', income >= daily ? 0 : 1, '🤝', t('ap_hm_sponsor_ok', { income: c.money(income), costs: c.money(daily) }),
+    income >= daily ? to('ap_sponsors', 'finance', '[data-sponsor-contracts]') : sponsorOffers);
 
   // ── the strategist: the tyres ──
-  const live = (G.warehouse?.tyres || []).filter(u => Math.max(...u.wear) < WEAR_LIMIT), cars = team.cars.length;
-  const nearly = live.filter(u => Math.max(...u.wear) >= NEAR_WORN).length;
-  const warehouse = to('ap_tab_warehouse', 'warehouse');
-  if (live.length < cars) say('strategist', 2, '🛞', t('ap_hm_tyres_few', { n: live.length, m: cars }), warehouse);
+  const live = (G.warehouse?.tyres || []).filter(u => tyreWear(u) < WEAR_LIMIT), cars = team.cars.length;
+  const nearly = live.filter(u => tyreWear(u) >= NEAR_WORN).length;
+  const worstSet = live.reduce((worst, set) => !worst || tyreWear(set) > tyreWear(worst) ? set : worst, null);
+  const tyres = set => go('ap_tyres', () => c.openTyres(false, set ? target('ui-key', 'tyre-' + set.id) : '[data-warehouse-stock]'));
+  const buyTyres = go('ap_wh_cart', () => c.openTyres(true, '.ap-cartlist'));
+  if (live.length < cars) say('strategist', 2, '🛞', t('ap_hm_tyres_few', { n: live.length, m: cars }), buyTyres);
   else {
     const rec = M.strategist ? c.recCompound() : null;
-    say('strategist', 0, '🛞', rec ? t('ap_hm_tyres_ok_rec', { n: live.length, m: cars, compound: t('ap_c_' + rec) }) : t('ap_hm_tyres_ok', { n: live.length, m: cars }), warehouse);
+    say('strategist', 0, '🛞', rec ? t('ap_hm_tyres_ok_rec', { n: live.length, m: cars, compound: t('ap_c_' + rec) }) : t('ap_hm_tyres_ok', { n: live.length, m: cars }), tyres(live.find(u => u.compound === rec)));
   }
   if (live.length) {
     const sets = {}; live.forEach(u => { sets[u.compound] = (sets[u.compound] || 0) + 1; });
-    const worst = Math.max(...live.map(u => Math.max(...u.wear)));
-    say('strategist', 0, '🛞', t('ap_hm_tyres_sets', { list: Object.entries(sets).map(([k, n]) => `${t('ap_c_' + k)} ${n}`).join(', '), pct: Math.round(worst * 100) }), warehouse);
+    say('strategist', 0, '🛞', t('ap_hm_tyres_sets', { list: Object.entries(sets).map(([k, n]) => `${t('ap_c_' + k)} ${n}`).join(', '), pct: Math.round(tyreWear(worstSet) * 100) }), tyres(worstSet));
   }
-  if (nearly) say('strategist', 1, '🛞', t('ap_hm_tyres_worn', { n: nearly }), warehouse);
+  if (nearly) say('strategist', 1, '🛞', t('ap_hm_tyres_worn', { n: nearly }), buyTyres);
 
   // ── the chief mechanic: the laboratory and the worn parts ──
-  const L = G.lab || {}, lab = to('ap_tab_lab', 'lab');
-  if (L.research?.status === 'ready') say('mechanic', 2, '🔬', t('ap_hm_lab_ready'), lab);
-  else if (L.research) say('mechanic', 0, '🔬', t('ap_hm_lab_running', { part: t('ap_part_' + L.research.part), time: minutes(L.research.done_at - L.now, c) }), lab);
-  else say('mechanic', 1, '🔬', t('ap_hm_lab_idle'), lab);
+  const L = G.lab || {};
+  const lab = (part, selector) => go('ap_tab_lab', () => c.openLab(part, selector));
+  if (L.research?.status === 'ready') say('mechanic', 2, '🔬', t('ap_hm_lab_ready'), lab(L.research.part, '[data-rdecide="accept"]'));
+  else if (L.research) say('mechanic', 0, '🔬', t('ap_hm_lab_running', { part: t('ap_part_' + L.research.part), time: minutes(L.research.done_at - L.now, c) }), lab(L.research.part, '[data-lab-research]'));
+  else say('mechanic', 1, '🔬', t('ap_hm_lab_idle'), lab(null, '[data-lab-parts] h2'));
   team.cars.forEach(car => {
-    const worn = Object.entries(car.parts || {}).filter(([, w]) => w >= PART_WORN).sort((a, b) => b[1] - a[1]);
-    if (worn.length) say('mechanic', worn[0][1] >= NEAR_WORN ? 2 : 1, '🔧', t('ap_hm_parts_worn', { car: carName(car), list: worn.map(([k, w]) => `${t('ap_part_' + k)} ${Math.round((1 - w) * 100)}%`).join(', ') }), to('ap_tab_garage', 'garage'));
+    const parts = Object.entries(car.parts || {}).sort((a, b) => b[1] - a[1]);
+    const worn = parts.filter(([, w]) => w >= PART_WORN);
+    if (worn.length) say('mechanic', worn[0][1] >= NEAR_WORN ? 2 : 1, '🔧', t('ap_hm_parts_worn', { car: carName(car), list: worn.map(([k, w]) => `${t('ap_part_' + k)} ${Math.round((1 - w) * 100)}%`).join(', ') }), garage(car, target(worn[0][1] >= .999 ? 'replace-part' : 'part', worn[0][0])));
     else {
-      const top = Object.entries(car.parts || {}).sort((a, b) => b[1] - a[1])[0];
-      if (top) say('mechanic', 0, '🔧', t('ap_hm_parts_ok', { car: carName(car), part: t('ap_part_' + top[0]), pct: Math.round((1 - top[1]) * 100) }), to('ap_tab_garage', 'garage'));
+      const top = parts[0];
+      if (top) say('mechanic', 0, '🔧', t('ap_hm_parts_ok', { car: carName(car), part: t('ap_part_' + top[0]), pct: Math.round((1 - top[1]) * 100) }), garage(car, target('car-part', top[0])));
     }
   });
   team.cars.forEach(car => {
     const crew = G.crew?.cars?.[car.id]; if (!crew) return;
-    const slots = Object.entries(crew.members), empty = slots.filter(([, m]) => !m).length;
-    if (empty) say('mechanic', 1, '🛠️', t('ap_hm_crew_empty', { car: carName(car), n: empty, m: slots.length }), staff('ap_pit_crew', 'crew'));
+    const slots = Object.entries(crew.members), empty = slots.filter(([, m]) => !m);
+    if (empty.length) say('mechanic', 1, '🛠️', t('ap_hm_crew_empty', { car: carName(car), n: empty.length, m: slots.length }), crewAt(car, target('crew-position', empty[0][0])));
     else {
       const weak = slots.slice().sort((a, b) => a[1].level - b[1].level)[0];
-      if (weak) say('mechanic', 0, '🛠️', t('ap_hm_crew_train', { car: carName(car), name: personName(c, weak[1]), pos: t('ap_pos_' + weak[0]), level: Math.round(weak[1].level) }), staff('ap_pit_crew', 'crew'));
+      if (weak) say('mechanic', 0, '🛠️', t('ap_hm_crew_train', { car: carName(car), name: personName(c, weak[1]), pos: t('ap_pos_' + weak[0]), level: Math.round(weak[1].level) }), crewAt(car, '[data-crew-train]' + target('member', weak[1].id), 'ap_train'));
     }
   });
 
 
   // ── the driver coach: the weakest skill of the pilot ──
-  if (M.coach && d.has_driver) {
+  if (M.coach && d.has_driver && G.skills?.length) {
     const hall = c.hall(), skills = G.skills.map(k => [k, d.skills[k]]).sort((a, b) => a[1] - b[1]);
-    const [weak, value] = skills[0], game = G.games.find(g => (c.gameSkills[g] || []).includes(weak));
-    const pilots = staff('ap_pilots', 'pilots');
-    if (d.energy < TIRED) say('coach', 1, '🎓', t('ap_hm_coach_rest', { name: personName(c, d), e: Math.floor(d.energy) }), pilots);
-    else if (!hall.remaining) say('coach', 0, '🎓', t('ap_hm_coach_wait'), pilots);
-    else if (game) say('coach', 1, '🎓', t('ap_hm_coach_train', { name: personName(c, d), skill: t('ap_k_' + weak), v: value.toFixed(1), game: t('ap_tr_' + game), n: hall.remaining }), pilots);
+    const [weak, value] = skills[0], game = exercise(weak);
+    if (d.energy < TIRED) say('coach', 1, '🎓', t('ap_hm_coach_rest', { name: personName(c, d), e: Math.floor(d.energy) }), pilot(d.pilot_id, '[data-driver-energy]'));
+    else if (!hall.remaining) say('coach', 0, '🎓', t('ap_hm_coach_wait'), pilot(d.pilot_id, '[data-training-hall]'));
+    else if (game) say('coach', 1, '🎓', t('ap_hm_coach_train', { name: personName(c, d), skill: t('ap_k_' + weak), v: value.toFixed(1), game: t('ap_tr_' + game), n: hall.remaining }), pilot(d.pilot_id, target('training-game', game), 'ap_train'));
   }
 
   // ── the race engineer: where a test run would teach the team the most ──
@@ -95,44 +107,47 @@ function reports(c) {
     const usable = G.tracks.filter(x => x.usable);
     const fresh = usable.filter(x => !(x.bests?.runs)).sort((a, b) => (a.own ? -1 : 0) - (b.own ? -1 : 0))[0];
     const gap = usable.filter(x => x.bests?.best != null && x.bests?.record != null).map(x => [x, x.bests.best - x.bests.record]).sort((a, b) => b[1] - a[1])[0];
-    say('engineer', 0, '📐', t('ap_hm_test_count', { n: usable.filter(x => x.bests?.runs).length, m: usable.length }), to('ap_tab_team', 'team'));
-    if (fresh) say('engineer', 1, '📐', t('ap_hm_test_new', { track: c.trackName(fresh.id) }), go('ap_open', () => c.openTrack(fresh.id)));
-    else if (gap && gap[1] > .05) say('engineer', 1, '📐', t('ap_hm_test_gap', { track: c.trackName(gap[0].id), gap: gap[1].toFixed(1) }), go('ap_open', () => c.openTrack(gap[0].id)));
-    else say('engineer', 0, '📐', t('ap_hm_test_ok'), to('ap_tab_team', 'team'));
+    const circuits = go('ap_circuits', c.openCircuits);
+    const practice = track => go('ap_practice', () => c.openTrack(track.id, '#ap-laps'));
+    say('engineer', 0, '📐', t('ap_hm_test_count', { n: usable.filter(x => x.bests?.runs).length, m: usable.length }), circuits);
+    if (fresh) say('engineer', 1, '📐', t('ap_hm_test_new', { track: c.trackName(fresh.id) }), practice(fresh));
+    else if (gap && gap[1] > .05) say('engineer', 1, '📐', t('ap_hm_test_gap', { track: c.trackName(gap[0].id), gap: gap[1].toFixed(1) }), practice(gap[0]));
+    else say('engineer', 0, '📐', t('ap_hm_test_ok'), circuits);
   }
 
   // ── the team doctor: tired people ──
   const tired = team.pilots.filter(p => p.energy < TIRED && p.id !== d.pilot_id);
-  tired.forEach(p => say('doctor', 1, '🩺', t('ap_hm_energy_low', { name: personName(c, p), e: Math.floor(p.energy) }), staff('ap_pilots', 'pilots')));
-  const lows = [[personName(c, d), d.energy], ...team.pilots.map(p => [personName(c, p), p.energy])].sort((a, b) => a[1] - b[1])[0];
-  if (lows) say('doctor', 0, '🩺', t('ap_hm_energy_min', { name: lows[0], e: Math.floor(lows[1]) }), staff('ap_pilots', 'pilots'));
-  if (!tired.length) say('doctor', 0, '🩺', t('ap_hm_energy_ok'), staff('ap_pilots', 'pilots'));
+  const energy = p => pilot(p?.pilot_id || p?.id, '[data-driver-energy]');
+  tired.forEach(p => say('doctor', 1, '🩺', t('ap_hm_energy_low', { name: personName(c, p), e: Math.floor(p.energy) }), energy(p)));
+  const lowest = (d.has_driver ? [d, ...team.pilots] : team.pilots).reduce((a, p) => !a || p.energy < a.energy ? p : a, null);
+  if (lowest) say('doctor', 0, '🩺', t('ap_hm_energy_min', { name: personName(c, lowest), e: Math.floor(lowest.energy) }), energy(lowest));
+  if (!tired.length) say('doctor', 0, '🩺', t('ap_hm_energy_ok'), energy(lowest));
 
   // ── the meteorologist and the scout: what their level lets the team see ──
   if (M.meteorologist) {
     const half = wxHalf(M.meteorologist.level);
-    if (half < 30) say('meteorologist', 0, '🌦️', t('ap_hm_wx_short_on'), staff('ap_specialists', 'specialists'));
-    else say('meteorologist', 1, '🌦️', t('ap_hm_wx_short_off'), staff('ap_specialists', 'specialists'));
+    const forecast = c.pilotOk && c.weatherTrack ? go('ap_weather_title', () => c.openTrack(c.weatherTrack, '[data-practice-weather]')) : specialist('meteorologist');
+    if (half < 30) say('meteorologist', 0, '🌦️', t('ap_hm_wx_short_on'), forecast);
+    else say('meteorologist', 1, '🌦️', t('ap_hm_wx_short_off'), specialistTraining(M.meteorologist));
   }
-  if (M.scout) say('scout', 0, '🔭', t('ap_hm_scout_market', { n: (G.career?.offers || []).length }), staff('ap_pilots', 'pilots'));
+  if (M.scout) say('scout', 0, '🔭', t('ap_hm_scout_market', { n: (G.career?.offers || []).length }), go('ap_recruit_title', c.openMarket));
 
   // ── the pilots: who drives what, how rested they are, where the active pilot is strong and weak ──
-  const pilots = staff('ap_pilots', 'pilots');
-  team.cars.forEach(car => { if (!car.pilot_id) say('pilots', 2, '🏎️', t('ap_hm_pilot_nocar', { car: carName(car) }), to('ap_tab_garage', 'garage')); });
+  team.cars.forEach(car => { if (!car.pilot_id) say('pilots', 2, '🏎️', t('ap_hm_pilot_nocar', { car: carName(car) }), garage(car, '#ap-assignment-pilot')); });
   team.pilots.forEach(p => {
     const car = team.cars.find(x => x.pilot_id === p.id);
-    say('pilots', 0, '🧑‍✈️', car ? t('ap_hm_pilot_car', { name: personName(c, p), car: carName(car), overall: p.overall, e: Math.floor(p.energy) }) : t('ap_hm_pilot_reserve', { name: personName(c, p), overall: p.overall, e: Math.floor(p.energy) }), pilots);
+    say('pilots', 0, '🧑‍✈️', car ? t('ap_hm_pilot_car', { name: personName(c, p), car: carName(car), overall: p.overall, e: Math.floor(p.energy) }) : t('ap_hm_pilot_reserve', { name: personName(c, p), overall: p.overall, e: Math.floor(p.energy) }), pilot(p.id, '.ap-who'));
   });
   if (d.has_driver && G.skills?.length) {
     const sk = G.skills.map(k => [k, d.skills[k]]).sort((a, b) => a[1] - b[1]), weak = sk[0], best = sk[sk.length - 1];
-    say('pilots', 0, '📊', t('ap_hm_pilot_skills', { name: personName(c, d), best: t('ap_k_' + best[0]), bv: best[1].toFixed(1), weak: t('ap_k_' + weak[0]), wv: weak[1].toFixed(1) }), pilots);
+    say('pilots', 0, '📊', t('ap_hm_pilot_skills', { name: personName(c, d), best: t('ap_k_' + best[0]), bv: best[1].toFixed(1), weak: t('ap_k_' + weak[0]), wv: weak[1].toFixed(1) }), pilot(d.pilot_id, target('train-skill', weak[0])));
   }
-  if (!M.coach) say('pilots', 1, '🎓', t('ap_hm_pilot_nocoach'), staff('ap_specialists', 'specialists'));
+  if (!M.coach) say('pilots', 1, '🎓', t('ap_hm_pilot_nocoach'), specialist('coach'));
 
   // ── every specialist: their own training ──
   const need = S.train_energy || 30;
   Object.values(M).filter(Boolean).forEach(m => {
-    if (m.energy >= need && m.headroom > .5) say(m.role, 1, '🎯', t('ap_hm_spec_train', { name: personName(c, m), role: t('ap_role_' + m.role), level: Math.round(m.level), n: Math.round(m.headroom) }), staff('ap_specialists', 'specialists'));
+    if (m.energy >= need && m.headroom > .5) say(m.role, 1, '🎯', t('ap_hm_spec_train', { name: personName(c, m), role: t('ap_role_' + m.role), level: Math.round(m.level), n: Math.round(m.headroom) }), specialistTraining(m));
   });
 
   const out = [{ role: 'pilots', items: items.pilots || [] }];
@@ -157,8 +172,14 @@ export function paintHome(host, c) {
   }).join('');
   const none = missing.map(r => `<div class="ap-hm-card none"><div class="ap-hm-i" aria-hidden="true">${ROLE_ICON[r.role]}</div><div class="ap-hm-b"><div class="ap-hm-head"><small>${esc(t('ap_role_' + r.role))}</small></div>
       <p>${esc(t('ap_hm_spec_hire', { role: t('ap_role_' + r.role), does: t('ap_role_' + r.role + '_does') }))}</p>
-      <button class="ap-btn ap-sm ap-ghost" data-hm="${acts.push(() => c.openStaff('specialists')) - 1}">${esc(t('ap_specialists'))} ▸</button></div></div>`).join('');
+      <button class="ap-btn ap-sm ap-ghost" data-hm="${acts.push(() => c.openStaff('specialists', target('specialist-role', r.role))) - 1}">${esc(t('ap_specialists'))} ▸</button></div></div>`).join('');
   render(host, `${c.heading}<div class="ap-garage ap-garage-one"><div class="ap-col">
     <div class="ap-hm-grid">${cards}${none}</div></div></div>`);
-  host.querySelectorAll('[data-hm]').forEach(b => on(b, 'click', () => acts[+b.dataset.hm]()));
+  let opening = false;
+  host.querySelectorAll('[data-hm]').forEach(b => on(b, 'click', async () => {
+    if (opening) return;
+    opening = true;
+    try { await acts[+b.dataset.hm](); }
+    finally { opening = false; }
+  }));
 }

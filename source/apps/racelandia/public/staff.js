@@ -46,7 +46,7 @@ function offerCard(c, car, pos, offers) {
       <div class="ap-hint">${c.esc(c.t('ap_daily_salary'))}: ${c.money(o.salary)}</div></div>
       <button class="ap-btn ap-sm" data-crew-hire="${c.esc(o.id)}" data-position="${c.esc(pos.id)}" ${!busy && budget >= o.price ? '' : 'disabled'}>${c.esc(c.t('ap_crew_hire'))} · ${c.money(o.price)}</button></div>`;
   }).join('');
-  return `<div class="ap-card ap-crew-card empty"><div class="ap-bar"><h3>${c.esc(c.t('ap_pos_' + pos.id))}</h3><span class="ap-crew-tag">${c.esc(c.t('ap_crew_group_' + pos.group))}</span></div>
+  return `<div class="ap-card ap-crew-card empty" data-crew-position="${c.esc(pos.id)}"><div class="ap-bar"><h3>${c.esc(c.t('ap_pos_' + pos.id))}</h3><span class="ap-crew-tag">${c.esc(c.t('ap_crew_group_' + pos.group))}</span></div>
     <p class="ap-warn">${c.esc(c.t('ap_crew_empty'))}</p>${rows || `<p class="ap-hint">${c.esc(c.t('ap_crew_no_offers'))}</p>`}</div>`;
 }
 
@@ -110,7 +110,7 @@ export function specialistEffect(role, lv) {
 
 function specialistCard(c, role, m, offers) {
   const busy = !!c.G.career.active_session, S = c.G.specialists;
-  const title = `<div class="ap-bar"><h3>${ROLE_ICON[role]} ${c.esc(c.t('ap_role_' + role))}</h3><span class="ap-crew-tag">${c.esc(c.t('ap_spec_alone'))}</span></div>`;
+  const title = `<div class="ap-bar"><h3 data-specialist-role="${c.esc(role)}">${ROLE_ICON[role]} ${c.esc(c.t('ap_role_' + role))}</h3><span class="ap-crew-tag">${c.esc(c.t('ap_spec_alone'))}</span></div>`;
   if (!m) {
     const rows = offers.map(o => `<div class="ap-offer"><div><b>${c.esc(personName(c, o))}</b> <span class="ap-stars">${stars(o.stars)}</span>
       <div class="ap-hint">${c.esc(c.t(o.age_days!=null?'ap_age_days':'ap_age',{n:o.age,d:o.age_days}))} · ${c.esc(c.t('ap_spec_retires', { n: o.retire }))} · ${c.esc(c.t('ap_spec_level'))} ${Math.round(o.level)}</div>

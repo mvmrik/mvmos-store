@@ -912,7 +912,12 @@ class Game:
         if not prem:
             return
         try:
-            self.ai_seats = list(prem.start(self.ctx.host_id, want, f"{self.ctx.room_id}:{int(time.time())}"))
+            key = f"{self.ctx.room_id}:{time.time_ns()}"
+            confirmed = settings.get("ai_credit_confirmation")
+            if type(confirmed) is int and confirmed >= 0:
+                self.ai_seats = list(prem.start(self.ctx.host_id, want, key, confirmed=confirmed))
+            else:
+                self.ai_seats = list(prem.start(self.ctx.host_id, want, key))
         except Exception:
             self.ai_seats = []
 

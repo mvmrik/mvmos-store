@@ -119,21 +119,22 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_owned_current_session_only_and_failure_keeps_state(self):
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
-        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind)")
+        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '')")
         conn.execute("CREATE TABLE pub_messages (session_id, role, content, tool_calls, seq)")
         ns = {"ChatRequest": object, "asyncio": asyncio, "json": json, "hashlib": hashlib,
               "_AGENT_CONTEXT": contextvars.ContextVar("test_agent_context", default=None),
               "re": re, "time": time, "uuid": uuid, "JSONResponse": JSONResponse,
-              "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
+              "_CHART_PROMPT": "", "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
               "_archive_stale": lambda *args: None, "_hub": lambda: None,
-              "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
+              "APP_ID": "mvmai", "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
               "_language_prompt": lambda lang: "Keep the user's language."}
         functions("apps/mvmai/api.py", {"_chat_unlocked", "_parse_cli_state", "_msg_fingerprint",
-                  "_summary_fingerprint", "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply"}, ns)
+                  "_summary_fingerprint", "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply",
+                  "_connection", "_connection_revision", "_credit_price", "_credit_quote", "_credit_check", "_credit_spend"}, ns)
         last = {"role": "assistant", "content": "Original answer"}
         state = {"session_id": "12345678-abcd", "user": "test", "last": ns["_msg_fingerprint"](last)}
-        conn.execute("INSERT INTO pub_sessions VALUES (?,?,?,?,?,?,?,?,?)",
-                     ("a" * 32, "owner", None, None, "claude-cli", "haiku", json.dumps(state), None, "chat"))
+        conn.execute("INSERT INTO pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                     ("a" * 32, "owner", None, None, "claude-cli", "haiku", json.dumps(state), None, "chat", None))
         conn.execute("INSERT INTO pub_messages VALUES (?,?,?,?,?)", ("a" * 32, "assistant", last["content"], None, 0))
         conn.commit()
         calls = []
@@ -147,7 +148,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         desk = types.SimpleNamespace(
             _read_cfg=lambda: {"provider": "claude-cli", "model": "haiku"},
             CLI_PROVIDERS=[{"id": "claude-cli"}], CliChatRequest=lambda **kw: types.SimpleNamespace(**kw),
-            _run_cli_chat=run, _resolve_cli_runtime=lambda *args: ("test", "/tmp", "claude"),
+            _run_cli_chat=run, _resolve_cli_runtime=lambda *args, **kw: ("test", "/tmp", "claude"),
             _SESSION_ID_RE=re.compile(r"[0-9a-fA-F-]{8,64}"), _server_tools=lambda *args: [])
         ns["_desktop"] = lambda: desk
         body = types.SimpleNamespace(session_id="a" * 32, no_persist=True, compact_cli=True, compact_last=last,
@@ -174,19 +175,20 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_cli_session_restarts_after_cache_time_or_summary_change(self):
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
-        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind)")
+        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '')")
         conn.execute("CREATE TABLE pub_messages (session_id, role, content, tool_calls, seq)")
         ns = {"ChatRequest": object, "asyncio": asyncio, "json": json, "hashlib": hashlib,
               "_AGENT_CONTEXT": contextvars.ContextVar("test_agent_context2", default=None),
               "re": re, "time": time, "uuid": uuid, "JSONResponse": JSONResponse,
-              "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
+              "_CHART_PROMPT": "", "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
               "_archive_stale": lambda *args: None, "_hub": lambda: None,
-              "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
+              "APP_ID": "mvmai", "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
               "_language_prompt": lambda lang: "", "_image_allowed": lambda *args: False,
               "_native_images": lambda *args: False,
               "_clean_images": lambda m: [], "_persist_turn": lambda *a, **k: "a" * 32, "_queue_session_title": lambda *a, **k: None}
         functions("apps/mvmai/api.py", {"_chat_unlocked", "_parse_cli_state", "_msg_fingerprint",
-                  "_summary_fingerprint", "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply"}, ns)
+                  "_summary_fingerprint", "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply",
+                  "_connection", "_connection_revision", "_credit_price", "_credit_quote", "_credit_check", "_credit_spend"}, ns)
         last = {"role": "assistant", "content": "Earlier answer"}
         calls = []
 
@@ -210,8 +212,8 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
             if age_minutes is not None:
                 state["at"] = time.time() - age_minutes * 60
             conn.execute("DELETE FROM pub_sessions")
-            conn.execute("INSERT INTO pub_sessions VALUES (?,?,?,?,?,?,?,?,?)",
-                         ("a" * 32, "owner", None, None, "claude-cli", "haiku", json.dumps(state), None, "chat"))
+            conn.execute("INSERT INTO pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                         ("a" * 32, "owner", None, None, "claude-cli", "haiku", json.dumps(state), None, "chat", None))
             conn.commit()
             body = types.SimpleNamespace(session_id="a" * 32, no_persist=False, compact_cli=False, compact_last=None,
                                          project_id=None, section_id=None, project_model=None, app_id=None, lang="en", elapsed_ms=0,

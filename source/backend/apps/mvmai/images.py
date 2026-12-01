@@ -116,11 +116,11 @@ def _gemini_make(desk, cfg, prompt, aspect, timeout):
 _CODEX_CACHE = {}
 
 
-def _codex_runtime(desk):
+def _codex_runtime(desk, cfg):
     provider = next((p for p in desk.CLI_PROVIDERS if p["id"] == "codex-cli"), None)
     if not provider:
         return None
-    runtime = desk._resolve_cli_runtime(provider, None)
+    runtime = desk._resolve_cli_runtime(provider, None, cfg=cfg)
     if not runtime:
         return None
     eu, home, cmd_bin = runtime
@@ -133,11 +133,11 @@ def _codex_runtime(desk):
 
 
 def _codex_ready(desk, cfg):
-    return _codex_runtime(desk) is not None
+    return _codex_runtime(desk, cfg) is not None
 
 
 def _codex_make(desk, cfg, prompt, aspect, timeout):
-    runtime = _codex_runtime(desk)
+    runtime = _codex_runtime(desk, cfg)
     if not runtime:
         raise ImageError("image_unavailable")
     eu, home, cmd_bin = runtime
@@ -153,7 +153,7 @@ def _codex_make(desk, cfg, prompt, aspect, timeout):
         task = ("Use your built-in image_gen tool (not a command line program) to create exactly one image "
                 f"as described below, {ASPECT_WORDS[aspect]}. Copy the finished image into the current "
                 "folder as base.png and do nothing else.\n\nDescription of the image:\n" + prompt)
-        env = {**os.environ, "HOME": home, "USER": eu, "LOGNAME": eu, "PATH": desk._cli_search_path(home)}
+        env = desk._cli_environment(eu, home, personal=bool(cfg.get("_personal_connection")))
         cmd = desk._wrap_as_user([cmd_bin, "exec", "--skip-git-repo-check", "-s", "workspace-write", "-C", work, task], eu)
         try:
             subprocess.run(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
@@ -208,19 +208,20 @@ def listing(desk) -> dict:
     return {"backends": out, "choice": cfg.get("image_backend") or "auto", "active": status(desk)["backend"]}
 
 
-def status(desk) -> dict:
+def status(desk, cfg=None) -> dict:
     """{"available": bool, "backend": id or None}"""
-    ready = _chosen(desk, desk._read_cfg())
+    ready = _chosen(desk, desk._read_cfg() if cfg is None else cfg)
     return {"available": bool(ready), "backend": ready[0]["id"] if ready else None}
 
 
-def generate(desk, prompt: str, aspect: str = "portrait", timeout: int = 240) -> dict:
+def generate(desk, prompt: str, aspect: str = "portrait", timeout: int = 240, cfg=None) -> dict:
     """{"data": base64, "mime", "backend"}; raises ImageError."""
     prompt = str(prompt or "").strip()[:4000]
     if not prompt:
         raise ImageError("image_failed", "empty prompt")
     aspect = aspect if aspect in SIZES else "portrait"
-    ready = _chosen(desk, desk._read_cfg())
+    cfg = desk._read_cfg() if cfg is None else cfg
+    ready = _chosen(desk, cfg)
     if not ready:
         raise ImageError("image_unavailable")
     last = None
@@ -228,7 +229,7 @@ def generate(desk, prompt: str, aspect: str = "portrait", timeout: int = 240) ->
     for b in ready:
         left = max(20, int(deadline - time.time()))
         try:
-            data = b["make"](desk, desk._read_cfg(), prompt, aspect, left)
+            data = b["make"](desk, cfg, prompt, aspect, left)
         except ImageError as exc:
             if exc.code in ("image_refused", "image_timeout"):
                 raise

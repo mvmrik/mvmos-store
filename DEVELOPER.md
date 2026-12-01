@@ -1242,7 +1242,19 @@ Apps Hub owns profiles, the shared header and credit prices. The reference for a
 • **Profile, avatar, logout:** `requires_apphub: true` on the desktop, and the header injected automatically on `/pub/<app-id>/`. Do not draw your own profile area, account menu or logout button.
 • **Settings:** `appSettings: true` with `onAppSettings` opening `AppStore.openWindow({section: 'my-apps', appId})`. Extra administrator fields go in `renderSettingsExtra` / `saveSettingsExtra`.
 • **AI switches:** exactly three, `assistant`, `images` and `public`, kept in the app's own database. Without the premium module they are locked and open the premium prompt. Do not add limits, quotas or other fields unless the owner asks.
-• **Credits:** declare `credit_features` (`ai_message`, `ai_image`). The administrator sets prices in Apps Hub → Paid Apps. Charge from the premium backend through `charge_credit_feature` with an idempotency key and refund with `grant_credits` on failure. Return `credits` (balance and prices) from the status and call responses and show only a small balance badge in the assistant, hidden when credits are not active.
+• **AI credits** come from the app's `credit_features` (such as `ai_message` and `ai_image`). The administrator sets prices in Apps Hub → Paid Apps. mvmAI applies the effective price for the requesting profile and operation. Return effective prices and the balance from the status and call responses. Hide the balance badge when every offered operation is free.
+
+### Shared mvmAI charging
+
+Use the authenticated Apps Hub profile ID from the app session in every AI and payment call. Enable mvmAI's App API on the installation. Pass the server-owned app ID, manifest feature ID and unique operation key to the internal APIs.
+
+- `hub.call_app_api("mvmai", "credit_quote", uid, app_id, feature, image=True, units=1)` returns `price` per unit, `total` and `balance`. Pass `image=True` for image generation and leave it off for text. For a batch, set `units` to the server-calculated count.
+- Call `credit_charge(uid, app_id, feature, reason, key, image=..., units=...)` before invoking AI. It returns the amount debited, or zero when covered by a free rule. Allow a structured HTTP 402 to reach the browser with no application side effects. For a queued job, use `credit_check(uid, app_id, feature, reason, image=..., units=...)` before allocating the job, and charge before the provider runs.
+- Send the request with `window.mvmAICredits.fetch(url, options, localizedAction)`. It opens the common confirmation or insufficient-balance dialog and resubmits the request after approval with `X-AI-Credits`. Never populate that header before acceptance. A free operation proceeds in the initial request. For WebSockets, use `window.mvmAICredits.confirm(quote, localizedAction)` and pass the accepted total explicitly to `credit_charge(..., confirmed=total)`.
+- Use `credit_refund(uid, app_id, amount, reason, key)` with the original operation key if execution fails after payment. Pass the amount actually debited. Non-AI Apps Hub credit services continue using the Apps Hub credit API.
+- Keep calling `ask` or `image` through the same App API and with the same profile. mvmAI selects the assigned connection, or the default connection if the profile has no assignment. The low-level generation methods do not charge a separate chat fee.
+
+Deploy Core 1.32.1 and mvmAI 1.1.0 or later before updating paid integrations.
 
 If something seems missing, ask the owner instead of building a private version.
 

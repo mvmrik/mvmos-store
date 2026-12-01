@@ -463,6 +463,7 @@
         background:var(--pub-surface1,#181825);border-bottom:1px solid var(--pub-border,#45475a);color:var(--pub-fg2,#a6adc8)}
       .mvmai-whereami[hidden]{display:none}
       .mvmai-whereami b{color:var(--pub-fg,#cdd6f4)}
+      .mvmai-widget .mvmai-branch-locked{min-width:0;overflow-wrap:anywhere;color:var(--pub-fg,#cdd6f4)}
       .mvmai-whereami .mvmai-where-path{color:var(--pub-dim,#6c7086);overflow-wrap:anywhere}
       .mvmai-branch-warn{display:inline-flex;align-items:center;justify-content:center;width:1.1rem;height:1.1rem;border-radius:50%;
         background:var(--pub-warn,#f9e2af);color:#1e1e2e;font-weight:800;font-size:.72rem;cursor:pointer;border:0;padding:0}
@@ -470,7 +471,11 @@
         background:var(--pub-surface1,#181825);border:1px solid var(--pub-border,#45475a);color:var(--pub-fg2,#a6adc8);box-shadow:0 8px 24px rgba(0,0,0,.35);
         display:flex;flex-direction:column;gap:.45rem}
       .mvmai-branch-pop-btn{align-self:flex-start;border:0;border-radius:8px;padding:.35rem .6rem;cursor:pointer;font-size:.8rem;
-        background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e))}
+        background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e));text-align:start;overflow-wrap:anywhere;max-width:100%}
+      .mvmai-branch-pop-alt{border-top:1px solid var(--pub-border,#45475a);padding-top:.45rem;font-size:.75rem}
+      .mvmai-branch-pop-link{display:inline;border:0;padding:0;background:none;color:var(--pub-accent,#89b4fa);
+        font:inherit;text-decoration:underline;cursor:pointer;text-align:start;overflow-wrap:anywhere;max-width:100%}
+      .mvmai-branch-pop-link:disabled{opacity:.65;cursor:default}
       .mvmai-branch-label{font-size:.78rem;color:var(--pub-dim,#6c7086);margin:.55rem 0 .25rem}
       .mvmai-branch-search{width:100%;box-sizing:border-box;padding:.4rem .5rem;border-radius:8px;border:1px solid var(--pub-border,#45475a);
         background:var(--pub-surface2,#11111b);color:var(--pub-fg,#cdd6f4);font:inherit;font-size:.82rem}
@@ -481,9 +486,6 @@
       .mvmai-branch-item.none{font-style:italic}
       .mvmai-branch-mode{width:100%;margin-top:.25rem;padding:.3rem;border-radius:6px;border:1px solid var(--pub-border,#45475a);background:var(--pub-surface2,#11111b);color:var(--pub-fg,#cdd6f4);font:inherit;font-size:.78rem}
       .mvmai-msg-place{font-size:.72rem;color:var(--pub-dim,#6c7086);margin:0 0 .35rem;font-weight:600}
-      .mvmai-toolbar-section{flex-shrink:0}
-      .mvmai-toolbar-section[hidden]{display:none}
-      .mvmai-section-select{background:var(--pub-surface2,#313244);color:inherit;border:1px solid var(--pub-border,#45475a);border-radius:.4rem;padding:.15rem .4rem;font:inherit;max-width:12rem}
       .mvmai-proj-editor{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;background:var(--pub-bg,#1e1e2e);color:var(--pub-fg,#cdd6f4);min-height:0}
       .mvmai-proj-editor-head{display:flex;align-items:center;gap:.7rem;padding:.7rem .9rem;border-bottom:1px solid var(--pub-border,#45475a);flex-shrink:0}
       .mvmai-proj-editor-head button{background:none;border:0;color:inherit;font-size:1.1rem;cursor:pointer;padding:.2rem .4rem}
@@ -761,7 +763,7 @@
         color:var(--pub-fg,#cdd6f4);border:1px solid var(--pub-border,#45475a);border-radius:.4rem;
         padding:.4rem .55rem;font:inherit;font-size:.84rem}
       .mvmai-model-dialog .mvmai-pub-dialog{width:min(90vw,390px);max-width:none;padding:1.25rem;
-        gap:1rem;border-radius:.9rem;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+        gap:1rem;border-radius:.9rem;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow-y:auto}
       .mvmai-model-dialog .mvmai-pub-dialog-title{font-size:1.05rem;line-height:1.35}
       .mvmai-model-loading{display:flex;align-items:center;justify-content:center;gap:.7rem;
         min-height:5.5rem;color:var(--pub-fg2,#a6adc8);font-size:.82rem}
@@ -769,10 +771,11 @@
       .mvmai-model-spinner{width:1.2rem;height:1.2rem;border:2px solid var(--pub-border,#45475a);
         border-top-color:var(--pub-accent,#89b4fa);border-radius:50%;animation:mvmai-model-spin .7s linear infinite}
       @keyframes mvmai-model-spin{to{transform:rotate(360deg)}}
-      .mvmai-model-dialog .mvmai-model-fields{gap:.85rem}
+      .mvmai-model-dialog .mvmai-model-fields{gap:.85rem;flex-shrink:0}
       .mvmai-model-dialog .mvmai-model-fields[hidden],.mvmai-model-dialog .mvmai-pub-dialog-actions[hidden]{display:none}
       .mvmai-model-dialog .mvmai-model-fields label{gap:.4rem;font-size:.8rem;font-weight:600}
       .mvmai-model-dialog .mvmai-model-fields select{min-height:2.75rem;border-radius:.55rem;padding:.55rem .7rem}
+      .mvmai-model-branch-status{color:var(--pub-fg,#cdd6f4);overflow-wrap:anywhere}
       .mvmai-model-dialog .mvmai-pub-dialog-actions{display:block}
       .mvmai-model-dialog .mvmai-model-confirm{width:100%;min-height:2.8rem;border:0;border-radius:.6rem;
         background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e));font-size:.9rem;font-weight:700;
@@ -869,7 +872,7 @@
         options.headers || {}
       );
       if (isDesktop) headers['X-MvmAI-Surface'] = 'desktop';
-      return fetch(API + path, Object.assign({}, options, {headers: headers})).then(async function (response) {
+      return (window.mvmAICredits?.fetch || fetch)(API + path, Object.assign({}, options, {headers: headers})).then(async function (response) {
         var data = await response.json().catch(function () { return {__invalidResponse: true}; });
         if (response.status === 401 && opts.onNeedLogin) opts.onNeedLogin(root);
         data.__status = response.status;
@@ -979,7 +982,6 @@
           </div>
           <div class="mvmai-sidebar-list"></div>
           <div class="mvmai-sidebar-toolbar">
-            <select class="mvmai-section-select mvmai-toolbar-section" hidden></select>
             <span class="mvmai-toolbar-branch"></span>
             <div class="mvmai-filetree-nav" hidden><button class="mvmai-filetree-link" type="button" aria-expanded="false"></button></div>
             <div class="mvmai-archive-nav"><button class="mvmai-archive-link" type="button" aria-expanded="false"></button></div>
@@ -1133,7 +1135,12 @@
 
       // In a project with no chat opened, the composer stays hidden until an
       // existing chat is opened or a new one gets its model chosen.
-      function projectStartState() { return !!(me.is_admin && activeProject && !sessionId && !newProjectModel); }
+      function projectStartState() { return !!(me.is_admin && !sessionId && !newProjectModel); }
+      // The last model chosen for a new chat is remembered per project, and once for chats without a project.
+      function lastModelKey() { return 'mvmai_last_model_' + (activeProject ? 'p_' + activeProject.id : 'none'); }
+      function readLastModel() {
+        try { var v = JSON.parse(localStorage.getItem(lastModelKey()) || 'null'); return v && typeof v.provider === 'string' ? v : null; } catch (_) { return null; }
+      }
       function currentUsageProvider() {
         return chatProvider || (newProjectModel && newProjectModel.provider) || me.provider || null;
       }
@@ -1280,7 +1287,6 @@
         if (termBtn) termBtn.hidden = archivedSession;
         if (archivedSession && termPanel) termPanel.setChat(null);
         inputEl.placeholder = messagePlaceholder();
-        renderSectionSelect();
         if (composerModelEl) {
           var label = currentLabel();
           composerModelEl.textContent = '';
@@ -1391,6 +1397,7 @@
             b.type = 'button';
             b.className = 'mvmai-branch-item' + (cls ? ' ' + cls : '') + (current === v ? ' active' : '');
             b.setAttribute('role', 'option');
+            b.setAttribute('aria-selected', String(current === v));
             b.textContent = label;
             b.onclick = function (e) { e.stopPropagation(); current = v; onChange(v); paint(); };
             list.appendChild(b);
@@ -1407,6 +1414,14 @@
         }
         input.oninput = paint;
         paint();
+        var saved = current && list.querySelector('.active');
+        if (saved && list.clientHeight) {
+          var listTop = list.getBoundingClientRect().top + list.clientTop;
+          var savedTop = saved.getBoundingClientRect().top - listTop;
+          if (savedTop + saved.offsetHeight > list.clientHeight) {
+            list.scrollTop = savedTop - (list.clientHeight - saved.offsetHeight) / 2;
+          }
+        }
       }
 
       function chatBranch() {
@@ -1417,12 +1432,17 @@
         return (newProjectModel && newProjectModel.branch) || '';
       }
 
-      function switchToBranch(project, branch) {
+      function checkoutBranch(project, branch) {
         return api('/projects/' + encodeURIComponent(project.id) + '/checkout', {
           method: 'POST', body: JSON.stringify({branch: branch, section_id: project.section_id || ''})
-        }).then(function (r) {
+        });
+      }
+
+      function switchToBranch(project, branch) {
+        if (project.locked_branch || activeProject !== project) return Promise.resolve(false);
+        return checkoutBranch(project, branch).then(function (r) {
           if (r.__status !== 200 || r.error) {
-            addNote(t('mvmai_pub_branch_switch_failed', {error: r.error || r.__status}));
+            if (r.error !== 'branch_locked') addNote(t('mvmai_pub_branch_switch_failed', {error: r.error || r.__status}));
             return false;
           }
           if (activeProject && activeProject.id === project.id && (activeProject.section_id || '') === (project.section_id || '')) {
@@ -1438,23 +1458,69 @@
       function closeBranchPop() {
         root.querySelectorAll('.mvmai-branch-pop').forEach(function (el) { el.remove(); });
       }
+      function saveChatBranch(id, branch) {
+        return api('/sessions/' + encodeURIComponent(id) + '/branch', {method: 'POST', body: JSON.stringify({branch: branch})}).then(function (result) {
+          if (result.__status === 200) {
+            var row = sessionsCache.find(function (s) { return s.id === id; });
+            if (row) row.branch = result.branch;
+            if (sessionId === id) updateWhereBar();
+            refreshSessionList().catch(function () {});
+          }
+          return result;
+        });
+      }
+
       function openBranchWarn(anchor) {
-        var want = chatBranch(), project = activeProject;
-        if (!want || !project) return;
+        var want = chatBranch(), project = activeProject, branch = currentBranch, id = sessionId;
+        if (!want || !branch || want === branch || !project || project.locked_branch) return;
         closeBranchPop();
         var pop = document.createElement('div');
         pop.className = 'mvmai-branch-pop';
-        pop.innerHTML = '<div>' + esc(t('mvmai_pub_branch_warn_text', {now: currentBranch})) + '</div>' +
+        pop.innerHTML = '<div>' + esc(t('mvmai_pub_branch_warn_text', {now: branch})) + '</div>' +
           '<button type="button" class="mvmai-branch-pop-btn">⎇ <b></b></button>' +
           '<div>' + esc(t('mvmai_pub_branch_warn_hint')) + '</div>';
         pop.querySelector('b').textContent = want;
+        var checkout = pop.querySelector('.mvmai-branch-pop-btn');
+        checkout.onclick = function () { pop.remove(); switchToBranch(project, want); };
+        if (me.is_admin && !archivedSession && (id || newProjectModel)) {
+          var alt = document.createElement('div'), useCurrent = document.createElement('button');
+          alt.className = 'mvmai-branch-pop-alt';
+          useCurrent.type = 'button';
+          useCurrent.className = 'mvmai-branch-pop-link';
+          useCurrent.textContent = branch;
+          useCurrent.setAttribute('aria-label', t('mvmai_pub_branch_warn_use_current', {branch: branch}));
+          var label = t('mvmai_pub_branch_warn_use_current').split('{branch}');
+          alt.append(label[0], useCurrent, label[1] || '');
+          var status = document.createElement('div');
+          status.hidden = true;
+          status.setAttribute('role', 'status');
+          pop.append(alt, status);
+          useCurrent.onclick = function () {
+            if (activeProject !== project || sessionId !== id || currentBranch !== branch) { pop.remove(); return; }
+            if (!id) {
+              newProjectModel.branch = branch;
+              pop.remove();
+              updateWhereBar();
+              return;
+            }
+            checkout.disabled = useCurrent.disabled = true;
+            status.hidden = true;
+            saveChatBranch(id, branch).then(function (result) {
+              if (result.__status !== 200) throw new Error(result.error);
+              pop.remove();
+            }).catch(function () {
+              status.textContent = t('mvmai_pub_err');
+              status.hidden = false;
+              checkout.disabled = useCurrent.disabled = false;
+            });
+          };
+        }
         var widget = root.querySelector('.mvmai-widget');
         widget.appendChild(pop);
         var wr = widget.getBoundingClientRect(), br = anchor.getBoundingClientRect();
         pop.style.top = (br.bottom - wr.top + 6) + 'px';
         pop.style.left = Math.max(8, Math.min(br.left - wr.left, wr.width - 272)) + 'px';
         pop.addEventListener('click', function (e) { e.stopPropagation(); });
-        pop.querySelector('button').onclick = function () { closeBranchPop(); switchToBranch(project, want); };
         setTimeout(function () { document.addEventListener('click', closeBranchPop, {once: true}); }, 0);
       }
 
@@ -1462,7 +1528,7 @@
       function checkBranchOnOpen(id) {
         var row = sessionsCache.filter(function (x) { return x.id === id; })[0];
         var project = activeProject;
-        if (!me.is_admin || !row || !row.branch || !project || !project.path || archivedSession) return;
+        if (!me.is_admin || !row || !row.branch || !project || project.locked_branch || !project.path || archivedSession) return;
         if (chatContexts[id] && chatContexts[id].sending) return;
         Promise.all([api('/branch-settings'), api('/projects/' + encodeURIComponent(project.id) + '/branches' + sectionQuery(project, true))]).then(function (res) {
           var mode = res[0].__status === 200 ? res[0].mode : 'ask', info = res[1];
@@ -1495,7 +1561,8 @@
       // Change or remove the branch of one chat from its menu.
       function openBranchDialog(s) {
         if (!s.project_id || root.querySelector('.mvmai-branch-dialog')) return;
-        var project = withSection(projects.filter(function (p) { return p.id === s.project_id; })[0] || {id: s.project_id, name: s.project_id, path: ''}, s.section_id);
+        var project = projectOfSession(s) || {id: s.project_id, path: ''};
+        if (project.locked_branch) return;
         var backdrop = document.createElement('div');
         backdrop.className = 'mvmai-pub-dialog-backdrop mvmai-branch-dialog';
         backdrop.innerHTML = '<div class="mvmai-pub-dialog" role="dialog" aria-modal="true">' +
@@ -1521,12 +1588,11 @@
         });
         save.onclick = function () {
           save.disabled = true;
-          api('/sessions/' + encodeURIComponent(s.id) + '/branch', {method: 'POST', body: JSON.stringify({branch: picked})}).then(function (r) {
+          saveChatBranch(s.id, picked).then(function (r) {
+            if (r.error === 'branch_locked') { backdrop.remove(); return; }
             if (r.__status !== 200) { save.disabled = false; return; }
-            s.branch = picked;
             backdrop.remove();
-            refreshSessionList().then(function () { if (s.id === sessionId) updateWhereBar(); });
-          });
+          }).catch(function () { save.disabled = false; });
         };
       }
 
@@ -1534,6 +1600,12 @@
         switching = switching === true;
         if (!me.is_admin || root.querySelector('.mvmai-model-dialog')) return;
         if (archivedSession || sending || (switching ? !sessionId : !!sessionId)) return;
+        var draftVersion = viewVersion;
+        var project = !switching && activeProject && projects.find(function (p) { return p.id === activeProject.id; });
+        var sections = (project && project.sections) || [];
+        var selectedProject = !switching ? activeProject : null;
+        var draftSection = selectedProject && selectedProject.section_id || '';
+        if (project && !newProjectModel) selectedProject = withSection(project, '');
         var dialogTitle = t(switching ? 'mvmai_pub_model_change_title' : 'mvmai_pub_model_confirm_title');
         var backdrop = document.createElement('div');
         backdrop.className = 'mvmai-pub-dialog-backdrop mvmai-model-dialog';
@@ -1541,9 +1613,11 @@
           '<div class="mvmai-pub-dialog-title">' + esc(dialogTitle) + '</div>' +
           '<div class="mvmai-model-loading" role="status"><span class="mvmai-model-spinner"></span><span>' + esc(t('mvmai_pub_model_loading')) + '</span></div>' +
           '<div class="mvmai-model-fields" hidden>' +
+          (sections.length ? '<label>' + esc(t('mvmai_pub_section_pick')) + '<select class="mvmai-model-section"></select></label>' : '') +
           '<label>' + esc(t('mvmai_pub_model_provider')) + '<select class="mvmai-model-provider"></select></label>' +
           '<label>' + esc(t('mvmai_pub_model_model')) + '<select class="mvmai-model-select"></select></label><div class="mvmai-model-branch" hidden></div></div>' +
           '<div class="mvmai-pub-dialog-hint mvmai-model-status" hidden></div>' +
+          '<div class="mvmai-pub-dialog-hint mvmai-model-branch-status" role="status" hidden></div>' +
           '<div class="mvmai-pub-dialog-actions" hidden>' +
           '<button type="button" class="mvmai-confirm-yes mvmai-model-confirm" disabled>' + esc(t(switching ? 'mvmai_pub_model_change_confirm' : 'mvmai_pub_model_confirm')) + '</button></div></div>';
         root.querySelector('.mvmai-widget').appendChild(backdrop);
@@ -1555,27 +1629,61 @@
         var statusEl = backdrop.querySelector('.mvmai-model-status');
         var confirmBtn = backdrop.querySelector('.mvmai-model-confirm');
         var catalog, requestSeq = 0;
-        // A new chat of a project may stay with one branch: the branch of the folder now, or another one, or none.
+        var modelLoading = true, branchLoading = false, confirming = false;
+        var sectionSel = backdrop.querySelector('.mvmai-model-section');
         var branchHost = backdrop.querySelector('.mvmai-model-branch');
-        var pickedBranch = newProjectModel && typeof newProjectModel.branch === 'string' ? newProjectModel.branch : '';
-        var folderBranch = '';
-        if (!switching && activeProject && activeProject.path) {
-          api('/projects/' + encodeURIComponent(activeProject.id) + '/branches' + sectionQuery(activeProject, true)).then(function (info) {
-            if (!backdrop.isConnected || info.__status !== 200 || !info.is_repo || info.error) return;
+        var branchStatus = backdrop.querySelector('.mvmai-model-branch-status');
+        var pickedBranch = '', folderBranch = '';
+        function updateConfirm() {
+          confirmBtn.disabled = modelLoading || branchLoading || confirming;
+        }
+        function loadBranches() {
+          var target = selectedProject;
+          var locked = target && target.locked_branch;
+          branchStatus.hidden = true;
+          pickedBranch = '';
+          folderBranch = '';
+          branchLoading = !!(target && target.path && !locked);
+          updateConfirm();
+          branchHost.replaceChildren();
+          branchHost.hidden = !locked;
+          branchHost.classList.toggle('mvmai-branch-locked', !!locked);
+          if (locked) {
+            branchHost.textContent = t('mvmai_pub_lock_to_branch') + ' ' + locked;
+          }
+          if (!branchLoading) return;
+          api('/projects/' + encodeURIComponent(target.id) + '/branches' + sectionQuery(target, true)).then(function (info) {
+            if (!backdrop.isConnected || selectedProject !== target || info.__status !== 200 || !info.is_repo || info.error) return;
             folderBranch = info.current || '';
-            if (!(newProjectModel && typeof newProjectModel.branch === 'string')) pickedBranch = info.current || '';
+            pickedBranch = newProjectModel && draftSection === (target.section_id || '') ? newProjectModel.branch || '' : '';
             branchHost.hidden = false;
             branchHost.innerHTML = '<div class="mvmai-branch-label">' + esc(t('mvmai_pub_branch_label')) + '</div><div class="mvmai-branch-picker"></div>';
             branchPicker(branchHost.querySelector('.mvmai-branch-picker'), info.branches || [], pickedBranch, function (v) { pickedBranch = v; });
+          }).catch(function () {}).finally(function () {
+            if (!backdrop.isConnected || selectedProject !== target) return;
+            branchLoading = false;
+            updateConfirm();
           });
         }
+        if (sectionSel) {
+          [{id: '', name: mainLabel(project)}].concat(sections).forEach(function (section) {
+            sectionSel.add(new Option(section.name, section.id));
+          });
+          sectionSel.value = selectedProject.section_id || '';
+          sectionSel.onchange = function () {
+            selectedProject = withSection(project, sectionSel.value);
+            loadBranches();
+          };
+        }
+        loadBranches();
         function setLoading(busy) {
+          modelLoading = busy;
           loadingEl.hidden = !busy;
           fieldsEl.hidden = busy;
           actionsEl.hidden = busy;
           providerSel.disabled = busy;
           modelSel.disabled = busy;
-          confirmBtn.disabled = busy;
+          updateConfirm();
           if (busy) statusEl.hidden = true;
         }
         function labelFor(provider, model) {
@@ -1634,11 +1742,14 @@
           }
           group(t('mvmai_pub_model_cli_group'), data.cli_providers || []);
           group(t('mvmai_pub_model_api_group'), data.api_providers || []);
-          providerSel.value = switching ? chatProvider : (newProjectModel ? newProjectModel.provider : data.provider);
+          var last = (switching || newProjectModel) ? null : readLastModel();
+          var knownProvider = function (id) { return (data.cli_providers || []).concat(data.api_providers || []).some(function (x) { return x.id === id; }); };
+          if (last && !knownProvider(last.provider)) last = null;
+          var selectedProvider = switching ? chatProvider : (newProjectModel ? newProjectModel.provider : (last ? last.provider : data.provider));
+          var selectedModel = switching ? chatModel : (newProjectModel ? newProjectModel.model : (last ? last.model || '' : data.model));
+          providerSel.value = selectedProvider;
           if (!providerSel.value && providerSel.options.length) providerSel.selectedIndex = 0;
           providerSel.onchange = function () { loadModels(''); };
-          var selectedProvider = switching ? chatProvider : (newProjectModel ? newProjectModel.provider : data.provider);
-          var selectedModel = switching ? chatModel : (newProjectModel ? newProjectModel.model : data.model);
           loadModels(providerSel.value === selectedProvider ? selectedModel : '');
           confirmBtn.onclick = function () {
             var provider = providerSel.value;
@@ -1679,17 +1790,38 @@
               });
               return;
             }
-            var finishNew = function (branch) {
-              newProjectModel = {provider: provider, model: model, label: labelFor(provider, model), branch: branch};
+            var target = selectedProject;
+            var checkout = target && target.path && (target.locked_branch || (pickedBranch !== folderBranch && pickedBranch));
+            var finishNew = function () {
+              if (!backdrop.isConnected || viewVersion !== draftVersion) return;
+              if (target !== activeProject) {
+                activeProject = target;
+                currentBranch = '';
+              }
+              if (target) currentBranch = checkout || folderBranch || currentBranch;
+              newProjectModel = {provider: provider, model: model, label: labelFor(provider, model), branch: pickedBranch};
+              try { localStorage.setItem(lastModelKey(), JSON.stringify({provider: provider, model: model})); } catch (_) {}
+              applyScopeChrome();
               backdrop.remove(); refreshComposer(); showWelcome(); inputEl.focus();
             };
-            // A new chat for another branch moves the folder there at once, not after the first answer.
-            if (pickedBranch && folderBranch && pickedBranch !== folderBranch && activeProject) {
-              confirmBtn.disabled = true;
-              switchToBranch(activeProject, pickedBranch).then(function (ok) { finishNew(ok ? pickedBranch : folderBranch); });
-              return;
-            }
-            finishNew(pickedBranch);
+            if (!checkout) { finishNew(); return; }
+            confirming = true;
+            updateConfirm();
+            if (sectionSel) sectionSel.disabled = true;
+            fieldsEl.inert = true;
+            branchStatus.hidden = true;
+            checkoutBranch(target, checkout).then(function (result) {
+              if (result.__status !== 200 || result.error) throw new Error(result.error || result.__status);
+              finishNew();
+            }).catch(function (error) {
+              if (!backdrop.isConnected || viewVersion !== draftVersion) return;
+              branchStatus.textContent = t('mvmai_pub_branch_switch_failed', {error: error.message});
+              branchStatus.hidden = false;
+              fieldsEl.inert = false;
+              if (sectionSel) sectionSel.disabled = false;
+              confirming = false;
+              updateConfirm();
+            });
           };
         }).catch(function () {
           if (!backdrop.isConnected) return;
@@ -2041,7 +2173,6 @@
       };
 
       function updateProjectBadge() {
-        renderSectionSelect();
         updateWhereBar();
         if (!projectBadgeEl) return;
         if (!activeProject) { projectBadgeEl.hidden = true; return; }
@@ -2053,42 +2184,48 @@
       function withSection(p, sectionId) {
         if (!p) return p;
         var pick = (p.sections || []).filter(function (x) { return x.id === sectionId; })[0] || null;
-        if (!pick) return Object.assign({}, p, {section_id: '', section_name: ''});
-        return Object.assign({}, p, {path: pick.path || p.path, section_id: pick.id, section_name: pick.name});
+        if (!pick) return Object.assign({}, p, {section_id: '', section_name: '', locked_branch: p.main_locked_branch || ''});
+        return Object.assign({}, p, {path: pick.path || p.path, section_id: pick.id, section_name: pick.name,
+          locked_branch: pick.locked_branch || ''});
       }
       function mainLabel(p) { return (p && p.main_name) || t('mvmai_pub_section_general'); }
       function sectionQuery(project, first) {
         return project && project.section_id ? (first ? '?' : '&') + 'section_id=' + encodeURIComponent(project.section_id) : '';
       }
 
-      var sectionSelectEl = root.querySelector('.mvmai-toolbar-section');
       var whereEl = root.querySelector('.mvmai-whereami');
       var currentBranch = '';
 
-      // The section list in the sidebar, before the branch, and the strip above the chat.
-      function renderSectionSelect() {
-        if (!sectionSelectEl) return;
+      // The section is chosen from the strip above the chat: a click lists the sections of the project.
+      function openSectionPop(anchor) {
         var raw = activeProject && projects.filter(function (x) { return x.id === activeProject.id; })[0];
-        var sections = raw ? raw.sections || [] : [];
-        sectionSelectEl.hidden = !sections.length;
-        sectionSelectEl.replaceChildren();
-        if (!sections.length) return;
-        [{id: '', name: mainLabel(raw)}].concat(sections).forEach(function (x) {
-          var o = document.createElement('option');
-          o.value = x.id; o.textContent = '📂 ' + x.name;
-          if (x.id === (activeProject.section_id || '')) o.selected = true;
-          sectionSelectEl.appendChild(o);
+        if (!raw || sending || archivedSession) return;
+        closeBranchPop();
+        var pop = document.createElement('div');
+        pop.className = 'mvmai-branch-pop';
+        var list = document.createElement('div');
+        list.className = 'mvmai-branch-list';
+        [{id: '', name: mainLabel(raw)}].concat(raw.sections || []).forEach(function (x) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mvmai-branch-item' + (x.id === (activeProject.section_id || '') ? ' active' : '');
+          b.textContent = '📂 ' + x.name;
+          b.onclick = function () {
+            closeBranchPop();
+            if (x.id === (activeProject.section_id || '')) return;
+            switchSection(saveChatContext(), raw, x.id, 'user', null);
+          };
+          list.appendChild(b);
         });
-        sectionSelectEl.disabled = sending || archivedSession;
-        sectionSelectEl.title = t('mvmai_pub_section_pick');
-        sectionSelectEl.setAttribute('aria-label', t('mvmai_pub_section_pick'));
+        pop.appendChild(list);
+        var widget = root.querySelector('.mvmai-widget');
+        widget.appendChild(pop);
+        var wr = widget.getBoundingClientRect(), br = anchor.getBoundingClientRect();
+        pop.style.top = (br.bottom - wr.top + 6) + 'px';
+        pop.style.left = Math.max(8, Math.min(br.left - wr.left, wr.width - 272)) + 'px';
+        pop.addEventListener('click', function (e) { e.stopPropagation(); });
+        setTimeout(function () { document.addEventListener('click', closeBranchPop, {once: true}); }, 0);
       }
-      if (sectionSelectEl) sectionSelectEl.onchange = function () {
-        var raw = activeProject && projects.filter(function (x) { return x.id === activeProject.id; })[0];
-        if (!raw) return;
-        var ctx = saveChatContext();
-        switchSection(ctx, raw, sectionSelectEl.value, 'user', null);
-      };
       function updateWhereBar() {
         if (!whereEl) return;
         if (!activeProject) { whereEl.hidden = true; return; }
@@ -2098,9 +2235,20 @@
         part('📁 <b>' + esc(activeProject.name) + '</b>');
         var raw = projects.filter(function (x) { return x.id === activeProject.id; })[0];
         if ((raw && (raw.sections || []).length) || activeProject.section_name) {
-          part('📂 <b>' + esc(activeProject.section_name || mainLabel(activeProject)) + '</b>');
+          part('📂 <b>' + esc(activeProject.section_name || mainLabel(activeProject)) + '</b> ▾');
+          var secEl = whereEl.lastChild;
+          secEl.style.cursor = 'pointer';
+          secEl.title = t('mvmai_pub_section_pick');
+          secEl.setAttribute('role', 'button');
+          secEl.tabIndex = 0;
+          secEl.onclick = function (e) { e.stopPropagation(); openSectionPop(secEl); };
+          secEl.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSectionPop(secEl); } };
         }
-        if (currentBranch) {
+        if (activeProject.locked_branch) {
+          part('⎇ <b>' + esc(activeProject.locked_branch) + '</b> 🔒');
+          whereEl.lastChild.className = 'mvmai-branch-locked';
+          whereEl.lastChild.title = t('mvmai_pub_lock_to_branch') + ' ' + activeProject.locked_branch;
+        } else if (currentBranch) {
           part('⎇ <b>' + esc(currentBranch) + '</b>');
           // Like the branch in the sidebar: opens Git Manager on this repository, when it is installed.
           if (typeof GitManager !== 'undefined' && activeProject.path) {
@@ -2326,7 +2474,7 @@
         gitPending = true;
         api('/projects/' + project.id + '/git-status' + sectionQuery(project, true)).then(function (git) {
           if (!activeProject || activeProject.id !== project.id || !root.isConnected || renderId !== filetreeRenderId) return;
-          var signature = project.id + JSON.stringify(git);
+          var signature = JSON.stringify([project.id, project.section_id, project.locked_branch, git]);
           var existingBody = sidebarFiletreeEl.querySelector('.mvmai-sidebar-filetree-body');
           if (quiet && signature === lastGitSignature && (!filetreeExpanded || (existingBody && existingBody.dataset.loaded))) return;
           var statusMap = {};
@@ -2336,10 +2484,11 @@
           ((git && git.untracked) || []).forEach(function (f) { statusMap[f] = 'U'; });
           currentBranch = git && git.is_repo && !git.error ? git.branch || '' : '';
           updateWhereBar();
-          var branchLabel = git.error ? t('mvmai_pub_git_error') : git && git.is_repo ? ('⎇ ' + git.branch) : t('mvmai_pub_git_not_repo');
+          var branchLabel = project.locked_branch ? '⎇ ' + project.locked_branch + ' 🔒' :
+            git.error ? t('mvmai_pub_git_error') : git && git.is_repo ? ('⎇ ' + git.branch) : t('mvmai_pub_git_not_repo');
           var hasGitManager = typeof GitManager !== 'undefined';
-          var canOpenGitManager = git && git.is_repo && hasGitManager;
-          var showInstallHint = git && git.is_repo && !hasGitManager;
+          var canOpenGitManager = !project.locked_branch && git && git.is_repo && hasGitManager;
+          var showInstallHint = !project.locked_branch && git && git.is_repo && !hasGitManager;
           // Keep the visible branch/tree in place until the complete replacement
           // is ready, avoiding intermediate loading and empty-directory layouts.
           var nextTree = document.createElement('div');
@@ -2347,6 +2496,7 @@
           nextBranch.innerHTML = canOpenGitManager
             ? '<a href="#" class="mvmai-sidebar-filetree-branch mvmai-sidebar-filetree-branch-link">' + esc(branchLabel) + '</a>'
             : '<div class="mvmai-sidebar-filetree-branch">' + esc(branchLabel) + '</div>';
+          if (project.locked_branch) nextBranch.firstChild.classList.add('mvmai-branch-locked');
           nextTree.innerHTML =
             (showInstallHint && filetreeExpanded ? '<div class="mvmai-sidebar-filetree-hint">' + esc(t('mvmai_pub_install_git_manager_hint')) + '</div>' : '') +
             '<div class="mvmai-sidebar-filetree-body"></div>';
@@ -2483,6 +2633,8 @@
         if (old) old.remove();
         var editor = document.createElement('div');
         editor.className = 'mvmai-proj-editor';
+        var branchField = '<label class="mvmai-proj-lbl" for="mvmai-proj-main-branch">' + esc(t('mvmai_pub_lock_to_branch')) + '</label>' +
+          '<input type="text" id="mvmai-proj-main-branch" class="mvmai-proj-main-branch" maxlength="250" spellcheck="false" autocapitalize="off">';
         editor.innerHTML =
           '<div class="mvmai-proj-editor-head"><button type="button" class="mvmai-proj-back" aria-label="' + esc(t('mvmai_pub_cancel')) + '">←</button>' +
           '<span class="mvmai-proj-editor-title">' + esc(t(p ? 'mvmai_pub_edit_project' : 'mvmai_pub_new_project')) + '</span></div>' +
@@ -2496,6 +2648,7 @@
           '<button type="button" class="mvmai-proj-path-browse">' + esc(t('mvmai_pub_project_browse')) + '</button>' +
           '<button type="button" class="mvmai-proj-path-clear" title="' + esc(t('mvmai_pub_clear')) + '">✕</button></div>' +
           '<div class="mvmai-pub-dialog-hint">' + esc(t('mvmai_pub_project_path_hint')) + '</div>' +
+          branchField +
           '<textarea class="mvmai-proj-instr" placeholder="' + esc(t('mvmai_pub_instructions_label')) + '"></textarea>' +
           '<div class="mvmai-proj-row"><input type="text" class="mvmai-proj-file" placeholder="' + esc(t('mvmai_pub_instructions_file_label')) + '">' +
           '<button type="button" class="mvmai-proj-file-browse">' + esc(t('mvmai_pub_project_browse')) + '</button>' +
@@ -2516,6 +2669,8 @@
         var errEl = q('.mvmai-proj-err'), listBox = q('.mvmai-proj-sections');
         nameEl.value = p ? p.name || '' : '';
         mainNameEl.value = p ? p.main_name || '' : '';
+        var mainBranchEl = q('.mvmai-proj-main-branch');
+        mainBranchEl.value = p ? p.main_locked_branch || '' : '';
         var remote = p && p.remote ? {connection_id: p.remote.connection_id, folder: p.remote.folder || '', name: p.remote.name || ''} : null;
         function remoteLabel() { return 'SSH · ' + remote.name + ' · /' + (remote.folder || ''); }
         pathEl.value = remote ? remoteLabel() : (p ? p.path || '' : '');
@@ -2546,17 +2701,20 @@
         q('.mvmai-proj-file-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'file', sources: ['server']}); if (!r) return; var fe = r.files && r.files[0]; if (fe) fileEl.value = (fe.path || fe.relativePath || ''); } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
         q('.mvmai-proj-file-clear').onclick = function () { fileEl.value = ''; };
 
-        var cards = [];
+        var cards = [], nextBranchField = 0;
         function addSection(sec) {
           sec = sec || {};
           var box = document.createElement('div');
           box.className = 'mvmai-proj-box mvmai-proj-section';
+          var branchId = 'mvmai-section-branch-' + (++nextBranchField);
           box.innerHTML =
             '<div class="mvmai-proj-sec-head"><input type="text" class="mvmai-sec-name" placeholder="' + esc(t('mvmai_pub_section_name_label')) + '">' +
             '<button type="button" class="mvmai-sec-remove">' + esc(t('mvmai_pub_section_remove')) + '</button></div>' +
             '<div class="mvmai-proj-row"><input type="text" class="mvmai-sec-path" readonly placeholder="' + esc(t('mvmai_pub_project_path_optional')) + '">' +
             '<button type="button" class="mvmai-sec-path-browse">' + esc(t('mvmai_pub_project_browse')) + '</button>' +
             '<button type="button" class="mvmai-sec-path-clear" title="' + esc(t('mvmai_pub_clear')) + '">✕</button></div>' +
+            '<label class="mvmai-proj-lbl" for="' + branchId + '">' + esc(t('mvmai_pub_lock_to_branch')) + '</label>' +
+            '<input type="text" id="' + branchId + '" class="mvmai-sec-branch" maxlength="250" spellcheck="false" autocapitalize="off">' +
             '<textarea class="mvmai-sec-desc" style="min-height:3.5rem" placeholder="' + esc(t('mvmai_pub_section_description_label')) + '"></textarea>' +
             '<textarea class="mvmai-sec-instr" placeholder="' + esc(t('mvmai_pub_instructions_label')) + '"></textarea>' +
             '<div class="mvmai-proj-row"><input type="text" class="mvmai-sec-file" placeholder="' + esc(t('mvmai_pub_instructions_file_label')) + '">' +
@@ -2567,6 +2725,7 @@
           function f(sel) { return box.querySelector(sel); }
           f('.mvmai-sec-name').value = sec.name || '';
           f('.mvmai-sec-path').value = sec.path || '';
+          f('.mvmai-sec-branch').value = sec.locked_branch || '';
           f('.mvmai-sec-desc').value = sec.description || '';
           f('.mvmai-sec-instr').value = sec.instructions || '';
           f('.mvmai-sec-file').value = sec.instructions_file || '';
@@ -2581,6 +2740,7 @@
           };
           card.value = function () {
             return {id: card.id, name: f('.mvmai-sec-name').value.trim(), path: f('.mvmai-sec-path').value.trim(),
+              locked_branch: f('.mvmai-sec-branch').value.trim(),
               description: f('.mvmai-sec-desc').value, instructions: f('.mvmai-sec-instr').value,
               instructions_file: f('.mvmai-sec-file').value.trim()};
           };
@@ -2602,10 +2762,11 @@
           var sections = cards.map(function (c) { return c.value(); });
           if (sections.some(function (x) { return !x.name; })) { errEl.hidden = false; errEl.textContent = t('mvmai_pub_section_name_required'); return; }
           btn.disabled = true;
-          var payload = {name: name, main_name: mainNameEl.value.trim(), path: remote ? '' : pathEl.value.trim(), remote: remote || {}, instructions: instrEl.value, instructions_file: fileEl.value.trim(), sections: sections};
+          var payload = {name: name, main_name: mainNameEl.value.trim(), main_locked_branch: mainBranchEl.value.trim(),
+            path: remote ? '' : pathEl.value.trim(), remote: remote || {}, instructions: instrEl.value, instructions_file: fileEl.value.trim(), sections: sections};
           api(p ? '/projects/' + p.id : '/projects', {method: p ? 'PATCH' : 'POST', body: JSON.stringify(payload)}).then(function (data) {
             if (data.__status !== 200) {
-              errEl.hidden = false; errEl.textContent = data.error || 'Error';
+              errEl.hidden = false; errEl.textContent = data.error === 'invalid_locked_branch' ? t('mvmai_pub_invalid_locked_branch') : data.error || 'Error';
               btn.disabled = false;
               return;
             }
@@ -2624,12 +2785,14 @@
         nameEl.focus();
       }
 
+      var projectsReady = Promise.resolve();
       if (me.is_admin && newProjectBtn) {
         newProjectBtn.onclick = showNewProjectDialog;
-        loadProjects();
+        projectsReady = loadProjects();
       }
 
       function showWelcome() {
+        if (projectStartState()) { showProjectStart(); return; }
         var welcomeKey = me.is_admin ? 'mvmai_pub_welcome_admin'
           : (me.has_api_bridge ? 'mvmai_pub_welcome_user_bridge' : 'mvmai_pub_welcome_user_plain');
         listEl.innerHTML = '<div class="mvmai-welcome">' + esc(t(welcomeKey)) + '</div>';
@@ -2645,7 +2808,7 @@
         var box = listEl.firstChild;
         var title = document.createElement('div');
         title.className = 'mvmai-start-title';
-        title.textContent = '📁 ' + project.name;
+        title.textContent = project ? '📁 ' + project.name : '📂 ' + t('mvmai_pub_no_project');
         var newBtn = document.createElement('button');
         newBtn.type = 'button';
         newBtn.className = 'mvmai-start-new';
@@ -2654,7 +2817,7 @@
         box.append(title, newBtn);
         refreshSessionList().then(function () {
           if (!projectStartState() || activeProject !== project) return;
-          var rows = sessionsCache.filter(function (x) { return !x.archived_at && x.project_id === project.id; });
+          var rows = sessionsCache.filter(function (x) { return !x.archived_at && (project ? x.project_id === project.id : !x.project_id); });
           var list = document.createElement('div');
           list.className = 'mvmai-start-list';
           if (!rows.length) {
@@ -2801,7 +2964,6 @@
         api('/sessions/' + encodeURIComponent(s.id) + '/archive', {method: 'POST'}).then(function (data) {
           if (data.__status !== 200) return;
           if (s.id === sessionId) { archivedSession = true; refreshComposer(); }
-          archiveExpanded = true;
           refreshSessionList();
         });
       }
@@ -2853,7 +3015,9 @@
         }
         addAction(t(s.pinned_at ? 'mvmai_pub_unpin' : 'mvmai_pub_pin'), function () { toggleSessionPin(s); });
         addAction(t('mvmai_pub_rename'), function () { renameSession(s, row); });
-        if (me.is_admin && s.project_id && !s.archived_at) addAction(t('mvmai_pub_branch_menu'), function () { openBranchDialog(s); });
+        if (me.is_admin && s.project_id && !s.archived_at && !projectOfSession(s)?.locked_branch) {
+          addAction(t('mvmai_pub_branch_menu'), function () { openBranchDialog(s); });
+        }
         if (!s.pinned_at) addAction(t('mvmai_pub_archive'), function () { archiveActiveSession(s); },
           chatContexts[s.id] && chatContexts[s.id].sending);
         sessionMenuEl.hidden = false;
@@ -2885,9 +3049,21 @@
         if (viewScope === 'all') return true;
         return viewScope === 'project' && activeProject ? s.project_id === activeProject.id : !s.project_id;
       }
+      function projectOfSession(s) {
+        if (s.id === sessionId && activeProject && activeProject.id === s.project_id) return activeProject;
+        return withSection(projects.find(function (p) { return p.id === s.project_id; }), s.section_id);
+      }
+
       function projectLabel(s) {
-        var owner = s.project_id ? projects.filter(function (p) { return p.id === s.project_id; })[0] : null;
-        return owner ? '📁 ' + owner.name : '📂 ' + t('mvmai_pub_no_project');
+        var owner = projectOfSession(s);
+        if (!owner) return '📂 ' + t('mvmai_pub_no_project');
+        var label = '📁 ' + owner.name;
+        if ((owner.sections || []).length) {
+          label += ' · 📂 ' + (owner.section_name || mainLabel(owner));
+        }
+        if (owner.locked_branch) label += ' · ⎇ ' + owner.locked_branch + ' 🔒';
+        else if (s.branch) label += ' · ⎇ ' + s.branch;
+        return label;
       }
 
       function refreshSessionList() {
@@ -3032,7 +3208,9 @@
             if (chatContext === openedContext && sessionId === id) scrollDown();
           });
         }
-        api('/sessions/' + encodeURIComponent(id) + '/messages?lang=' + encodeURIComponent(uiLang() || 'en')).then(function (data) {
+        Promise.all([api('/sessions/' + encodeURIComponent(id) + '/messages?lang=' + encodeURIComponent(uiLang() || 'en')),
+          projectsReady, sessionsReady]).then(function (responses) {
+          var data = responses[0];
           if (data.__status !== 200 || requestVersion !== viewVersion) return;
           var cached = chatContexts[id];
           if (cached === chatContext) { closeSidebar(); scrollOpenedChatDown(); refreshSessionList(); if (me.is_admin) loadProjects(); return; }
@@ -3111,10 +3289,10 @@
         showWelcome();
         closeSidebar();
         refreshSessionList();
-        if (me.is_admin && activeProject) { showProjectStart(); chooseProjectModel(); }
+        if (me.is_admin) { showProjectStart(); chooseProjectModel(); }
       };
 
-      refreshSessionList();
+      var sessionsReady = refreshSessionList();
 
       // Files the model offers: [[file:/abs/path]] (administrators, fetched from the
       // server) and ```file:name.ext blocks (text made right here in the browser).
@@ -3470,7 +3648,9 @@
         }
         // Shown at once, so it stands before the files it is about; kept on the server in the background.
         record(fallbackMarker());
-        if (sid) api('/sessions/' + encodeURIComponent(sid) + '/section', {method: 'POST', body: JSON.stringify({section_id: toId || '', from_id: fromId || '', by: by, visit: !!visit})});
+        if (sid) api('/sessions/' + encodeURIComponent(sid) + '/section', {method: 'POST', body: JSON.stringify({section_id: toId || '', from_id: fromId || '', by: by, visit: !!visit})}).then(function (result) {
+          if (!visit && result.__status === 200) refreshSessionList();
+        });
       }
 
       // Only the person changes the section of a chat.
@@ -3485,6 +3665,7 @@
           currentBranch = '';
           renderInlineFileTree();
           updateProjectBadge();
+          closeBranchPop();
         }
         recordSectionNote(ctx, raw, fromId, sectionId || '', by, false, current);
       }
@@ -4540,7 +4721,7 @@
 
       function send() {
         if (archivedSession) return;
-        if (me.is_admin && activeProject && !sessionId && !newProjectModel) {
+        if (projectStartState()) {
           chooseProjectModel();
           return;
         }
@@ -4586,7 +4767,8 @@
           current.controller = window.AbortController ? new AbortController() : null;
           // A new chat gets its id here, so it is saved and listed at once
           // instead of after the answer.
-          if (!ctx.sessionId) {
+          var firstRequest = !ctx.sessionId;
+          if (firstRequest) {
             var rnd = new Uint8Array(16);
             (window.crypto || {getRandomValues: function (a) { for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); }}).getRandomValues(rnd);
             ctx.sessionId = Array.prototype.map.call(rnd, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
@@ -4609,7 +4791,7 @@
           }
           api('/chat', {method: 'POST', signal: current.controller ? current.controller.signal : undefined,
             body: JSON.stringify({messages: history, session_id: ctx.sessionId, project_id: ctx.activeProject ? ctx.activeProject.id : null, section_id: ctx.activeProject ? ctx.activeProject.section_id || '' : null,
-              project_model: ctx.newProjectModel && history.length === 1 ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, branch: ctx.newProjectModel.branch || ''} : null,
+              project_model: ctx.newProjectModel && firstRequest ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, branch: ctx.newProjectModel.branch || ''} : null,
               app_id: ctx.chosenApp ? ctx.chosenApp.id : null, turn_id: current.id, lang: uiLang(),
               elapsed_ms: Math.max(0, Date.now() - current.startedAt)})}).then(awaitTurn).then(function (data) {
             if (current.stopped) return;

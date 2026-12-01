@@ -167,7 +167,7 @@
   async function loadSim() { if (!simMod) simMod = await import(asset('/apps/' + GAME_ID + '/sim.js')); return simMod; }
   // The circuit's local time now, with minutes: the moment the forecast was fetched plus the time since.
   const nowFrac = () => (G && G.fc ? (G.fc.now_frac ?? G.fc.now ?? G.fc.hour) + (Date.now() - G.fc.at) / 3600e3 : cfg.hour) % 24;
-  async function loadForecast(id) {
+  async function loadForecast(id, visit) {
     await loadSim();
     const key = id + ':' + Math.floor(Date.now() / 3600e3);
     if (!forecasts[key]) {
@@ -175,6 +175,7 @@
       if (!r.ok) return;
       forecasts[key] = { ...r.d, at: Date.now() };
     }
+    if (visit != null && visit !== navigation) return;
     const f = forecasts[key];
     G.forecast = f.forecast; G.live = f.live; G.fc = f;
     cfg.hour = Math.floor(nowFrac());   // a test always runs at the circuit's current hour
@@ -291,7 +292,16 @@
     const tab = root?.querySelector('[data-tab="track"]');
     if (tab) tab.hidden = !hasTrackContent();
   }
-  function go(s) {
+  let navigation = 0;
+  function focusTarget(target) {
+    if (!target) return;
+    if (!target.matches('button, input, select, textarea, a[href], [tabindex]')) target.tabIndex = -1;
+    if (target.matches('[data-training-game]')) target.classList.add('ap-training-target');
+    target.focus({preventScroll:true});
+    target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});
+  }
+  function go(s, target) {
+    const visit = ++navigation;
     if(s==='division' && G?.team){
       const car=G.team.cars.find(c=>c.id===G.team.active_car);
       if(car?.pilot_id && car.pilot_id!==G.team.active_pilot){
@@ -321,23 +331,24 @@
     const signature = JSON.stringify([stateRevision, s === 'garage' ? [gview, setupPage] : s === 'team' ? teamView : s === 'driver' ? [pview, staffTab, marketOpen] : '', curTrack]);
     const refresh = screenCache.get(s) !== signature;
     screenCache.set(s, signature);
-    if (!refresh && s !== 'track' && s !== 'lab') {
-      startEnergyRefresh();
-      if (view) setTimeout(() => view?.resize(), 30);
-      return;
+    let rendered;
+    if (target || refresh || s === 'track' || s === 'lab') {
+      if (s === 'home') rendered = paintHome();
+      else if (s === 'team') rendered = paintTeam();
+      else if (s === 'garage') rendered = paintGarage();
+      else if (s === 'warehouse') rendered = paintWarehouse();
+      else if (s === 'lab') rendered = paintLab();
+      else if (s === 'driver') rendered = paintDriver();
+      else if (s === 'division') rendered = paintDivision();
+      else if (s === 'finance') rendered = paintFinances();
+      else if (s === 'stats') rendered = paintStats();
+      else if (s === 'track') rendered = paintTrack();
     }
-    if (s === 'home') paintHome();
-    else if (s === 'team') paintTeam();
-    else if (s === 'garage') paintGarage();
-    else if (s === 'warehouse') paintWarehouse();
-    else if (s === 'lab') paintLab();
-    else if (s === 'driver') paintDriver();
-    else if (s === 'division') paintDivision();
-    else if (s === 'finance') paintFinances();
-    else if (s === 'stats') paintStats();
-    else if (s === 'track') paintTrack();
     startEnergyRefresh();
     if (view) setTimeout(() => view?.resize(), 30);
+    if (target) return Promise.resolve(rendered).then(() => {
+      if (visit === navigation && root?.isConnected) focusTarget($('#ap-' + s)?.querySelector(target));
+    });
   }
 
   function paintStatus() {
@@ -592,16 +603,24 @@
       host.scrollTop=0;
     }));
   }
-  async function selectRoster(kind, id, button) {
-    button.disabled=true;
+  async function selectRoster(kind, id, button, target) {
+    const visit = navigation;
+    if (button) button.disabled=true;
     try {
-      if (!await flushSetup()) return;
-      const r=await api('/team/select-' + kind, { id });
-      if (!r.ok) { notifyGame(careerError(r.d.error)); return; }
-      setups={};adopt(r.d);lastGains=null;paintStatus();
+      if (!target || id !== teamRoster()[kind === 'car' ? 'active_car' : 'active_pilot']) {
+        if (!await flushSetup() || visit !== navigation) return;
+        const r=await api('/team/select-' + kind, { id });
+        if (!r.ok) { notifyGame(careerError(r.d.error)); return; }
+        setups={};adopt(r.d);lastGains=null;paintStatus();
+      }
+      if (visit !== navigation) return;
+      if (target) {
+        if (kind === 'car') { gview = 'car'; return go('garage', target); }
+        staffTab = 'pilots'; pview = 'detail'; return go('driver', target);
+      }
       if (kind==='car') { gview='car'; paintGarage(); $('#ap-garage').scrollTop=0; }
       else { pview='detail'; paintDriver(); $('#ap-driver').scrollTop=0; }
-    } finally { if(button.isConnected)button.disabled=false; }
+    } finally { if(button?.isConnected)button.disabled=false; }
   }
   function circuitsCard() {
     const tracks = G.tracks.map(t => {
@@ -621,7 +640,7 @@
           ${t.usable ? `<div><span>${esc(_t('ap_runs_n'))}</span><b>${b.runs || 0} · 🏁 ${b.races || 0}</b></div>` : ''}
         </div></div></div>`;
     }).join('');
-    return `<div class="ap-card"><h2>${esc(_t('ap_circuits'))}</h2>${tracks}</div>`;
+    return `<div class="ap-card" data-circuit-list><h2>${esc(_t('ap_circuits'))}</h2>${tracks}</div>`;
   }
   // the home dashboard: the advice of the team's people, from the state already loaded
   let homeMod = null;
@@ -635,8 +654,39 @@
       G, t: _t, esc, personName, money, go, hall: hallView, gameSkills: GAMESKILLS, carName, trackName, pilotOk: !!assignedPilot(),
       heading: pageHeading('ap_tab_home', 'ap_hm_page_hint', 'staff'),
       recCompound: () => { try { return recShown(cond(cfg.hour)); } catch (_) { return null; } },
-      openStaff: tab => { staffTab = tab; pview = 'list'; go('driver'); },
-      openTrack: async id => { curTrack = id; gview = 'setup'; setupPage = 'cars'; setupFrom = 'home'; screenCache.delete('garage'); histTrack = ''; await loadForecast(curTrack); go('garage'); }
+      openStaff,
+      openPilot: (id, target) => {
+        if (G.career.active_session && id !== G.team.active_pilot) return openStaff('pilots', `[data-select-pilot="${CSS.escape(id)}"]`);
+        return selectRoster('pilot', id, null, target);
+      },
+      openCar: (id, target) => {
+        if (G.career.active_session && id !== G.team.active_car) {
+          gview = 'cars'; return go('garage', `[data-select-car="${CSS.escape(id)}"]`);
+        }
+        return selectRoster('car', id, null, target);
+      },
+      openCrew: (id, target) => { crewCar = id; screenCache.delete('driver'); return openStaff('crew', target); },
+      openMarket: () => { marketOpen = true; return openStaff('pilots', '.ap-recruitment'); },
+      openCircuits: () => { teamView = 'overview'; return go('team', '[data-circuit-list] > h2'); },
+      openTyres: (cart, target) => {
+        whFilter = 'tyres'; whCartOpen = cart; screenCache.delete('warehouse');
+        return go('warehouse', target);
+      },
+      openLab: async (part, target) => {
+        const visit = navigation;
+        const mod = await loadLab();
+        if (visit !== navigation) return;
+        mod.selectPart(part);
+        return go('lab', target);
+      },
+      openTrack: async (id, target) => {
+        const visit = navigation;
+        await loadForecast(id, visit);
+        if (visit !== navigation) return;
+        curTrack = id; gview = 'setup'; setupPage = 'cars'; setupFrom = 'home'; screenCache.delete('garage'); histTrack = '';
+        return go('garage', target);
+      },
+      weatherTrack: tinfo()?.usable ? curTrack : G.tracks.find(track => track.usable)?.id
     });
   }
   function paintTeam() {
@@ -705,6 +755,10 @@
     });
   }
   const staffNav = () => `<div class="ap-subtabs" role="tablist">${[['pilots', 'ap_pilots'], ['crew', 'ap_pit_crew'], ['specialists', 'ap_specialists'], ['team', 'ap_staff']].map(([k, label]) => `<button role="tab" aria-selected="${staffTab === k}" class="${staffTab === k ? 'on' : ''}" data-staff-tab="${k}">${esc(_t(label))}</button>`).join('')}</div>`;
+  function openStaff(tab, target) {
+    staffTab = tab; pview = 'list';
+    return go('driver', target);
+  }
   const bindStaffNav = host => host.querySelectorAll('[data-staff-tab]').forEach(b => on(b, 'click', () => { staffTab = b.dataset.staffTab; pview = 'list'; paintDriver(); host.scrollTop = 0; }));
   async function crewAction(path, body) {
     const r = await api(path, body);
@@ -824,7 +878,7 @@
       const w = d.parts[k], info = G.parts[k], broken = w >= 0.999;
       const repairCost = G.lab.repair_cost?.[k] ?? Math.round(info.repair * Math.max(0.25, w) / 100) * 100;
       const dsg = G.lab.designs[k].find(x => x.id === G.lab.fitted[k]), dname = esc(_t('ap_part_' + k)) + (dsg && dsg.ver > 1 ? ' v' + dsg.ver : '');
-      return `<div class="ap-part">
+      return `<div class="ap-part" data-car-part="${k}">
         <div class="ap-part-i">${menuArt(k)}</div>
         <div class="ap-part-b"><div class="ap-set-h"><label>${dname}</label><output style="color:${healthCol(w)}">${broken ? esc(_t('ap_broken')) : health(w) + '%'}</output></div>
           <div class="ap-meter"><i style="width:${health(w)}%;background:${healthCol(w)}"></i></div>
@@ -1080,7 +1134,7 @@
     const tyreHint=live.length?`<p class="ap-hint">${esc(_t('ap_wh_practice_hint'))}</p>`:`<p class="ap-warn">${esc(_t('ap_wh_practice_empty'))}</p>`;
     const hours=G.hours.length?Array.from({length:Math.max(1,24-cfg.hour)},(_,i)=>cfg.hour+i).map(h=>{const x=cond(h),half=wxH(),now=h===cfg.hour,rg=FX&&!now?FX.wxRange(rainPct(x),'h'+h,half):null;return `<div class="ap-hr${now?' on':''}"><b>${esc(now?_t('ap_now'):hourStr(h))}</b><span>${now||(rg&&rg.exact)?sky(x):rg?chanceIcon((rg.mid??rg.lo)/100):'·'}</span><small>${now||half!=null?Math.round(x.air)+'°':'·'}</small></div>`;}).join(''):'';
     const free=curTrack==='own';
-    const outlook=simMod&&FX?`<h3>${esc(_t('ap_wx_next_hour'))}</h3>${FX.wxShortOn(wxH())?wxStepsHtml(wxOutlook(simMod,G.forecast,nowFrac()),nowFrac()):''}<p class="ap-hint">${esc(wxAheadText(simMod,G.forecast,nowFrac(),wxOutlook(simMod,G.forecast,nowFrac()),60))}</p>`:'';
+    const outlook=simMod&&FX?`<h3 data-practice-weather>${esc(_t('ap_wx_next_hour'))}</h3>${FX.wxShortOn(wxH())?wxStepsHtml(wxOutlook(simMod,G.forecast,nowFrac()),nowFrac()):''}<p class="ap-hint">${esc(wxAheadText(simMod,G.forecast,nowFrac(),wxOutlook(simMod,G.forecast,nowFrac()),60))}</p>`:'';
     render(box, `<h2>🧪 ${esc(_t('ap_practice'))}</h2><p class="ap-hint">${esc(_t('ap_test_description'))}</p>
       ${carsOverviewHtml(live)}${trackSummaryHtml()}
       <h3>${esc(_t('ap_laps'))}: <b id="ap-laps-v">${cfg.laps}</b></h3><input type="range" id="ap-laps" min="${G.laps.min}" max="${G.laps.max}" step="1" value="${cfg.laps}" ${canChange()?'':'disabled'}><div class="ap-hint">${esc(_t('ap_laps_hint'))}</div><h3>${esc(_t('ap_time'))}</h3><div class="ap-hours">${hours}</div>${outlook}<div class="ap-hint">${esc(G.live ? _t('ap_live_weather', { place: trackName(curTrack) }) : _t('ap_sim_weather'))} ${esc(_t('ap_test_now_hint'))}</div>
@@ -1152,7 +1206,12 @@
   function paintDriver() {
     const host = $('#ap-driver');
     if (!G) return;
-    if(pview==='list'){if(staffTab==='crew')paintCrew(host);else if(staffTab==='specialists')paintSpecialists(host);else if(staffTab==='team')paintTeamTab(host);else paintPilotList(host);return;}
+    if(pview==='list'){
+      if(staffTab==='crew')return paintCrew(host);
+      if(staffTab==='specialists')return paintSpecialists(host);
+      if(staffTab==='team')return paintTeamTab(host);
+      return paintPilotList(host);
+    }
     const d = G.driver;
     if(!d.has_driver){render(host, `${pageHeading('ap_tab_driver', 'ap_paddock_driver', 'helmet')}<div class="ap-driverpg"><div class="ap-col"><div class="ap-card"><p class="ap-hint">${esc(_t('ap_need_driver'))}</p></div></div><div class="ap-col">${recruitmentCard(true)}</div></div>`);bindCareer(host);return;}
     const bars = G.skills.map(k => {
@@ -1187,8 +1246,7 @@
       for (const g of games) host.querySelector(`[data-training-game="${g}"]`)?.classList.add('ap-training-target');
       if (!target) return;
       target.classList.add('ap-training-target');
-      target.focus({preventScroll:true});
-      target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});
+      focusTarget(target);
     }));
   }
   const skillCol = v => (v >= 85 ? '#4fd18b' : v >= 70 ? '#8bd450' : v >= 55 ? '#f2c230' : '#ff8a5e');
@@ -1246,7 +1304,7 @@
     render(host, `${pageHeading('ap_wh_title', 'ap_paddock_warehouse', 'warehouse')}
       <div class="ap-whbar"><div class="ap-chipsf">${filters}</div><button class="ap-btn ap-cartbtn${whCartOpen ? ' on' : ''}" data-wcart>🛒 ${esc(_t('ap_wh_cart'))}${inCart ? `<span class="ap-badge">${inCart}</span>` : ''}</button></div>
       ${cart}
-      <div class="ap-card"><div class="ap-bar"><small>${esc(_t('ap_wh_tyres'))}: ${w.tyres.length}/${w.max_tyres} · ${esc(_t('ap_wh_parts'))}: ${w.parts.length}/${w.max_parts}</small></div>
+      <div class="ap-card"><div class="ap-bar" data-warehouse-stock><small>${esc(_t('ap_wh_tyres'))}: ${w.tyres.length}/${w.max_tyres} · ${esc(_t('ap_wh_parts'))}: ${w.parts.length}/${w.max_parts}</small></div>
         ${cards ? `<div class="ap-equipment">${cards}</div>` : `<p class="ap-hint">${esc(_t(w.tyres.length + w.parts.length ? 'ap_wh_none' : 'ap_wh_empty'))}</p>`}</div>`);
     lm.bindPartRows(host, labCtx());
     host.querySelectorAll('[data-wfilter]').forEach(b => on(b, 'click', () => { whFilter = b.dataset.wfilter; paintWarehouse(); }));

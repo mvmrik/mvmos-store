@@ -14,6 +14,10 @@ const partArt = name => `<img class="ap-art" src="${cAsset('/apps/racelandia/art
 const cAsset = path => (window.asset ? window.asset(path) : path).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
 let ui = { open: null, part: 'engine', base: null, push: {}, qty: {} };
+export function selectPart(part) {
+  if (ui.open === part) return;
+  ui.open = part; ui.base = null; ui.push = {};
+}
 let timer = null, skew = 0;
 // The chief mechanic's level (null: nobody). Without one the sliders have no zones and nothing says how risky a request is;
 // a weaker mechanic draws the zone edges and the chance a little off, a better one closer to the real figures.
@@ -199,14 +203,14 @@ export function paintLab(host, c) {
   if (ui.open && !PARTS.includes(ui.open)) ui.open = null;
   if (!ui.open) {
     // the list: only the parts of the car; research and production are inside each part (a marker shows where something is going on)
-    render(host, `${head}<div class="ap-garage ap-lab-list"><div class="ap-col">${carCard(c, L)}</div></div>`);
+    render(host, `${head}<div class="ap-garage ap-lab-list"><div class="ap-col" data-lab-parts>${carCard(c, L)}</div></div>`);
   } else {
     ui.part = ui.open;
     render(host, `${head}<div class="ap-bar"><div><button class="ap-btn ap-sm ap-ghost" data-lab-back>◂ ${c.esc(c.t('ap_back'))}</button> <b class="ap-title2">${c.esc(c.t('ap_part_' + ui.open))}</b></div></div>
-      <div class="ap-garage"><div class="ap-col"><div class="ap-card"><h2>🔬 ${c.esc(c.t('ap_lab_title'))}</h2>${researchCard(c, L)}</div></div>
+      <div class="ap-garage"><div class="ap-col"><div class="ap-card"><h2 data-lab-research>🔬 ${c.esc(c.t('ap_lab_title'))}</h2>${researchCard(c, L)}</div></div>
       <div class="ap-lab-production">${productionCard(c, L, ui.open)}</div></div>`);
   }
-  host.querySelectorAll('[data-open-part]').forEach(b => on(b, 'click', () => { ui.open = b.dataset.openPart; ui.base = null; ui.push = {}; paintLab(host, c); host.scrollTop = 0; }));
+  host.querySelectorAll('[data-open-part]').forEach(b => on(b, 'click', () => { selectPart(b.dataset.openPart); paintLab(host, c); host.scrollTop = 0; }));
   on(host.querySelector('[data-lab-back]'), 'click', () => { ui.open = null; paintLab(host, c); host.scrollTop = 0; });
   on(host.querySelector('[data-rbase]'), 'change', e => { ui.base = e.target.value; paintLab(host, c); });
   host.querySelectorAll('[data-push]').forEach(i => on(i, 'input', () => { ui.push[i.dataset.push] = +i.value; updateForm(host, c, L); }));
