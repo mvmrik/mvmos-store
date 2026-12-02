@@ -1,10 +1,10 @@
 const { render, on } = window.RacelandiaUI;
 // Per-car paint editor. Draft colors remain local until Save; copying never links two cars.
-export function openLiveryEditor({host, car, other, M, t, esc, api, onSaved, onCancel}) {
+export function openLiveryEditor({host, car, other, heading, M, t, esc, api, onSaved, onCancel}) {
   let colors = {...car.livery}, dead = false, saving = false, preview = null;
   const defaults = M.VIEW.LIVERY_DEFAULTS;
-  render(host, `<div class="ap-garage ap-livery-editor"><div class="ap-col"><div class="ap-card">
-    <div class="ap-bar"><h2>${esc(t('ap_livery_title'))} · ${esc(t('ap_car_number',{n:car.number}))}</h2></div>
+  render(host, `${heading}<div class="ap-garage ap-livery-editor"><div class="ap-col"><div class="ap-card">
+    <div class="ap-bar"><h2>${esc(t('ap_car_number',{n:car.number}))}</h2></div>
     <div class="ap-car-preview ap-livery-preview" aria-label="${esc(t('ap_livery_title'))}"></div>
     <p class="ap-hint">${esc(t('ap_livery_rotate'))}</p></div></div>
     <div class="ap-col"><div class="ap-card"><h2>${esc(t('ap_livery_colors'))}</h2><p class="ap-hint">${esc(t('ap_livery_hint'))}</p>

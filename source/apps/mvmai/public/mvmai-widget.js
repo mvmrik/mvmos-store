@@ -357,6 +357,32 @@
         border-bottom:1px solid var(--pub-border,#45475a)}
       .mvmai-header-title{font-weight:700;font-size:1rem}
       .mvmai-header-title{display:none}
+      .mvmai-browser-btn,.mvmai-browser-dialog button{font:inherit;color:var(--pub-fg,#cdd6f4);
+        background:var(--pub-surface1,#1e1e2e);border:1px solid var(--pub-border,#45475a);border-radius:.4rem;padding:.3rem .6rem;cursor:pointer}
+      .mvmai-browser-btn{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem}
+      .mvmai-browser-dialog{position:fixed;inset:0;margin:auto;padding:1.25rem;width:min(28rem,calc(100% - 2rem));
+        max-width:none;max-height:calc(100% - 2rem);overflow:auto;border:1px solid var(--pub-border,#45475a);
+        border-radius:.9rem;background:var(--pub-surface1,#181825);color:var(--pub-fg,#cdd6f4);
+        box-shadow:0 18px 48px #0005;line-height:1.5}
+      .mvmai-browser-dialog h2{font-size:1.1rem;line-height:1.3}
+      .mvmai-browser-status{margin-top:.85rem;font-weight:600;overflow-wrap:anywhere}
+      .mvmai-browser-help{margin-top:.3rem;color:var(--pub-fg2,#a6adc8);font-size:.875rem}
+      .mvmai-browser-tabs-title{margin:.85rem 0 .2rem;font-size:.875rem;font-weight:600}
+      .mvmai-browser-tabs{list-style:none;padding:0;margin:0;max-height:14rem;overflow:auto}
+      .mvmai-browser-tabs li{display:flex;align-items:center;justify-content:space-between;gap:.6rem;
+        padding:.5rem 0;border-top:1px solid var(--pub-border,#45475a);font-size:.875rem}
+      .mvmai-browser-tabs li:first-child{border-top:0}
+      .mvmai-browser-tabs li[aria-current="true"]{
+        border-inline-start:2px solid var(--pub-accent,#89b4fa);padding-inline-start:.5rem}
+      .mvmai-browser-tab-label{min-width:0;overflow-wrap:anywhere}
+      .mvmai-browser-tab-site{display:block;color:var(--pub-fg2,#a6adc8);font-size:.8rem}
+      .mvmai-browser-tabs button{flex:none}
+      .mvmai-browser-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:1.25rem}
+      .mvmai-browser-actions button{min-height:2.25rem;padding:.35rem .8rem;font-size:.875rem}
+      .mvmai-browser-actions .mvmai-browser-link:not(:disabled){background:var(--pub-accent,#89b4fa);
+        color:var(--pub-on-accent,#1e1e2e);border-color:transparent}
+      .mvmai-browser-actions button:disabled{opacity:.55;cursor:default}
+      .mvmai-browser-dialog::backdrop{background:#0007}
       .mvmai-badge{font-size:.68rem;font-weight:700;padding:.15rem .5rem;border-radius:1rem;
         background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e));white-space:nowrap}
       .mvmai-price{margin-left:auto;font-size:.72rem;color:var(--pub-dim,#6c7086);white-space:nowrap}
@@ -484,6 +510,9 @@
       .mvmai-branch-item:hover{background:var(--pub-border,#45475a)}
       .mvmai-branch-item.active{background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e))}
       .mvmai-branch-item.none{font-style:italic}
+      .mvmai-proj-branch-field{position:relative}
+      .mvmai-proj-branch-field .mvmai-branch-list{position:absolute;inset-inline:0;top:100%;z-index:2;background:var(--pub-surface1,#181825)}
+      .mvmai-proj-branch-field .mvmai-branch-item{overflow-wrap:anywhere}
       .mvmai-branch-mode{width:100%;margin-top:.25rem;padding:.3rem;border-radius:6px;border:1px solid var(--pub-border,#45475a);background:var(--pub-surface2,#11111b);color:var(--pub-fg,#cdd6f4);font:inherit;font-size:.78rem}
       .mvmai-msg-place{font-size:.72rem;color:var(--pub-dim,#6c7086);margin:0 0 .35rem;font-weight:600}
       .mvmai-proj-editor{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;background:var(--pub-bg,#1e1e2e);color:var(--pub-fg,#cdd6f4);min-height:0}
@@ -838,6 +867,8 @@
     }
 
     var isDesktop = !!opts.isDesktopApp;
+    var extensionBrowser = opts.browserExtension;
+    var hasBrowserControls = isDesktop || !!extensionBrowser;
     var me = null;
     var publicPrefs = {};
     var history = [];       // {role, content, tool_calls?, tool_call_id?}
@@ -855,6 +886,8 @@
     var projectPoll = null;
     var providerPoll = null;
     var usagePoll = null;
+    var browserPoll = null;
+    var browserEvents = extensionBrowser ? new AbortController() : null;
     var titleRefreshTimer = null;
     var termPanel = null;    // the Premium terminal panel, once made
     var termLoading = null;
@@ -872,6 +905,9 @@
         options.headers || {}
       );
       if (isDesktop) headers['X-MvmAI-Surface'] = 'desktop';
+      if (extensionBrowser?.proof && (path === '/chat' || path.startsWith('/browser/'))) {
+        headers['X-MvmAI-Browser'] = extensionBrowser.proof;
+      }
       return (window.mvmAICredits?.fetch || fetch)(API + path, Object.assign({}, options, {headers: headers})).then(async function (response) {
         var data = await response.json().catch(function () { return {__invalidResponse: true}; });
         if (response.status === 401 && opts.onNeedLogin) opts.onNeedLogin(root);
@@ -1004,6 +1040,7 @@
             ${me.is_admin ? '<span class="mvmai-badge">' + esc(t('mvmai_pub_admin_badge')) + '</span>' : ''}
             <span class="mvmai-project-badge" hidden></span>
             <button class="mvmai-gal-btn" type="button" title="${esc(t('mvmai_gal_title'))}">🖼</button>
+            ${hasBrowserControls ? '<button class="mvmai-browser-btn" type="button">' + esc(t('mvmai_browser_title')) + '</button>' : ''}
             ${terminalButtonShown() ? '<button class="mvmai-term-btn" type="button" title="' + esc(t('mvmai_pub_term_title')) + '">🖥</button>' : ''}
             ${priceHint}
           </div>
@@ -2633,8 +2670,12 @@
         if (old) old.remove();
         var editor = document.createElement('div');
         editor.className = 'mvmai-proj-editor';
-        var branchField = '<label class="mvmai-proj-lbl" for="mvmai-proj-main-branch">' + esc(t('mvmai_pub_lock_to_branch')) + '</label>' +
-          '<input type="text" id="mvmai-proj-main-branch" class="mvmai-proj-main-branch" maxlength="250" spellcheck="false" autocapitalize="off">';
+        function branchField(id, cls) {
+          return '<label class="mvmai-proj-lbl" for="' + id + '">' + esc(t('mvmai_pub_lock_to_branch')) + '</label>' +
+            '<div class="mvmai-proj-branch-field"><input type="text" id="' + id + '" class="' + cls + '" maxlength="250" spellcheck="false" autocapitalize="off" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="' + id + '-options">' +
+            '<div id="' + id + '-options" class="mvmai-branch-list" role="listbox" hidden></div></div>' +
+            '<div class="mvmai-pub-dialog-hint mvmai-proj-branch-status" role="status" hidden></div>';
+        }
         editor.innerHTML =
           '<div class="mvmai-proj-editor-head"><button type="button" class="mvmai-proj-back" aria-label="' + esc(t('mvmai_pub_cancel')) + '">←</button>' +
           '<span class="mvmai-proj-editor-title">' + esc(t(p ? 'mvmai_pub_edit_project' : 'mvmai_pub_new_project')) + '</span></div>' +
@@ -2648,7 +2689,7 @@
           '<button type="button" class="mvmai-proj-path-browse">' + esc(t('mvmai_pub_project_browse')) + '</button>' +
           '<button type="button" class="mvmai-proj-path-clear" title="' + esc(t('mvmai_pub_clear')) + '">✕</button></div>' +
           '<div class="mvmai-pub-dialog-hint">' + esc(t('mvmai_pub_project_path_hint')) + '</div>' +
-          branchField +
+          branchField('mvmai-proj-main-branch', 'mvmai-proj-main-branch') +
           '<textarea class="mvmai-proj-instr" placeholder="' + esc(t('mvmai_pub_instructions_label')) + '"></textarea>' +
           '<div class="mvmai-proj-row"><input type="text" class="mvmai-proj-file" placeholder="' + esc(t('mvmai_pub_instructions_file_label')) + '">' +
           '<button type="button" class="mvmai-proj-file-browse">' + esc(t('mvmai_pub_project_browse')) + '</button>' +
@@ -2673,6 +2714,120 @@
         mainBranchEl.value = p ? p.main_locked_branch || '' : '';
         var remote = p && p.remote ? {connection_id: p.remote.connection_id, folder: p.remote.folder || '', name: p.remote.name || ''} : null;
         function remoteLabel() { return 'SSH · ' + remote.name + ' · /' + (remote.folder || ''); }
+        function loadBranchOptions(input, path, sshFolder) {
+          var list = input.nextElementSibling;
+          var status = input.parentElement.nextElementSibling;
+          var branches = [], options = [], active = -1, typed = false;
+          if (input.branchRequest) input.branchRequest.abort();
+          input.placeholder = t('mvmai_pub_branch_none');
+          function showStatus(key) {
+            status.textContent = key ? t(key) : '';
+            status.hidden = !key;
+          }
+          function closeSuggestions() {
+            list.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+            active = -1;
+          }
+          function choose(branch) {
+            input.value = branch;
+            showStatus();
+            closeSuggestions();
+          }
+          function renderSuggestions() {
+            closeSuggestions();
+            var query = input.value.trim().toLowerCase();
+            if (!branches.length || document.activeElement !== input) return;
+            showStatus();
+            if (!query) return;
+            var prefix = [], other = [];
+            for (var branch of branches) {
+              var name = branch.toLowerCase();
+              if (name.startsWith(query)) {
+                prefix.push(branch);
+                if (prefix.length === 8) break;
+              } else if (other.length < 8 && name.includes(query)) {
+                other.push(branch);
+              }
+            }
+            options = prefix.concat(other).slice(0, 8).map(function (match, index) {
+              var option = document.createElement('div');
+              option.id = list.id + '-' + index;
+              option.className = 'mvmai-branch-item';
+              option.setAttribute('role', 'option');
+              option.setAttribute('aria-selected', 'false');
+              option.textContent = match;
+              option.onpointerdown = function (event) { event.preventDefault(); };
+              option.onclick = function () { choose(match); };
+              return option;
+            });
+            list.replaceChildren(...options);
+            if (!options.length) {
+              showStatus('mvmai_pub_branch_no_match');
+              return;
+            }
+            list.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+          }
+          input.oninput = function () { typed = true; renderSuggestions(); };
+          input.onblur = function () {
+            typed = false;
+            if (branches.length) showStatus();
+            closeSuggestions();
+          };
+          input.onkeydown = function (event) {
+            if (list.hidden) return;
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              closeSuggestions();
+            } else if (event.key === 'Enter' && active >= 0) {
+              event.preventDefault();
+              choose(options[active].textContent);
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              var delta = event.key === 'ArrowDown' ? 1 : -1;
+              var next = active < 0 && delta < 0 ? options.length - 1 : (active + delta + options.length) % options.length;
+              if (active >= 0) {
+                options[active].classList.remove('active');
+                options[active].setAttribute('aria-selected', 'false');
+              }
+              active = next;
+              options[active].classList.add('active');
+              options[active].setAttribute('aria-selected', 'true');
+              input.setAttribute('aria-activedescendant', options[active].id);
+              options[active].scrollIntoView({block: 'nearest'});
+            }
+          };
+          closeSuggestions();
+          showStatus();
+          if (!path && !sshFolder) return;
+          var request = new AbortController();
+          input.branchRequest = request;
+          showStatus('mvmai_pub_loading');
+          api('/projects/branch-options', {
+            method: 'POST', body: JSON.stringify({path: path, remote: sshFolder}), signal: request.signal
+          }).then(function (info) {
+            if (request.signal.aborted || !input.isConnected) return;
+            if (info.__status !== 200 || info.error) {
+              showStatus('mvmai_pub_branch_load_failed');
+            } else if (!info.is_repo) {
+              showStatus('mvmai_pub_branch_no_repo');
+            } else {
+              branches = info.branches || [];
+              showStatus(branches.length ? '' : 'mvmai_pub_branch_no_match');
+              if (branches.length) input.placeholder = t('mvmai_pub_branch_search');
+              if (typed) renderSuggestions();
+            }
+          }).catch(function () {
+            if (!request.signal.aborted && input.isConnected) showStatus('mvmai_pub_branch_load_failed');
+          });
+        }
+        function updateMainBranches() {
+          loadBranchOptions(mainBranchEl, remote ? '' : pathEl.value, remote);
+          cards.forEach(function (card) { if (!card.path.value) card.updateBranches(); });
+        }
         pathEl.value = remote ? remoteLabel() : (p ? p.path || '' : '');
         instrEl.value = p ? p.instructions || '' : '';
         fileEl.value = p ? p.instructions_file || '' : '';
@@ -2692,12 +2847,13 @@
               remote = null;
               pathEl.value = r.folder.path || '';
             }
+            updateMainBranches();
             errEl.hidden = true;
           } catch (e) {
             errEl.textContent = String((e && e.message) || e); errEl.hidden = false;
           }
         };
-        q('.mvmai-proj-path-clear').onclick = function () { remote = null; pathEl.value = ''; };
+        q('.mvmai-proj-path-clear').onclick = function () { remote = null; pathEl.value = ''; updateMainBranches(); };
         q('.mvmai-proj-file-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'file', sources: ['server']}); if (!r) return; var fe = r.files && r.files[0]; if (fe) fileEl.value = (fe.path || fe.relativePath || ''); } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
         q('.mvmai-proj-file-clear').onclick = function () { fileEl.value = ''; };
 
@@ -2713,8 +2869,7 @@
             '<div class="mvmai-proj-row"><input type="text" class="mvmai-sec-path" readonly placeholder="' + esc(t('mvmai_pub_project_path_optional')) + '">' +
             '<button type="button" class="mvmai-sec-path-browse">' + esc(t('mvmai_pub_project_browse')) + '</button>' +
             '<button type="button" class="mvmai-sec-path-clear" title="' + esc(t('mvmai_pub_clear')) + '">✕</button></div>' +
-            '<label class="mvmai-proj-lbl" for="' + branchId + '">' + esc(t('mvmai_pub_lock_to_branch')) + '</label>' +
-            '<input type="text" id="' + branchId + '" class="mvmai-sec-branch" maxlength="250" spellcheck="false" autocapitalize="off">' +
+            branchField(branchId, 'mvmai-sec-branch') +
             '<textarea class="mvmai-sec-desc" style="min-height:3.5rem" placeholder="' + esc(t('mvmai_pub_section_description_label')) + '"></textarea>' +
             '<textarea class="mvmai-sec-instr" placeholder="' + esc(t('mvmai_pub_instructions_label')) + '"></textarea>' +
             '<div class="mvmai-proj-row"><input type="text" class="mvmai-sec-file" placeholder="' + esc(t('mvmai_pub_instructions_file_label')) + '">' +
@@ -2723,14 +2878,30 @@
           listBox.appendChild(box);
           var card = {id: sec.id || '', box: box};
           function f(sel) { return box.querySelector(sel); }
+          var branchEl = f('.mvmai-sec-branch');
+          card.path = f('.mvmai-sec-path');
+          card.updateBranches = function () {
+            loadBranchOptions(branchEl, card.path.value || (remote ? '' : pathEl.value), card.path.value ? null : remote);
+          };
           f('.mvmai-sec-name').value = sec.name || '';
-          f('.mvmai-sec-path').value = sec.path || '';
-          f('.mvmai-sec-branch').value = sec.locked_branch || '';
+          card.path.value = sec.path || '';
+          branchEl.value = sec.locked_branch || '';
           f('.mvmai-sec-desc').value = sec.description || '';
           f('.mvmai-sec-instr').value = sec.instructions || '';
           f('.mvmai-sec-file').value = sec.instructions_file || '';
-          f('.mvmai-sec-path-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server'], server: {roots: ['~', '/']}}); if (!r) return; if (r.folder && !r.folder.shared) f('.mvmai-sec-path').value = r.folder.path || ''; } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
-          f('.mvmai-sec-path-clear').onclick = function () { f('.mvmai-sec-path').value = ''; };
+          f('.mvmai-sec-path-browse').onclick = async function () {
+            try {
+              await mvmOS.filePicker.ready();
+              var r = await mvmOS.filePicker.open({mode: 'directory', sources: ['server'], server: {roots: ['~', '/']}});
+              if (!r || !r.folder || r.folder.shared) return;
+              card.path.value = r.folder.path || '';
+              card.updateBranches();
+              errEl.hidden = true;
+            } catch (e) {
+              errEl.textContent = String((e && e.message) || e); errEl.hidden = false;
+            }
+          };
+          f('.mvmai-sec-path-clear').onclick = function () { card.path.value = ''; card.updateBranches(); };
           f('.mvmai-sec-file-browse').onclick = async function () { try { await mvmOS.filePicker.ready(); var r = await mvmOS.filePicker.open({mode: 'file', sources: ['server']}); if (!r) return; var fe = r.files && r.files[0]; if (fe) f('.mvmai-sec-file').value = (fe.path || fe.relativePath || ''); } catch (e) { errEl.textContent = String((e && e.message) || e); errEl.hidden = false; } };
           f('.mvmai-sec-file-clear').onclick = function () { f('.mvmai-sec-file').value = ''; };
           f('.mvmai-sec-remove').onclick = function () {
@@ -2739,15 +2910,17 @@
             box.remove();
           };
           card.value = function () {
-            return {id: card.id, name: f('.mvmai-sec-name').value.trim(), path: f('.mvmai-sec-path').value.trim(),
-              locked_branch: f('.mvmai-sec-branch').value.trim(),
+            return {id: card.id, name: f('.mvmai-sec-name').value.trim(), path: card.path.value.trim(),
+              locked_branch: branchEl.value.trim(),
               description: f('.mvmai-sec-desc').value, instructions: f('.mvmai-sec-instr').value,
               instructions_file: f('.mvmai-sec-file').value.trim()};
           };
           cards.push(card);
+          card.updateBranches();
           return card;
         }
         ((p && p.sections) || []).forEach(addSection);
+        loadBranchOptions(mainBranchEl, remote ? '' : pathEl.value, remote);
         q('.mvmai-proj-add').onclick = function () {
           var card = addSection({});
           card.box.scrollIntoView({block: 'nearest'});
@@ -3841,6 +4014,29 @@
         var name = call.function && call.function.name;
         var args = parseArgs(call.function && call.function.arguments);
 
+        if (name === 'browser_tab' && hasBrowserControls) {
+          var current = ctx.turn;
+          var job = browserCalls.then(async function () {
+            if (!current || current.stopped) return {error: 'stopped'};
+            if (['click', 'fill', 'open_tab'].includes(args.action)) addNote(t('mvmai_browser_review'), ctx);
+            return api('/browser/call', {method: 'POST',
+              signal: current.controller?.signal,
+              body: JSON.stringify({action: args.action, tab_id: args.tab_id, selector: args.selector, url: args.url, text: args.text})
+            });
+          });
+          browserCalls = job.catch(function () {});
+          return job.catch(function () { return {error: 'browser_disconnected'}; }).then(function (data) {
+            var image = data.image;
+            delete data.image;
+            delete data.__status;
+            return {
+              role: 'tool', tool_call_id: call.id,
+              content: image ? 'Screenshot attached. ' + JSON.stringify(data) : JSON.stringify(data),
+              images: image ? [image] : undefined
+            };
+          });
+        }
+
         if (name === 'run_command') {
           return runCommandCall(args, ctx).then(function (resultText) {
             return {role: 'tool', tool_call_id: call.id, content: resultText};
@@ -4120,7 +4316,7 @@
         function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
         var plain = function (c) {
           var n = c.function && c.function.name;
-          return n === 'run_command' || n === 'inspect_server';
+          return n === 'run_command' || n === 'inspect_server' || n === 'browser_tab';
         };
         if (calls.length < 2) return Promise.all(calls.map(function (call) { return runToolCall(call, ctx); }));
         return Promise.all(calls.map(function (call) {
@@ -4595,6 +4791,156 @@
       var queue = [];
       var turn = null;
       var chatContexts = Object.create(null), chatContext = null, viewVersion = 0;
+      var browserCalls = Promise.resolve();
+
+      function newChatId() {
+        return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) {
+          return ('0' + b.toString(16)).slice(-2);
+        }).join('');
+      }
+
+      if (hasBrowserControls) {
+        var browserButton = root.querySelector('.mvmai-browser-btn');
+        var browserDialog = document.createElement('dialog');
+        browserDialog.className = 'mvmai-browser-dialog';
+        var browserTitle = document.createElement('h2');
+        browserTitle.id = 'mvmai-browser-title-' + newChatId();
+        browserTitle.textContent = t('mvmai_browser_title');
+        browserDialog.setAttribute('aria-labelledby', browserTitle.id);
+        var browserNotice = document.createElement('p');
+        browserNotice.className = 'mvmai-browser-status';
+        browserNotice.setAttribute('role', 'status');
+        var browserHelp = document.createElement('p');
+        browserHelp.className = 'mvmai-browser-help';
+        var browserControls = document.createElement('div');
+        browserControls.className = 'mvmai-browser-actions';
+        var browserTabsTitle = document.createElement('h3');
+        browserTabsTitle.className = 'mvmai-browser-tabs-title';
+        browserTabsTitle.id = browserTitle.id + '-tabs';
+        browserTabsTitle.textContent = t('mvmai_browser_shared_tabs');
+        var browserTabs = document.createElement('ul');
+        browserTabs.className = 'mvmai-browser-tabs';
+        browserTabs.setAttribute('aria-labelledby', browserTabsTitle.id);
+        var closeBrowser = document.createElement('button');
+        closeBrowser.type = 'button';
+        closeBrowser.autofocus = true;
+        closeBrowser.textContent = t('mvmai_browser_close');
+        closeBrowser.onclick = function () { browserDialog.close(); };
+        var linkBrowser;
+        if (extensionBrowser) {
+          linkBrowser = document.createElement('button');
+          linkBrowser.type = 'button';
+          linkBrowser.className = 'mvmai-browser-link';
+          linkBrowser.textContent = t('mvmai_browser_link');
+          linkBrowser.onclick = function () { extensionBrowser.link?.(); };
+          browserControls.append(linkBrowser);
+          root.addEventListener('mvmai-browser-error', function () {
+            browserNotice.textContent = t('mvmai_browser_error');
+          }, {signal: browserEvents.signal});
+        }
+        browserControls.append(closeBrowser);
+        browserDialog.append(browserTitle, browserNotice, browserHelp, browserTabsTitle, browserTabs, browserControls);
+        root.querySelector('.mvmai-widget').append(browserDialog);
+
+        var previousTabs;
+        var browserRevision = 0;
+        var browserRemoving = false;
+        function paintBrowserStatus(state) {
+          var tabs = state.tabs?.length ? state.tabs : state.origin ? [{id: '', origin: state.origin}] : [];
+          var active = state.origin && tabs.find(function (tab) { return tab.id === (state.active_tab || ''); });
+          var status = active ? t('mvmai_browser_active_tab', {site: active.title || active.origin}) :
+            t(!state.online ? 'mvmai_browser_offline' :
+              tabs.length ? 'mvmai_browser_active_unshared' : 'mvmai_browser_no_tab');
+          var label = state.online ? status : t('mvmai_browser_title');
+          browserButton.textContent = label;
+          browserButton.title = status;
+          if (browserNotice.textContent !== status) browserNotice.textContent = status;
+          var candidate = state.online && !active && extensionBrowser?.current;
+          browserHelp.hidden = state.online && (!!active || (!!extensionBrowser && !candidate));
+          browserHelp.textContent = candidate ? t('mvmai_browser_active_tab', {site: candidate.title || candidate.origin}) :
+            t(state.online ? 'mvmai_browser_choose_tab' : 'mvmai_browser_signin_hint');
+          if (linkBrowser) {
+            linkBrowser.hidden = !state.online || (!candidate &&
+              (extensionBrowser.current !== undefined || !!state.tabs?.length));
+            linkBrowser.disabled = !state.online || !extensionBrowser.link;
+          }
+          var signature = JSON.stringify(tabs);
+          if (signature !== previousTabs) {
+            previousTabs = signature;
+            browserTabsTitle.hidden = browserTabs.hidden = !tabs.length;
+            browserTabs.replaceChildren(...tabs.map(renderBrowserTab));
+          }
+          Array.from(browserTabs.children).forEach(function (row, index) {
+            if (tabs[index] === active) row.setAttribute('aria-current', 'true');
+            else row.removeAttribute('aria-current');
+          });
+        }
+
+        function renderBrowserTab(tab) {
+          var row = document.createElement('li');
+          var label = document.createElement('span');
+          label.className = 'mvmai-browser-tab-label';
+          label.textContent = tab.title || tab.origin;
+          if (tab.title) {
+            var site = document.createElement('span');
+            site.className = 'mvmai-browser-tab-site';
+            site.textContent = tab.origin;
+            label.append(site);
+          }
+          var remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = t('mvmai_browser_remove_tab');
+          remove.setAttribute('aria-label', t('mvmai_browser_remove_named_tab', {site: tab.title || tab.origin}));
+          remove.onclick = function () { disconnectBrowserTab(tab.id, remove); };
+          row.append(label, remove);
+          return row;
+        }
+
+        var browserRefreshing = false;
+        async function refreshBrowser() {
+          if (browserRefreshing || browserRemoving) return;
+          if (extensionBrowser && !extensionBrowser.proof) {
+            paintBrowserStatus({});
+            return;
+          }
+          browserRefreshing = true;
+          var revision = browserRevision;
+          var proof = extensionBrowser?.proof;
+          try {
+            var state = await api('/browser/status');
+            if (revision === browserRevision && proof === extensionBrowser?.proof && state.__status === 200) paintBrowserStatus(state);
+          } catch (_) {} finally { browserRefreshing = false; }
+        }
+
+        async function disconnectBrowserTab(tabId, button) {
+          if (browserRemoving) return;
+          browserRemoving = true;
+          browserRevision++;
+          button.disabled = true;
+          try {
+            var state = await api('/browser/disconnect' + (tabId ? '?tab_id=' + encodeURIComponent(tabId) : ''),
+              {method: 'POST'});
+            if (state.__status !== 200) throw new Error('browser_request');
+            paintBrowserStatus(state);
+            if (browserDialog.open) (browserTabs.querySelector('button') || closeBrowser).focus();
+          } catch (_) {
+            browserNotice.textContent = t('mvmai_browser_error');
+          } finally {
+            browserRemoving = false;
+            button.disabled = false;
+          }
+        };
+        browserButton.onclick = function () {
+          browserDialog.showModal();
+          refreshBrowser();
+        };
+        if (extensionBrowser) {
+          root.addEventListener('mvmai-browser-change', refreshBrowser, {signal: browserEvents.signal});
+        }
+        paintBrowserStatus({});
+        refreshBrowser();
+        browserPoll = setInterval(refreshBrowser, 1000);
+      }
 
       function saveChatContext() {
         if (!chatContext) chatContext = {listEl: listEl};
@@ -4769,9 +5115,7 @@
           // instead of after the answer.
           var firstRequest = !ctx.sessionId;
           if (firstRequest) {
-            var rnd = new Uint8Array(16);
-            (window.crypto || {getRandomValues: function (a) { for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); }}).getRandomValues(rnd);
-            ctx.sessionId = Array.prototype.map.call(rnd, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+            ctx.sessionId = newChatId();
             chatContexts[ctx.sessionId] = ctx;
             syncChatContext(ctx);
             if (ctx === chatContext && termPanel) termPanel.setChat(ctx.sessionId, true);
@@ -4885,11 +5229,12 @@
     }
 
     return { destroy: function () {
-      clearInterval(projectPoll); clearInterval(providerPoll); clearInterval(usagePoll); clearTimeout(titleRefreshTimer);
+      clearInterval(projectPoll); clearInterval(providerPoll); clearInterval(usagePoll); clearInterval(browserPoll); clearTimeout(titleRefreshTimer);
       if (sessionMenuCleanup) sessionMenuCleanup();
       if (openChatCleanup) openChatCleanup();
       reviewCleanups.forEach(function (cleanup) { cleanup(); });
       if (isDesktop) window.removeEventListener('settings-changed', refreshMessageTimes);
+      browserEvents?.abort();
       if (termPanel) termPanel.destroy();
       if (agentPanel) agentPanel.destroy();
     } };

@@ -710,17 +710,49 @@
 
   // ── Views ──────────────────────────────────────────────────────────────────
   let shownView = null;
+  let tabsScrollLeft = 0;
   const scrollMemo = {};
   function render() {
     if (!root) return;
     autoFocusCache = null;
     const before = root.querySelector('.htc-page');
     if (before && shownView) scrollMemo[shownView] = before.scrollTop;
+    const previousTabs = root.querySelector('.htc-tabs');
+    if (previousTabs) tabsScrollLeft = previousTabs.scrollLeft;
     const keep = view === shownView || view !== 'player';
     draw();
     shownView = view;
     const page = root.querySelector('.htc-page');
     if (page) page.scrollTop = keep ? (scrollMemo[view] || 0) : 0;
+  }
+
+  function bindTabStrip(strip) {
+    strip.scrollLeft = tabsScrollLeft;
+    if (view !== shownView) {
+      const tab = strip.querySelector('[aria-current="page"]').getBoundingClientRect();
+      const bounds = strip.getBoundingClientRect();
+      if (tab.right > bounds.right) strip.scrollLeft += Math.ceil(tab.right - bounds.right);
+      else if (tab.left < bounds.left) strip.scrollLeft += Math.floor(tab.left - bounds.left);
+    }
+
+    // Touch uses native scrolling. Capture a mouse drag only after it moves,
+    // so a click still reaches the button and releasing a drag cannot open it.
+    let drag = null;
+    strip.onpointerdown = e => {
+      if (e.pointerType === 'mouse' && e.button === 0 && strip.scrollWidth > strip.clientWidth) {
+        drag = { id: e.pointerId, x: e.clientX, left: strip.scrollLeft };
+      }
+    };
+    strip.onpointermove = e => {
+      if (!drag || drag.id !== e.pointerId || !(e.buttons & 1)) return;
+      const delta = e.clientX - drag.x;
+      if (!strip.hasPointerCapture(e.pointerId)) {
+        if (Math.abs(delta) < 6) return;
+        strip.setPointerCapture(e.pointerId);
+      }
+      strip.scrollLeft = drag.left - delta;
+    };
+    strip.onpointerup = strip.onpointercancel = () => { drag = null; };
   }
 
   function draw() {
@@ -743,7 +775,8 @@
       + '<div class="htc-top-title">⚽ ' + esc(tr('htc_title')) + '</div>'
       + (inExtension() ? importButton() : addButton(true))
       + '</div>'
-      + '<nav class="htc-tabs">' + tabs.map(k => '<button class="htc-tab' + (view === k ? ' on' : '') + '" data-tab="' + k + '">'
+      + '<nav class="htc-tabs">' + tabs.map(k => '<button class="htc-tab' + (view === k ? ' on' : '') + '" data-tab="' + k + '"'
+        + (view === k ? ' aria-current="page"' : '') + '>'
         + '<i class="htc-tab-ico">' + icons[k] + ' </i><span>' + esc(tr('htc_tab_' + k)) + '</span></button>').join('') + '</nav>'
       + bannerHtml()
       + (loadError ? '' : importPagesHtml())
@@ -753,6 +786,7 @@
     root.querySelector('#htc-exit').onclick = exit;
     const add = root.querySelector('#htc-add');
     if (add) add.onclick = () => openPlayer(null);
+    bindTabStrip(root.querySelector('.htc-tabs'));
     root.querySelectorAll('.htc-tab').forEach(b => {
       b.onclick = () => { view = tabView = b.dataset.tab; banner = null; importPlan = null; if (!importing) importPages = null; render(); };
     });
@@ -905,7 +939,33 @@
       + '</article>';
   }
 
-  function shopRow(x) {
+  // Compare specialties in the projected eleven when the new player plays.
+  // These priorities cover missing ways to create or stop special events.
+  function shopSpecialty(pos, incumbent, starters) {
+    const others = starters.filter(({ p }) => p.id !== incumbent?.id);
+    const has = (spec, positions) => others.some(({ p, pos }) => p.spec === spec && positions.includes(pos));
+    const back = ['CD', 'WB'];
+    const attack = ['IM', 'W', 'FW'];
+    const hasQuickBack = has('quick', back);
+    const hasHead = has('head', [...back, ...attack]);
+
+    if (pos === 'GK') {
+      // Use the current keeper's passing as a guide to the type of upgrade.
+      return incumbent?.skills.ps >= 7 ? ['unpredictable', 'GK'] : ['support', 'keeper_support'];
+    }
+    if (pos === 'CD') {
+      return hasHead && !hasQuickBack ? ['quick', 'missing_quick_back'] : ['head', 'CD'];
+    }
+    if (pos === 'WB') {
+      return hasQuickBack && !has('technical', back) ? ['technical', 'technical_back'] : ['quick', 'WB'];
+    }
+    if (!has('quick', attack)) return ['quick', 'missing_quick_attack'];
+    if (pos === 'IM') return ['head', 'IM'];
+    if (!has('head', ['W', 'FW'])) return ['head', 'head_attack'];
+    return ['quick', pos];
+  }
+
+  function shopRow(x, starters, weakest) {
     const pos = posFull(x.pos);
     const title = x.p ? tr('htc_pl_do_replace', { out: x.p.name, pos })
       : tr(x.extra ? 'htc_pl_buy_extra' : x.bench ? 'htc_pl_do_find' : 'htc_pl_buy_starter', { pos });
@@ -913,6 +973,11 @@
       skills: o.need.map(([k, n]) => tr('htc_sk_' + k) + ' ' + n + '+ (' + levelName(n) + ')').join(' · '),
       from: o.age[0], to: o.age[1],
     }) + (o.who ? ' ' + tr('htc_shop_upgrade_to_bench', { name: o.who.name }) : ''));
+    const incumbent = x.bench ? weakest[x.pos]?.p : x.p;
+    const [spec, reason] = shopSpecialty(x.pos, incumbent, starters);
+    options.push('🔎 ' + tr('htc_shop_specialty', {
+      spec: tr('htc_spec_' + spec), reason: tr('htc_shop_spec_' + reason),
+    }));
     if (x.promote) {
       options.push(tr('htc_shop_youth_ready', { name: x.promote.name }));
     } else if (x.replacement) {
@@ -1076,7 +1141,7 @@
       if (!leaving.has(id)) training.push(planRow('🌱', title, [detail]));
     });
     const departures = used.size + youthActions.length;
-    const rows = shop.map(shopRow).concat(first.map(({ y, pos, out }) =>
+    const rows = shop.map(x => shopRow(x, starters, weakest)).concat(first.map(({ y, pos, out }) =>
       planRow('🌱', tr('htc_pl_promote_starter', { name: y.name, out: out.name, pos: posFull(pos) }))),
     league.map(x => planRow('🔄', tr('htc_pl_do_league', { out: x.out.name, in: x.in.name, pos: posFull(x.pos) }), [
       tr('htc_pl_league_swap', { pct: Math.round(x.lv * 100), gIn: numFmt(x.gIn, 1), gOut: numFmt(x.gOut, 1) }),

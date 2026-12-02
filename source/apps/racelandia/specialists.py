@@ -193,6 +193,11 @@ def sponsor_factor(conn, pid):
     return 1.0 + lv / 100.0 if lv else 1.0
 
 
+def hall_discount(conn, pid, now):
+    """Purchase discount in whole percent, up to 25% for a level-100 manager."""
+    return int(min(100, max(0, level_of(conn, pid, 'manager', now) or 0)) / 4)
+
+
 # ── hiring and pay ──────────────────────────────────────────────────────────
 
 def hire(conn, d, role, offer_id):

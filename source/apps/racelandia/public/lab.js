@@ -13,10 +13,12 @@ const GOOD = '#4fd18b', MID = '#f2c230', BAD = '#ff5a5a';
 const partArt = name => `<img class="ap-art" src="${cAsset('/apps/racelandia/art/' + name + '.svg')}" alt="" decoding="async">`;
 const cAsset = path => (window.asset ? window.asset(path) : path).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
-let ui = { open: null, part: 'engine', base: null, push: {}, qty: {} };
-export function selectPart(part) {
-  if (ui.open === part) return;
-  ui.open = part; ui.base = null; ui.push = {};
+const ui = { open: null, part: 'engine', tab: 'production', base: null, build: null, push: {}, qty: {} };
+export function selectPart(part, tab = 'production') {
+  if (ui.open !== part) {
+    ui.open = part; ui.base = null; ui.build = null; ui.push = {};
+  }
+  ui.tab = tab;
 }
 let timer = null, skew = 0;
 // The chief mechanic's level (null: nobody). Without one the sliders have no zones and nothing says how risky a request is;
@@ -71,7 +73,7 @@ function balanceNotes(c, bal) {
 
 // ── a part in the warehouse ──
 export function partRowHtml(c, u) {
-  const wear = u.wear, left = Math.round((1 - wear) * 100);
+  const wear = u.wear, left = u.quality;
   return `<div class="ap-part" data-ui-key="part-${c.esc(u.id)}"><div class="ap-part-i">${partArt(u.part)}</div>
       <div class="ap-part-b"><div class="ap-set-h"><label>${c.esc(designName(c, u.part, u))}</label><output style="color:${c.healthCol(wear)}">${left}%</output></div>
         <div class="ap-meter"><i style="width:${left}%;background:${c.healthCol(wear)}"></i></div>
@@ -104,10 +106,17 @@ function sliderBackground(push, s, K) {
   return `linear-gradient(90deg, ${GOOD} 0, ${GOOD} ${pos(safe)}%, ${MID} ${pos(safe)}%, ${MID} ${pos(hot)}%, ${BAD} ${pos(hot)}%, ${BAD} 100%)`;
 }
 
+const newestDesigns = (L, part) => [...L.designs[part]].sort((a, b) => b.ver - a.ver);
+
+function designSelect(c, part, designs, selected, label, attribute) {
+  return `<label class="ap-game-select">${c.esc(c.t(label))} <select ${attribute}>${designs.map(d =>
+    `<option value="${c.esc(d.id)}" ${d.id === selected ? 'selected' : ''}>${c.esc(designName(c, part, d))}</option>`).join('')}</select></label>`;
+}
+
 function researchForm(c, L) {
   const K = L.consts, part = ui.part, info = L.info[part];
-  const designs = L.designs[part];
-  if (!designs.some(d => d.id === ui.base)) ui.base = designs[designs.length - 1].id;
+  const designs = newestDesigns(L, part);
+  if (!designs.some(d => d.id === ui.base)) ui.base = designs[0].id;
   const base = designs.find(d => d.id === ui.base);
   const push = ui.push;
   SEGS.forEach(s => { if (push[s] == null) push[s] = 0; });
@@ -120,7 +129,7 @@ function researchForm(c, L) {
   const col = r === 0 ? GOOD : r < 0.5 ? MID : BAD;
   const ready = c.G.driver.budget >= info.cost && any;
   return `<h3>${c.esc(c.t('ap_lab_new'))}</h3><p class="ap-hint">${c.esc(c.t('ap_lab_hint'))}</p>
-    ${designs.length > 1 ? `<label class="ap-hint">${c.esc(c.t('ap_lab_base'))} <select data-rbase>${designs.map(d => `<option value="${c.esc(d.id)}" ${d.id === ui.base ? 'selected' : ''}>${c.esc(designName(c, part, d))}</option>`).join('')}</select></label>` : ''}
+    ${designs.length > 1 ? designSelect(c, part, designs, ui.base, 'ap_lab_base', 'data-rbase') : ''}
     ${rows}
     <p class="ap-hint">${c.esc(c.t(mech == null ? 'ap_lab_zones_none' : 'ap_lab_zones'))}</p>
     <div class="ap-cost"><span>${c.esc(c.t('ap_lab_chance'))}</span><b data-chance style="color:${mech == null ? 'inherit' : col}">${chanceShown(ch, ui.part)}</b></div>
@@ -166,23 +175,24 @@ function researchCard(c, L) {
     <p class="ap-hint">${c.esc(c.t('ap_lab_paid'))}</p>`;
 }
 
-function productionCard(c, L, only) {
-  const blocks = (only ? [only] : PARTS).map(p => {
-    const made = L.designs[p];
-    return `<section class="ap-production-group"><h3>${c.esc(c.t('ap_part_' + p))}</h3><div class="ap-equipment">${made.map(d => {
-      const qty = ui.qty[d.id] || 1;
-      return `<div class="ap-part ap-part-prod"><div class="ap-part-i">${partArt(p)}</div><div class="ap-part-b"><div class="ap-set-h"><label>${c.esc(designName(c, p, d))}${L.fitted[p] === d.id ? ' · ' + c.esc(c.t('ap_lab_fitted')) : ''}</label><output>${c.money(d.cost)} · ${c.esc(spanText(d.seconds, c.t))}</output></div>
-        <div class="ap-stats">${statBars(c, p, d.stats)}</div></div>
-        <div class="ap-part-a"><select data-qty="${c.esc(d.id)}">${Array.from({ length: L.consts.max_batch }, (_, i) => `<option value="${i + 1}" ${qty === i + 1 ? 'selected' : ''}>×${i + 1}</option>`).join('')}</select>
-        <button class="ap-btn ap-sm" data-build="${c.esc(d.id)}" ${c.G.driver.budget >= d.cost * qty && L.queue.length < L.consts.max_queue ? '' : 'disabled'}>${c.esc(c.t('ap_lab_build'))}<small>${c.money(d.cost * qty)}</small></button></div></div>`;
-    }).join('')}</div></section>`;
-  }).join('');
-  const queue = L.queue.filter(o => !only || o.part === only).map(o => {
+function productionCard(c, L, part) {
+  const designs = newestDesigns(L, part);
+  const design = designs.find(d => d.id === ui.build) || designs[0];
+  const qty = ui.qty[design.id] || 1;
+  const price = design.cost * qty;
+  const canBuild = c.G.driver.budget >= price && L.queue.length < L.consts.max_queue;
+  const card = `<div class="ap-part ap-part-prod ap-production-item"><div class="ap-part-i">${partArt(part)}</div><div class="ap-part-b">
+    <div class="ap-set-h"><label>${c.esc(designName(c, part, design))}${L.fitted[part] === design.id ? ' · ' + c.esc(c.t('ap_lab_fitted')) : ''}</label><output>${c.money(design.cost)} · ${c.esc(spanText(design.seconds, c.t))}</output></div>
+    <div class="ap-stats">${statBars(c, part, design.stats)}</div></div>
+    <div class="ap-part-a"><select data-qty="${c.esc(design.id)}">${Array.from({ length: L.consts.max_batch }, (_, i) => `<option value="${i + 1}" ${qty === i + 1 ? 'selected' : ''}>×${i + 1}</option>`).join('')}</select>
+    <button class="ap-btn ap-sm" data-build="${c.esc(design.id)}" ${canBuild ? '' : 'disabled'}>${c.esc(c.t('ap_lab_build'))}<small>${c.money(price)}</small></button></div></div>`;
+  const queue = L.queue.filter(o => o.part === part).map(o => {
     const left = o.done_at - nowS(), d = L.designs[o.part].find(x => x.id === o.design);
     return `<div class="ap-queue">${partArt(o.part)}<b>${c.esc(designName(c, o.part, d || { ver: 1 }))} ×${o.qty}</b><span>${c.esc(c.t('ap_lab_ready_n', { n: o.delivered, m: o.qty }))}</span><small>${c.esc(c.t('ap_lab_left', { time: spanText(left, c.t) }))}</small></div>`;
   }).join('');
-  return `<div class="ap-card"><h2>🏭 ${c.esc(c.t('ap_lab_production'))}</h2><p class="ap-hint">${c.esc(c.t('ap_lab_production_hint'))}</p>
-    ${queue ? `<h3>${c.esc(c.t('ap_lab_queue'))}</h3>${queue}` : ''}<div class="ap-production-grid">${blocks}</div></div>`;
+  return `<div class="ap-card"><p class="ap-hint">${c.esc(c.t('ap_lab_production_hint'))}</p>
+    ${designs.length > 1 ? designSelect(c, part, designs, design.id, 'ap_lab_design', 'data-build-design') : ''}${card}
+    ${queue ? `<h3>${c.esc(c.t('ap_lab_queue'))}</h3>${queue}` : ''}</div>`;
 }
 
 function carCard(c, L) {
@@ -199,23 +209,30 @@ export function paintLab(host, c) {
   const L = c.G.lab;
   mech = c.G.specialists?.levels?.mechanic ?? null;
   skew = L.now * 1000 - Date.now();
-  const head = `<div class="ap-pagehead"><div><span class="ap-eyebrow">${c.esc(c.t('ap_title'))}</span><h1>${c.esc(c.t('ap_lab_title'))}</h1><p>${c.esc(c.t('ap_paddock_lab'))}</p></div>${partArt('factory')}</div>`;
+  const head = c.heading();
   if (ui.open && !PARTS.includes(ui.open)) ui.open = null;
   if (!ui.open) {
     // the list: only the parts of the car; research and production are inside each part (a marker shows where something is going on)
     render(host, `${head}<div class="ap-garage ap-lab-list"><div class="ap-col" data-lab-parts>${carCard(c, L)}</div></div>`);
   } else {
     ui.part = ui.open;
-    render(host, `${head}<div class="ap-bar"><div><button class="ap-btn ap-sm ap-ghost" data-lab-back>◂ ${c.esc(c.t('ap_back'))}</button> <b class="ap-title2">${c.esc(c.t('ap_part_' + ui.open))}</b></div></div>
-      <div class="ap-garage"><div class="ap-col"><div class="ap-card"><h2 data-lab-research>🔬 ${c.esc(c.t('ap_lab_title'))}</h2>${researchCard(c, L)}</div></div>
-      <div class="ap-lab-production">${productionCard(c, L, ui.open)}</div></div>`);
+    const tabs = [['production', 'ap_lab_production'], ['research', 'ap_lab_title']]
+      .map(([tab, title]) => `<button type="button" class="${ui.tab === tab ? 'on' : ''}" aria-pressed="${ui.tab === tab}" data-lab-tab="${tab}">${c.esc(c.t(title))}</button>`).join('');
+    const content = ui.tab === 'production' ? productionCard(c, L, ui.open)
+      : `<div class="ap-card"><h2 data-lab-research>${c.esc(c.t('ap_lab_title'))}</h2>${researchCard(c, L)}</div>`;
+    render(host, `${head}<div class="ap-lab-detail"><div class="ap-bar"><div><button class="ap-btn ap-sm ap-ghost" data-lab-back>◂ ${c.esc(c.t('ap_tab_lab'))}</button> <b class="ap-title2">${c.esc(c.t('ap_part_' + ui.open))}</b></div></div>
+      <div class="ap-subtabs ap-lab-tabs">${tabs}</div>${content}</div>`);
   }
   host.querySelectorAll('[data-open-part]').forEach(b => on(b, 'click', () => { selectPart(b.dataset.openPart); paintLab(host, c); host.scrollTop = 0; }));
   on(host.querySelector('[data-lab-back]'), 'click', () => { ui.open = null; paintLab(host, c); host.scrollTop = 0; });
+  host.querySelectorAll('[data-lab-tab]').forEach(button => on(button, 'click', () => {
+    ui.tab = button.dataset.labTab; paintLab(host, c);
+  }));
+  on(host.querySelector('[data-build-design]'), 'change', e => { ui.build = e.target.value; paintLab(host, c); });
   on(host.querySelector('[data-rbase]'), 'change', e => { ui.base = e.target.value; paintLab(host, c); });
   host.querySelectorAll('[data-push]').forEach(i => on(i, 'input', () => { ui.push[i.dataset.push] = +i.value; updateForm(host, c, L); }));
   on(host.querySelector('[data-rstart]'), 'click', e => { e.target.disabled = true; c.act('/lab/research', { part: ui.part, base: ui.base, push: ui.push }).then(ok => { if (ok) ui.push = {}; }); });
-  host.querySelectorAll('[data-rdecide]').forEach(b => on(b, 'click', () => { host.querySelectorAll('button').forEach(x => { x.disabled = true; }); c.act('/lab/decide', { action: b.dataset.rdecide }); }));
+  host.querySelectorAll('[data-rdecide]').forEach(b => on(b, 'click', () => { host.querySelectorAll('button').forEach(x => { x.disabled = true; }); if (b.dataset.rdecide === 'accept') ui.base = null; c.act('/lab/decide', { action: b.dataset.rdecide }); }));
   host.querySelectorAll('[data-qty]').forEach(s => on(s, 'change', () => { ui.qty[s.dataset.qty] = +s.value; paintLab(host, c); }));
   host.querySelectorAll('[data-build]').forEach(b => on(b, 'click', () => { b.disabled = true; c.act('/lab/build', { design: b.dataset.build, qty: ui.qty[b.dataset.build] || 1 }); }));
   stop();

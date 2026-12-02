@@ -53,6 +53,7 @@ def garage(user) -> dict:
         "team": data.public_team(d),
         "crew": data.public_crew(d),
         "specialists": data.public_specialists(d),
+        "home_advice_filter": d["home_advice_filter"],
         "career": data.public_career(d),
         "division": data.public_division(d),
         "sponsored": d.get("sponsored", False),
@@ -99,6 +100,18 @@ async def _body(request: Request) -> dict:
         return b if isinstance(b, dict) else {}
     except Exception:
         return {}
+
+
+@router.post("/home/advice-filter")
+async def set_home_advice_filter(request: Request):
+    user = _user(request)
+    if not user:
+        return JSONResponse({"error": "signin"}, status_code=401)
+    choice = (await _body(request)).get("filter")
+    if choice not in data.HOME_ADVICE_FILTERS:
+        return JSONResponse({"error": "filter"}, status_code=400)
+    data.save_home_advice_filter(user["id"], choice)
+    return JSONResponse({"filter": choice})
 
 
 @router.post("/setup")
@@ -155,6 +168,17 @@ async def name(request: Request):
     data.get_driver(user["id"], user.get("display_name", ""))
     data.set_name(user["id"], str(body.get("name", "")))
     return JSONResponse({"driver": data.public_driver(data.get_driver(user["id"]))})
+
+
+@router.post("/train/hall/upgrade")
+async def upgrade_training_hall(request: Request):
+    user = _user(request)
+    if not user:
+        return JSONResponse({"error": "signin"}, status_code=401)
+    body = await _body(request)
+    data.get_driver(user["id"], user.get("display_name", ""))
+    result = data.upgrade_training_hall(user["id"], body.get("kind"), body.get("level"), body.get("price"), body.get("career"))
+    return JSONResponse(result, status_code=409 if "error" in result else 200)
 
 
 @router.post("/train/start")
@@ -235,6 +259,16 @@ async def warehouse_sell(request: Request):
 def _answer(user, error):
     if error:return JSONResponse({"error":error},status_code=400)
     return JSONResponse(garage(user))
+
+
+@router.post("/warehouse/sell-below")
+async def warehouse_sell_below(request: Request):
+    user = _user(request)
+    if not user:
+        return JSONResponse({"error": "signin"}, status_code=401)
+    body = await _body(request)
+    return _answer(user, data.sell_stock_below(
+        user["id"], body.get("kind"), body.get("threshold"), body.get("ids"), body.get("total")))
 
 
 @router.post("/lab/research")

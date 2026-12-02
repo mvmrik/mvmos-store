@@ -8,6 +8,7 @@ const { render, on } = window.RacelandiaUI;
 
 const HIRE_ORDER = ['strategist', 'mechanic', 'engineer', 'coach', 'doctor', 'manager', 'meteorologist', 'scout'];
 const ROLE_ICON = { doctor: '🩺', coach: '📋', engineer: '🎧', strategist: '♟️', meteorologist: '🌦️', mechanic: '🔩', scout: '🔭', manager: '💼' };
+const ADVICE_PRIORITIES = [2, 1, 0];
 const WEAR_LIMIT = .98, NEAR_WORN = .7, PART_WORN = .5, TIRED = 40, RUNWAY_DAYS = 7;
 
 const minutes = (sec, c) => {
@@ -159,22 +160,36 @@ const worst = r => r.items.reduce((a, i) => Math.max(a, i.sev), 0);
 const voice = (c, r) => r.role === 'pilots' ? c.t('ap_pilots') : `${c.t('ap_role_' + r.role)} · ${personName(c, r.member)} · ${c.t('ap_spec_level')} ${Math.round(r.member.level)}`;
 
 export function paintHome(host, c) {
-  const { t, esc } = c, all = reports(c);
+  const { t, esc, adviceFilter } = c, all = reports(c);
+  const selected = sev => adviceFilter === 'all' || adviceFilter.includes(String(sev));
   const acts = [];
-  const hired = all.filter(r => r.role === 'pilots' || r.member).sort((a, b) => worst(b) - worst(a));
-  const missing = all.filter(r => r.role !== 'pilots' && !r.member);
+  const hired = all.filter(r => r.role === 'pilots' || r.member).flatMap(r => {
+    const items = r.items.filter(it => selected(it.sev));
+    return items.length || (selected(0) && !r.items.length) ? [{ ...r, items }] : [];
+  }).sort((a, b) => worst(b) - worst(a));
+  const missing = selected(1) ? all.filter(r => r.role !== 'pilots' && !r.member) : [];
+  const filters = ADVICE_PRIORITIES.map(sev =>
+    `<button type="button" data-hm-filter="${sev}" aria-pressed="${selected(sev)}">
+      <i aria-hidden="true"></i>${esc(t('ap_hm_filter_' + sev))}</button>`).join('');
   const line = it => { acts.push(it.act.run); return `<li class="sev${it.sev}"><span aria-hidden="true">${it.icon}</span><p>${esc(it.text)}</p><button class="ap-btn ap-sm ap-ghost" data-hm="${acts.length - 1}">${esc(t(it.act.label))} ▸</button></li>`; };
   const cards = hired.map(r => {
     const sev = r.items.length ? worst(r) : 0, icon = r.role === 'pilots' ? '🧑‍✈️' : ROLE_ICON[r.role];
-    return `<div class="ap-hm-card sev${sev}"><div class="ap-hm-i" aria-hidden="true">${icon}</div><div class="ap-hm-b"><div class="ap-hm-head"><small>${esc(voice(c, r))}</small><span class="ap-hm-v">${esc(t('ap_hm_v' + sev))}</span></div>
+    return `<div class="ap-hm-card sev${sev}"><div class="ap-hm-i" aria-hidden="true">${icon}</div><div class="ap-hm-b"><small>${esc(voice(c, r))}</small>
       ${r.member ? `<p class="ap-hint">${esc(t('ap_fx_' + r.role, { n: effect(r.role, r.member.level) }))}</p>` : ''}
       <ul class="ap-hm-list">${r.items.length ? r.items.map(line).join('') : `<li class="sev0"><span aria-hidden="true">✅</span><p>${esc(t('ap_hm_nothing'))}</p></li>`}</ul></div></div>`;
   }).join('');
-  const none = missing.map(r => `<div class="ap-hm-card none"><div class="ap-hm-i" aria-hidden="true">${ROLE_ICON[r.role]}</div><div class="ap-hm-b"><div class="ap-hm-head"><small>${esc(t('ap_role_' + r.role))}</small></div>
+  const none = missing.map(r => `<div class="ap-hm-card none sev1"><div class="ap-hm-i" aria-hidden="true">${ROLE_ICON[r.role]}</div><div class="ap-hm-b"><small>${esc(t('ap_role_' + r.role))}</small>
       <p>${esc(t('ap_hm_spec_hire', { role: t('ap_role_' + r.role), does: t('ap_role_' + r.role + '_does') }))}</p>
       <button class="ap-btn ap-sm ap-ghost" data-hm="${acts.push(() => c.openStaff('specialists', target('specialist-role', r.role))) - 1}">${esc(t('ap_specialists'))} ▸</button></div></div>`).join('');
   render(host, `${c.heading}<div class="ap-garage ap-garage-one"><div class="ap-col">
-    <div class="ap-hm-grid">${cards}${none}</div></div></div>`);
+    <div class="ap-hm-filters" role="group" aria-label="${esc(t('ap_hm_filter_label'))}">${filters}</div>
+    <div class="ap-hm-filter-status" role="status">${c.adviceFilterFailed ? esc(t('ap_hm_filter_error')) : ''}</div>
+    <div class="ap-hm-grid">${cards || none ? cards + none : `<p role="status" class="ap-empty">${esc(t('ap_hm_filter_empty'))}</p>`}</div></div></div>`);
+  host.querySelectorAll('[data-hm-filter]').forEach(b => on(b, 'click', () => {
+    const toggled = Number(b.dataset.hmFilter);
+    const priorities = ADVICE_PRIORITIES.filter(sev => sev === toggled ? !selected(sev) : selected(sev));
+    c.setHomeAdviceFilter(priorities.length === ADVICE_PRIORITIES.length ? 'all' : priorities.join(''));
+  }));
   let opening = false;
   host.querySelectorAll('[data-hm]').forEach(b => on(b, 'click', async () => {
     if (opening) return;

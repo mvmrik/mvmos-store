@@ -138,6 +138,26 @@ HOURS = list(range(8, 20))
 # Fastest lap the physics can produce on the test circuit in perfect
 # conditions; a reported time below this fraction of it is not believed.
 FLOOR_LAP = 51.0
+HOME_ADVICE_FILTERS = ("all", "21", "20", "10", "2", "1", "0", "")
+HOME_PREFERENCES_SCHEMA = """
+    CREATE TABLE IF NOT EXISTS home_preferences (
+        player_id TEXT PRIMARY KEY,
+        visible_priorities TEXT NOT NULL CHECK (visible_priorities IN ('all', '21', '20', '10', '2', '1', '0', ''))
+    )
+"""
+
+
+def _home_preferences_schema(conn):
+    conn.execute(HOME_PREFERENCES_SCHEMA)
+    if "advice_filter" not in {r[1] for r in conn.execute("PRAGMA table_info(home_preferences)")}:
+        return
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if "advice_filter" in {r[1] for r in conn.execute("PRAGMA table_info(home_preferences)")}:
+            conn.execute("ALTER TABLE home_preferences RENAME TO home_preferences_legacy")
+            conn.execute(HOME_PREFERENCES_SCHEMA)
+            conn.execute("INSERT INTO home_preferences SELECT player_id, advice_filter FROM home_preferences_legacy")
+            conn.execute("DROP TABLE home_preferences_legacy")
 
 
 def _connect():
@@ -272,6 +292,7 @@ def _connect():
     CREATE UNIQUE INDEX IF NOT EXISTS idx_active_career_session ON career_session(player_id) WHERE status=0;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_run_session_token ON runs(session_token) WHERE session_token IS NOT NULL;
     """)
+    _home_preferences_schema(conn)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_training_hall ON training(player_id,started)")
     team.schema(conn)
     sponsors.schema(conn)
@@ -334,7 +355,10 @@ def get_driver(player_id: str, display_name: str = "") -> dict:
                 (player_id, name, 17, json.dumps(START_SKILLS), json.dumps(POTENTIAL), START_BUDGET,
                  ENERGY_MAX, now, json.dumps(DEFAULT_SETUP), now, now, 0, 0))
             _starter_cars(conn, player_id, now)
-        r = conn.execute("SELECT * FROM driver WHERE player_id=?", (player_id,)).fetchone()
+        r = conn.execute("""
+            SELECT driver.*, COALESCE(home_preferences.visible_priorities, 'all') AS home_advice_filter
+            FROM driver LEFT JOIN home_preferences USING (player_id) WHERE driver.player_id=?
+        """, (player_id,)).fetchone()
         d = _row(r)
         _age_driver(conn,d,now)
         name_source.migrate(conn,d)
@@ -362,6 +386,18 @@ def get_driver(player_id: str, display_name: str = "") -> dict:
         conn.commit()
         d["sponsored"] = sponsored
         return d
+    finally:
+        conn.close()
+
+
+def save_home_advice_filter(player_id: str, choice: str):
+    conn = _connect()
+    try:
+        conn.execute("""
+            INSERT INTO home_preferences (player_id, visible_priorities) VALUES (?, ?)
+            ON CONFLICT(player_id) DO UPDATE SET visible_priorities=excluded.visible_priorities
+        """, (player_id, choice))
+        conn.commit()
     finally:
         conn.close()
 
@@ -706,11 +742,31 @@ def _load_warehouse(raw) -> dict:
 RESALE_SHARE = .5   # a used item sells for half of its new price, then in proportion to what is left of it
 
 
-def resale_value(new_price: int, wear) -> int:
-    """Half the new price, scaled by the life left: 1000 new, 50% worn -> 500 resale, minus 250 for the wear."""
+def _condition_left(wear) -> float:
     if isinstance(wear, (list, tuple)):
         wear = sum(wear) / max(1, len(wear))
-    return int(round(RESALE_SHARE * new_price * (1 - min(1., max(0., float(wear))))))
+    return 1 - min(1., max(0., float(wear)))
+
+
+def resale_value(new_price: int, wear) -> int:
+    """Half the new price, scaled by the life left."""
+    return int(round(RESALE_SHARE * new_price * _condition_left(wear)))
+
+
+def _stock_quality(wear) -> int:
+    return math.floor(100 * _condition_left(wear) + .5)
+
+
+def _stock_sale(d, item, tyres):
+    if tyres:
+        return "tyre_sale", {"set": item["id"], "compound": item["compound"], "qty": 1}, resale_value(TYRE_COST[item["compound"]], item["wear"])
+    return "part_sale", {"unit": item["id"], "part": item["part"], "qty": 1}, resale_value(part_new_price(d, item["part"], item["design"]), item["wear"])
+
+
+def _credit_stock_sale(conn, player_id, sale):
+    category, detail, price = sale
+    team.note(conn, player_id, category, detail)
+    conn.execute("UPDATE driver SET budget=budget+? WHERE player_id=?", (price, player_id))
 
 
 def part_new_price(d: dict, part: str, design: str) -> int:
@@ -720,8 +776,8 @@ def part_new_price(d: dict, part: str, design: str) -> int:
 def public_warehouse(d: dict) -> dict:
     parts = [dict(u, stats=parts_lab.design_of(d["lab"], u["part"], u["design"])["stats"],
                   ver=parts_lab.design_of(d["lab"], u["part"], u["design"])["ver"],
-                  sale=resale_value(part_new_price(d, u["part"], u["design"]), u["wear"])) for u in d["warehouse"]["parts"]]
-    tyres = [dict(t, sale=resale_value(TYRE_COST[t["compound"]], t["wear"])) for t in d["warehouse"]["tyres"]]
+                  quality=_stock_quality(u["wear"]), sale=_stock_sale(d, u, False)[2]) for u in d["warehouse"]["parts"]]
+    tyres = [dict(t, quality=_stock_quality(t["wear"]), sale=_stock_sale(d, t, True)[2]) for t in d["warehouse"]["tyres"]]
     return {"tyres": tyres, "max_tyres": WAREHOUSE_MAX_TYRES, "parts": parts, "max_parts": parts_lab.MAX_STORED_PARTS}
 
 
@@ -827,8 +883,7 @@ def sell_tyres(player_id: str, set_id) -> str | None:
         if not sold:
             return "tyre_set"
         w["tyres"] = [t for t in w["tyres"] if t is not sold]
-        team.note(conn,player_id,'tyre_sale',{'set':sold['id'],'compound':sold['compound'],'qty':1})
-        conn.execute("UPDATE driver SET budget=budget+? WHERE player_id=?", (resale_value(TYRE_COST[sold["compound"]], sold["wear"]), player_id))
+        _credit_stock_sale(conn, player_id, _stock_sale(d, sold, True))
         _save_warehouse(conn, player_id, w)
         conn.commit()
         return None
@@ -1043,9 +1098,41 @@ def sell_part(player_id: str, unit_id) -> str | None:
         if not sold:
             return "unit"
         w["parts"] = [u for u in w["parts"] if u is not sold]
-        team.note(conn,player_id,'part_sale',{'unit':sold['id'],'part':sold['part'],'qty':1})
-        conn.execute("UPDATE driver SET budget=budget+? WHERE player_id=?", (resale_value(part_new_price(d, sold["part"], sold["design"]), sold["wear"]), player_id))
+        _credit_stock_sale(conn, player_id, _stock_sale(d, sold, False))
         _save_warehouse(conn, player_id, w)
+        conn.commit()
+        return None
+    finally:
+        conn.close()
+
+
+def sell_stock_below(player_id, kind, threshold, ids, expected_total):
+    if not isinstance(kind, str) or (kind != "tyres" and kind not in PARTS):
+        return "stock_quote"
+    if type(threshold) is not int or threshold not in range(10, 91, 10):
+        return "stock_quote"
+    if not isinstance(ids, list) or not ids or not all(isinstance(item, str) for item in ids) or type(expected_total) is not int:
+        return "stock_quote"
+    get_driver(player_id)
+    conn = _connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if _busy(conn, player_id):
+            return "busy"
+        d = _load_for_update(conn, player_id)
+        tyres = kind == "tyres"
+        stock = "tyres" if tyres else "parts"
+        warehouse = d["warehouse"]
+        items = [item for item in warehouse[stock]
+                 if (tyres or item["part"] == kind) and _stock_quality(item["wear"]) < threshold]
+        selected = {item["id"] for item in items}
+        sales = [_stock_sale(d, item, tyres) for item in items]
+        if len(selected) != len(ids) or selected != set(ids) or sum(sale[2] for sale in sales) != expected_total:
+            return "stock_quote"
+        warehouse[stock] = [item for item in warehouse[stock] if item["id"] not in selected]
+        for sale in sales:
+            _credit_stock_sale(conn, player_id, sale)
+        _save_warehouse(conn, player_id, warehouse)
         conn.commit()
         return None
     finally:
@@ -2716,5 +2803,43 @@ def sign_sponsor(player_id, offer):
 
 def training_hall(player_id):
     conn=_connect()
-    try:return training_rules.hall(conn,player_id,time.time())
+    try:
+        now = time.time()
+        return training_rules.hall(conn, player_id, now, specialists.hall_discount(conn, player_id, now))
     finally:conn.close()
+
+
+def upgrade_training_hall(player_id, kind, expected_level, expected_price, expected_career):
+    if kind not in ("capacity", "recovery") or type(expected_level) is not int or type(expected_price) is not int:
+        return {"error": "hall_quote"}
+    conn = _connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        d = _load_for_update(conn, player_id)
+        now = time.time()
+        discount = specialists.hall_discount(conn, player_id, now)
+        hall = training_rules.hall(conn, player_id, now, discount)
+        result = {"training_hall": hall, "budget": d["budget"]}
+        price = hall[kind+"_price"]
+        level = hall["limit"] if kind == "capacity" else hall["recovery_level"]
+        if expected_career != d["created"] or level != expected_level or price != expected_price:
+            return {**result, "error": "hall_quote"}
+        if kind == "recovery" and now < hall["recovery_upgrade_at"]:
+            return {**result, "error": "hall_cooldown"}
+        if d["budget"] < price:
+            return {**result, "error": "budget"}
+        if kind == "capacity":
+            hall["limit"] += 1
+        else:
+            ratio = hall["next_step"] / hall["step"]
+            hall["recoveries"] = [[now+(ready-now)*ratio, duration*ratio] for ready, duration in hall["recoveries"]]
+            hall["recovery_level"] += 1
+            hall["recovery_upgrade_at"] = now + (8 + 4*level)*3600
+        training_rules.save_hall(conn, player_id, hall)
+        team.note(conn, player_id, "hall_upgrade", {"hall": kind, "level": level+1})
+        conn.execute("UPDATE driver SET budget=budget-? WHERE player_id=?", (price, player_id))
+        result = {"training_hall": training_rules.hall(conn, player_id, now, discount), "budget": d["budget"]-price}
+        conn.commit()
+        return result
+    finally:
+        conn.close()

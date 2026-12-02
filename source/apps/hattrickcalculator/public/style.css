@@ -18,9 +18,9 @@
 .htc-link{border:0;background:none;color:var(--accent);font-weight:700;font-size:.8rem;cursor:pointer;padding:4px 2px;font-family:inherit;text-align:left}
 .htc-x{border:0;background:none;color:inherit;font-size:1.2rem;cursor:pointer;line-height:1;padding:0 4px;opacity:.7}
 
-.htc-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.htc-tabs{display:flex;min-width:0;gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
 .htc-tabs::-webkit-scrollbar{display:none}
-.htc-tab{flex:none;border:1px solid var(--border);background:var(--surface1);color:var(--fg2);border-radius:999px;padding:8px 16px;font-weight:800;font-size:.88rem;cursor:pointer;font-family:inherit}
+.htc-tab{flex:none;border:1px solid var(--border);background:var(--surface1);color:var(--fg2);border-radius:999px;padding:8px 16px;font-weight:800;font-size:.88rem;cursor:pointer;font-family:inherit;white-space:nowrap}
 .htc-tab.on{background:var(--accent);border-color:transparent;color:var(--on-accent,var(--bg))}
 .htc-tab-ico{font-style:normal}
 
@@ -190,8 +190,7 @@
   .htc-card{padding:14px 12px}
   .htc-top .htc-btn{padding:8px 10px;font-size:.82rem}
   .htc-top-title{font-size:.95rem}
-  .htc-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-  .htc-tab{padding:8px 4px;font-size:.8rem;overflow:hidden;text-overflow:ellipsis}
+  .htc-tab{min-height:44px;padding:8px 12px;font-size:.8rem}
   .htc-tab-ico{display:none}
   .htc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .htc-stat b{font-size:1.2rem}

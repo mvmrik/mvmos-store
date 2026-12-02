@@ -42,6 +42,7 @@
 
   // ── state ──
   let root = null, G = null, cfg = { laps: 3, hour: 12 }, multi = false, board = [];
+  let homeAdviceFilter = null, pendingAdviceFilter = null, adviceFilterFailed = false;
   let staffTab = 'pilots', crewCar = null, weekendSet2 = null;
   // The cars of a weekend session run together: each has its own simulation, setup, tyres and pit; one of them is watched.
   let cars = [], carIdx = 0;
@@ -85,9 +86,11 @@
   window.addEventListener('keydown', e => { if (activationKey(e)) trainingKeys.add(e.code); }, true);
   window.addEventListener('keyup', e => trainingKeys.delete(e.code), true);
   window.addEventListener('blur', () => trainingKeys.clear());
-  // Menu illustrations are local vector assets; they never enter the race renderer.
   const menuArt = name => `<img class="ap-art" src="${esc(asset('/apps/' + GAME_ID + '/art/' + name + '.svg'))}" alt="" decoding="async">`;
-  const pageHeading = (title, hint, art) => `<div class="ap-pagehead"><div><span class="ap-eyebrow">${esc(_t('ap_title'))}</span><h1>${esc(_t(title))}</h1>${hint?`<p>${esc(_t(hint))}</p>`:''}</div>${menuArt(art)}</div>`;
+  const pageHeading = (title, hint, art) => `<header class="ap-pagehead" data-art="${esc(art)}">
+    <img src="${esc(asset('/apps/' + GAME_ID + '/art/' + art + '.webp'))}" alt="" width="1200" height="600" decoding="async">
+    <div><h1>${esc(_t(title))}</h1>${hint ? `<p>${esc(_t(hint))}</p>` : ''}</div>
+  </header>`;
 
   // Safari only lets a page make sound from an AudioContext that was started during a click, and the
   // engine is created a few seconds after the click (it waits for the server). So one context is made
@@ -202,6 +205,8 @@
       return;
     }
     screenCache.clear();
+    homeAdviceFilter = pendingAdviceFilter = null;
+    adviceFilterFailed = false;
     closeGarageView();sndStop();clearInterval(divisionTimer);divisionTimer=null;clearInterval(hallTimer);hallTimer=null;
     clearTimeout(resumeTimer);resumeBusy=false;resumeError='';pending=null;pitModal=false;G=null;
     if(view){view.destroy();view=null;}
@@ -225,7 +230,8 @@
             <button data-tab="track" hidden>🎥 <span>${esc(_t('ap_tab_track'))}</span></button>
           </nav>
           <div class="ap-status">
-            <span class="ap-chip" id="ap-budget" title="${esc(_t('ap_budget'))}"></span>
+            <a class="ap-chip ap-status-link" id="ap-budget" href="#ap-finance" aria-label="${esc(_t('ap_finances'))}"><span aria-hidden="true">💰</span><span data-budget-value>—</span></a>
+            <button type="button" class="ap-chip ap-status-link ap-hall-chip" id="ap-hall-shortcut" aria-label="${esc(_t('ap_hall_title'))}"><span aria-hidden="true">⏱</span><span class="ap-hall-chip-value" aria-hidden="true">—</span></button>
             <button class="ap-btn ap-sm" id="ap-leave">${esc(_t('ap_leave'))}</button>
           </div>
         </header>
@@ -236,6 +242,7 @@
           <section id="ap-lab" class="ap-screen"></section>
           <section id="ap-warehouse" class="ap-screen"></section>
           <section id="ap-driver" class="ap-screen"></section>
+          <section id="ap-hall" class="ap-screen"></section>
           <section id="ap-division" class="ap-screen"></section>
           <section id="ap-finance" class="ap-screen"></section>
           <section id="ap-stats" class="ap-screen"></section>
@@ -245,13 +252,24 @@
       </div>`;
     appNode = root.querySelector('.ap-app');
     appNode.addEventListener('focusin', e => { lastFocus = e.target; });
-    root.querySelectorAll('.ap-tabs button').forEach(b => b.addEventListener('click', () => {
+    function openMenu(tab) {
       // a menu click returns to the screen as it was left: same sub-view, same scroll position
-      const from = $('#ap-' + screen), to = $('#ap-' + b.dataset.tab);
+      const from = $('#ap-' + screen), to = $('#ap-' + tab);
       if (from) scrollMemo[screen] = from.scrollTop;
-      go(b.dataset.tab);
-      if (to) to.scrollTop = scrollMemo[b.dataset.tab] || 0;
-    }));
+      go(tab);
+      if (to) to.scrollTop = scrollMemo[tab] || 0;
+    }
+    root.querySelectorAll('.ap-tabs button').forEach(b => b.addEventListener('click', () => openMenu(b.dataset.tab)));
+    $('#ap-budget').addEventListener('click', e => {
+      e.preventDefault();
+      if (G && !over) openMenu('finance');
+    });
+    $('#ap-hall-shortcut').addEventListener('click', () => {
+      if (G && !over && screen !== 'hall') openMenu('hall');
+    });
+    appNode.addEventListener('click', e => {
+      if (e.target.closest('[data-open-hall]')) openMenu('hall');
+    });
     $('#ap-leave').addEventListener('click', async () => {
       if (pending) return;
       const running = G?.career?.active_session || (run && !run.done);
@@ -281,6 +299,7 @@
   function adopt(d) {
     stateRevision++;
     G = d; G.live = !!d.weather_live;
+    homeAdviceFilter ??= d.home_advice_filter ?? 'all';
     if(!d.tracks.some(t=>t.id===curTrack))curTrack=d.tracks[0]?.id || 'own';
     { const f = forecasts[curTrack + ':' + Math.floor(Date.now() / 3600e3)]; if (f) { G.forecast = f.forecast; G.live = f.live; G.fc = f; cfg.hour = Math.floor(nowFrac()); } }
     if(d.division?.locked_setup)setups[roundTrack(d.division)]={...d.division.locked_setup};
@@ -332,13 +351,14 @@
     const refresh = screenCache.get(s) !== signature;
     screenCache.set(s, signature);
     let rendered;
-    if (target || refresh || s === 'track' || s === 'lab') {
+    if (target || refresh || s === 'track' || s === 'lab' || s === 'hall') {
       if (s === 'home') rendered = paintHome();
       else if (s === 'team') rendered = paintTeam();
       else if (s === 'garage') rendered = paintGarage();
       else if (s === 'warehouse') rendered = paintWarehouse();
       else if (s === 'lab') rendered = paintLab();
       else if (s === 'driver') rendered = paintDriver();
+      else if (s === 'hall') rendered = paintHall();
       else if (s === 'division') rendered = paintDivision();
       else if (s === 'finance') rendered = paintFinances();
       else if (s === 'stats') rendered = paintStats();
@@ -355,7 +375,11 @@
     if (!G) return;
     updateTrackTab();
     const d = G.driver;
-    $('#ap-budget').textContent = '💰 ' + money(d.budget);
+    const balance = money(d.budget), budget = $('#ap-budget');
+    $('[data-budget-value]', budget).textContent = balance;
+    budget.title = _t('ap_finances');
+    budget.setAttribute('aria-label', `${_t('ap_finances')} · ${_t('ap_budget')} ${balance}`);
+    updateTrainingHall();
     const car=G.team?.cars.find(c=>c.id===d.car_id),pilot=G.team?.pilots.find(p=>p.id===d.pilot_id);
     if(car){car.parts=d.parts;car.level=d.car_level;}
     if(pilot){pilot.name=d.name;pilot.energy=d.energy;pilot.overall=d.overall;pilot.age=d.age;}
@@ -462,17 +486,21 @@
 
   function startEnergyRefresh(){
     clearInterval(divisionTimer);divisionTimer=null;clearInterval(hallTimer);hallTimer=null;
-    if(!G||!['team','garage','driver','division'].includes(screen))return;
-    if(screen==='driver')hallTimer=setInterval(updateTrainingHall,1000);
+    if(!G)return;
+    updateTrainingHall();
+    hallTimer=setInterval(updateTrainingHall,1000);
+    if(!['team','garage','driver','division','hall'].includes(screen))return;
     divisionTimer=setInterval(async()=>{
-      if(busy||pending||!$('#ap-modal')?.hidden)return;
+      if(busy||pending||hallPurchase||gameDialog||!$('#ap-modal')?.hidden)return;
       const current=screen,driver=G.driver,node=root;let response;
       try{response=await api('/state');}catch(_){return;}
-      if(!response.ok||screen!==current||root!==node||G.driver!==driver||busy||pending||!$('#ap-modal')?.hidden)return;
+      if(!response.ok||screen!==current||root!==node||G.driver!==driver||busy||pending||hallPurchase||gameDialog||!$('#ap-modal')?.hidden)return;
       const oldOffers=G.career.offers.map(o=>o.id).join(','),oldHall=G.training_hall?.remaining,oldDiv=JSON.stringify(G.division?.weekend||G.division?.round||0);
+      const oldQuote = current === 'hall' ? hallQuote() : '';
       const keep=setups,sc=$('#ap-'+screen),top=sc?sc.scrollTop:0;adopt(response.d);setups=keep;paintStatus();
       // the background refresh never rebuilds a screen the player is working in; division only when its weekend moved on
       if(screen==='division'){if(oldDiv!==JSON.stringify(G.division?.weekend||G.division?.round||0)){paintDivision();if(sc)sc.scrollTop=top;}}
+      else if(screen==='hall' && oldQuote !== hallQuote()){paintHall();sc.scrollTop=top;}
       else if(screen==='garage'&&gview==='setup'){}
       else if(screen==='driver'){
         if(oldHall!==G.training_hall?.remaining || pview==='list'&&oldOffers!==G.career.offers.map(o=>o.id).join(',')){paintDriver();if(sc)sc.scrollTop=top;return;}
@@ -489,7 +517,7 @@
   const healthCol = w => (w < 0.4 ? '#4fd18b' : w < 0.7 ? '#f2c230' : w < 0.9 ? '#ff9a4d' : '#ff5a5a');
 
   function careerError(code) {
-    return _t(({training_limit:'ap_hall_limit',tyre_set:'ap_tyre_set_error',tyre:'ap_tyre_set_error',warehouse_full:'ap_wh_full',designs_full:'ap_wh_full',research_busy:'ap_err_research_busy',queue_full:'ap_err_queue_full',unit:'ap_err_unit',car:'ap_need_car',driver:'ap_need_driver',busy:'ap_active_run_hint',no_archive:'ap_error',cooldown:'ap_recruit_cooldown',
+    return _t(({training_limit:'ap_hall_limit',stock_quote:'ap_wh_sale_changed',tyre_set:'ap_tyre_set_error',tyre:'ap_tyre_set_error',warehouse_full:'ap_wh_full',designs_full:'ap_wh_full',research_busy:'ap_err_research_busy',queue_full:'ap_err_queue_full',unit:'ap_err_unit',car:'ap_need_car',driver:'ap_need_driver',busy:'ap_active_run_hint',no_archive:'ap_error',cooldown:'ap_recruit_cooldown',
       assignment:'ap_assignment_required',offer:'ap_offer_expired',owned:'ap_car_owned',future:'ap_multiplayer_soon',division_requirements:'ap_division_requirements',weekend_order:'ap_weekend_order',parc_ferme:'ap_parc_ferme',second_car:'ap_both_need_driver',solo_only:'ap_solo_only',budget:'ap_no_budget',energy:'ap_no_energy_run',licence:'ap_err_licence',no_track:'ap_err_no_track',track_requirements:'ap_err_track_requirements',car_limit:'ap_err_car_limit',member:'ap_err_member',occupied:'ap_err_occupied',position:'ap_err_member',role:'ap_err_member'})[code] || 'ap_error');
   }
   function activeRunPanel(){
@@ -581,7 +609,7 @@
     host.querySelectorAll('[data-abandon]').forEach(b=>on(b, 'click',async()=>{if(await confirmGame(_t('ap_abandon_confirm')))refresh('/session/abandon',{});}));
   }
   function paintEmptyGarage(host) {
-    render(host, `${pageHeading('ap_tab_garage','ap_car_list_hint','frontWing')}<div class="ap-card"><p class="ap-hint">${esc(_t('ap_need_car'))}</p><button class="ap-btn" data-open-team>${esc(_t('ap_tab_team'))}</button></div>`);
+    render(host, `${pageHeading('ap_tab_garage','ap_car_list_hint','garage')}<div class="ap-card"><p class="ap-hint">${esc(_t('ap_need_car'))}</p><button class="ap-btn" data-open-team>${esc(_t('ap_tab_team'))}</button></div>`);
     host.querySelector('[data-open-team]').onclick=()=>{teamView='overview';go('team');};
   }
 
@@ -644,6 +672,36 @@
   }
   // the home dashboard: the advice of the team's people, from the state already loaded
   let homeMod = null;
+  async function setHomeAdviceFilter(choice) {
+    const node = appNode;
+    const saving = pendingAdviceFilter !== null;
+    pendingAdviceFilter = choice;
+    adviceFilterFailed = false;
+    paintHome();
+    if (saving) return;
+    try {
+      while (pendingAdviceFilter !== homeAdviceFilter) {
+        const filter = pendingAdviceFilter;
+        try {
+          const { ok, d } = await api('/home/advice-filter', { filter });
+          if (appNode !== node) return;
+          if (ok && d.filter === filter) homeAdviceFilter = filter;
+        } catch (_) {
+          if (appNode !== node) return;
+        }
+        if (pendingAdviceFilter === filter) {
+          adviceFilterFailed = homeAdviceFilter !== filter;
+          break;
+        }
+      }
+    } finally {
+      if (appNode === node) {
+        pendingAdviceFilter = null;
+        if (screen === 'home') paintHome();
+        else screenCache.delete('home');
+      }
+    }
+  }
   async function paintHome() {
     if (!G) return;
     const host = $('#ap-home');
@@ -652,7 +710,9 @@
     if (screen !== 'home' || !G) return;
     homeMod.paintHome(host, {
       G, t: _t, esc, personName, money, go, hall: hallView, gameSkills: GAMESKILLS, carName, trackName, pilotOk: !!assignedPilot(),
-      heading: pageHeading('ap_tab_home', 'ap_hm_page_hint', 'staff'),
+      heading: pageHeading('ap_tab_home', 'ap_hm_page_hint', 'paddock'),
+      adviceFilter: pendingAdviceFilter ?? homeAdviceFilter,
+      adviceFilterFailed, setHomeAdviceFilter,
       recCompound: () => { try { return recShown(cond(cfg.hour)); } catch (_) { return null; } },
       openStaff,
       openPilot: (id, target) => {
@@ -669,14 +729,14 @@
       openMarket: () => { marketOpen = true; return openStaff('pilots', '.ap-recruitment'); },
       openCircuits: () => { teamView = 'overview'; return go('team', '[data-circuit-list] > h2'); },
       openTyres: (cart, target) => {
-        whFilter = 'tyres'; whCartOpen = cart; screenCache.delete('warehouse');
+        whFilter = 'tyres'; whCartOpen = cart; whSellOpen = false; screenCache.delete('warehouse');
         return go('warehouse', target);
       },
       openLab: async (part, target) => {
         const visit = navigation;
         const mod = await loadLab();
         if (visit !== navigation) return;
-        mod.selectPart(part);
+        mod.selectPart(part, 'research');
         return go('lab', target);
       },
       openTrack: async (id, target) => {
@@ -695,9 +755,24 @@
     if(builder){builder.destroy();builder=null;}
     teamView='overview';
     const host=$('#ap-team');
-    render(host, `${pageHeading('ap_tab_team','ap_team_page_hint','staff')}<div class="ap-garage ap-lab-list"><div class="ap-col">${circuitsCard()}</div></div>`);
+    render(host, `${pageHeading('ap_tab_team','ap_team_page_hint','team')}<div class="ap-garage ap-lab-list"><div class="ap-col">${circuitsCard()}</div></div>`);
     bindCareer(host);paintCircuitMaps(host);
-    host.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{b.disabled=true;curTrack=b.dataset.open;gview='setup';setupPage='cars';setupFrom='team';screenCache.delete('garage');histTrack='';try{await loadForecast(curTrack);go('garage');}finally{if(b.isConnected)b.disabled=false;}});
+    host.querySelectorAll('[data-open]').forEach(button => button.onclick = async () => {
+      button.disabled = true;
+      curTrack = button.dataset.open;
+      gview = 'setup';
+      setupPage = 'cars';
+      setupFrom = 'team';
+      markedCars = teamRoster().cars.map(car => car.id);
+      screenCache.delete('garage');
+      histTrack = '';
+      try {
+        await loadForecast(curTrack);
+        go('garage');
+      } finally {
+        if (button.isConnected) button.disabled = false;
+      }
+    });
     if(!tracksCat)fetch(asset('/pub/'+GAME_ID+'/tracks.json')).then(r=>r.ok?r.json():null).then(cat=>{if(cat)tracksCat=cat;if(screen==='team'&&teamView==='overview')paintCircuitMaps(host);}).catch(()=>{});
   }
   function teamNameCard() {
@@ -726,7 +801,7 @@
         <div class="ap-set-h"><span>${esc(_t('ap_condition'))}</span><output>${condition}%</output></div><div class="ap-meter"><i style="width:${condition}%;background:${healthCol(1-condition/100)}"></i></div>
         </div></button>`;
     }).join('');
-    render(host, `${pageHeading('ap_your_cars','ap_car_list_hint','frontWing')}<div class="ap-garage ap-car-list"><div class="ap-col"><div class="ap-roster-grid">${cards}</div>
+    render(host, `${pageHeading('ap_your_cars','ap_car_list_hint','garage')}<div class="ap-garage ap-car-list"><div class="ap-col"><div class="ap-roster-grid">${cards}</div>
       </div></div>`);
     bindCareer(host);
     host.querySelectorAll('[data-select-car]').forEach(b=>on(b, 'click',()=>selectRoster('car',b.dataset.selectCar,b)));
@@ -770,13 +845,13 @@
   async function paintCrew(host) {
     const m = await import(asset('/apps/' + GAME_ID + '/staff.js'));
     if (screen !== 'driver' || staffTab !== 'crew' || pview !== 'list') return;
-    m.paintCrew(host, { G, t: _t, esc, personName, money, skillCol, confirm: confirmGame, heading: pageHeading('ap_staff', 'ap_staff_hint', 'staff'), nav: staffNav(), bind: bindStaffNav,
+    m.paintCrew(host, { G, t: _t, esc, personName, money, skillCol, confirm: confirmGame, heading: pageHeading('ap_pit_crew', '', 'pit-crew'), nav: staffNav(), bind: bindStaffNav,
       hall:trainingHall(), getCar: () => crewCar, setCar: id => { crewCar = id; }, act: crewAction, train: (game, member) => startTraining(game, member) });
   }
   async function paintSpecialists(host) {
     const m = await import(asset('/apps/' + GAME_ID + '/staff.js'));
     if (screen !== 'driver' || staffTab !== 'specialists' || pview !== 'list') return;
-    m.paintSpecialists(host, { G, t: _t, esc, personName, money, skillCol, confirm: confirmGame, heading: pageHeading('ap_staff', 'ap_staff_hint', 'staff'), nav: staffNav(), bind: bindStaffNav,
+    m.paintSpecialists(host, { G, t: _t, esc, personName, money, skillCol, confirm: confirmGame, heading: pageHeading('ap_specialists', '', 'specialists'), nav: staffNav(), bind: bindStaffNav,
       hall: trainingHall(), act: crewAction, train: (game, member) => startTraining(game, member) });
   }
   function paintPilotList(host) {
@@ -791,7 +866,7 @@
     host.querySelectorAll('[data-select-pilot]').forEach(b=>on(b, 'click',()=>selectRoster('pilot',b.dataset.selectPilot,b)));
   }
   function paintTeamTab(host) {
-    render(host, `${pageHeading('ap_staff','ap_staff_hint','staff')}${staffNav()}<div class="ap-garage ap-team-top"><div class="ap-col">${teamNameCard()}${homeCircuitCard(false)}</div><div class="ap-col">${careerCard()}</div></div>`);
+    render(host, `${pageHeading('ap_staff','ap_staff_hint','team')}${staffNav()}${trainingHall()}<div class="ap-garage ap-team-top"><div class="ap-col">${teamNameCard()}${homeCircuitCard(false)}</div><div class="ap-col">${careerCard()}</div></div>`);
     bindCareer(host);bindTeamName(host);bindStaffNav(host);paintCircuitMaps(host);
     host.querySelector('[data-home-circuit]').onclick=()=>{teamView='builder';editEntry=true;go('team');};
   }
@@ -834,7 +909,7 @@
       onDone:(state,stay)=>{if(builder!==handle)return;adopt(state);paintStatus();handle.destroy();builder=null;teamView=stay?'builder':'overview';if(!stay&&editFrom){leaveEdit();return;}if(screen==='team')paintTeam();},
       onCancel:()=>{if(builder!==handle)return;handle.destroy();builder=null;teamView='overview';if(editFrom){leaveEdit();return;}paintTeam();}});
     builder=handle;
-    host.insertAdjacentHTML('afterbegin',pageHeading('ap_tb_title','','telemetry'));host.scrollTop=0;
+    host.insertAdjacentHTML('afterbegin',pageHeading('ap_tb_title','','circuit-builder'));host.scrollTop=0;
   }
   async function paintLivery() {
     closeGarageView();
@@ -844,7 +919,7 @@
       const [M, editor]=await Promise.all([loadMods(),import(asset('/apps/' + GAME_ID + '/livery.js'))]);
       if(revision!==garageRevision||gview!=='livery'||screen!=='garage')return;
       const team=teamRoster(),car=team.cars.find(c=>c.id===team.active_car);
-      garageView=editor.openLiveryEditor({host,car,other:team.cars.find(c=>c.id!==car.id),M,t:_t,esc,api,
+      garageView=editor.openLiveryEditor({host,car,heading:pageHeading('ap_livery_title', '', 'livery'),other:team.cars.find(c=>c.id!==car.id),M,t:_t,esc,api,
         onSaved:state=>{adopt(state);paintStatus();if(revision===garageRevision){gview='car';paintGarage();}},
         onCancel:()=>{gview='car';paintGarage();}});
       host.scrollTop=0;
@@ -888,12 +963,12 @@
           <button class="ap-btn ap-sm" data-replace-part="${k}" ${G.career.active_session ? 'disabled' : ''}>${esc(_t('ap_replace_btn'))}<small>${G.warehouse.parts.filter(u => u.part === k).length} ${esc(_t('ap_in_warehouse'))}</small></button>
         </div></div>`;
     }).join('');
-    render(host, `${rosterBack('cars')}${pageHeading('ap_tab_garage', 'ap_paddock_garage', 'frontWing')}<div class="ap-garage ap-garage-one">
+    render(host, `${rosterBack('cars')}${pageHeading('ap_tab_garage', 'ap_paddock_garage', 'garage')}<div class="ap-garage ap-garage-one">
       <div class="ap-col"><div class="ap-card"><div class="ap-bar"><h2>${esc(_t('ap_car_title'))}</h2><button class="ap-btn ap-sm ap-ghost" data-edit-livery ${G.career.active_session?'disabled':''}>${esc(_t('ap_livery_title'))}</button></div><div class="ap-car-preview" aria-label="${esc(_t('ap_car_title'))}" aria-busy="true"><div class="ap-car-loading" role="status">${esc(_t('ap_car_loading'))}</div></div>
         <div class="ap-hint">${esc(_t('ap_parts_hint'))}</div>${assignmentCard()}</div>
         <div class="ap-card"><h3>${esc(_t('ap_parts'))}</h3><div class="ap-equipment">${rows}</div></div></div></div>`);
     bindCareer(host);bindAssignment(host);paintCircuitMaps(host);
-    host.querySelector('[data-edit-livery]').onclick=()=>{gview='livery';paintGarage();};
+    host.querySelector('[data-edit-livery]').onclick=()=>{gview='livery';paintLivery();};
     const preview = host.querySelector('.ap-car-preview'), revision = garageRevision;
     const previewFailed = e => {
       if (revision !== garageRevision || !preview.isConnected) return;
@@ -981,7 +1056,7 @@
     const team=teamRoster(),car=team.cars.find(x=>x.id===team.active_car),pilot=team.pilots.find(p=>p.id===car?.pilot_id);
     if (setupPage === 'car' && car) {
       // the open car: its setup and its tyres, without the lap time statistics
-      render(host, `${pageHeading('ap_setup', 'ap_setup_track_hint', 'suspension')}<div class="ap-garage ap-garage-one">
+      render(host, `${pageHeading('ap_setup', 'ap_setup_track_hint', 'setup')}<div class="ap-garage ap-garage-one">
         <div class="ap-col ap-setups">
           <div class="ap-bar"><div><button class="ap-btn ap-sm ap-ghost" id="ap-back">◂ ${esc(_t('ap_back'))}</button> <b class="ap-title2">${esc(trackName(t.id))} · ${esc(personName(pilot,_t('ap_no_assigned_driver')))} · ${esc(carName(car))}</b></div><button class="ap-btn ap-sm ap-ghost" id="ap-reset" ${locked?'disabled':''}>${esc(_t('ap_reset'))}</button></div>
           <div class="ap-hint">${esc(_t(locked?'ap_parc_ferme':'ap_setup_track_hint'))}</div>
@@ -1004,7 +1079,7 @@
     }
     if (setupPage === 'stats') {
       // the lap time statistics of this circuit: the team's advice, the record and what was tried here
-      render(host, `${pageHeading('ap_tab_stats', 'ap_setup_track_hint', 'telemetry')}<div class="ap-garage ap-garage-one">
+      render(host, `${pageHeading('ap_tab_stats', 'ap_setup_track_hint', 'statistics')}<div class="ap-garage ap-garage-one">
         <div class="ap-col ap-session">
           <div class="ap-bar"><div><button class="ap-btn ap-sm ap-ghost" id="ap-back">◂ ${esc(_t('ap_back'))}</button> <b class="ap-title2">${esc(trackName(t.id))} · ${esc(personName(pilot,_t('ap_no_assigned_driver')))} · ${car?esc(carName(car)):''}</b></div></div>
           <div class="ap-card" id="ap-reco" data-ui-preserve></div>
@@ -1016,7 +1091,7 @@
       return;
     }
     setupPage = 'cars';
-    render(host, `${pageHeading('ap_setup', 'ap_setup_track_hint', 'suspension')}<div class="ap-garage ap-garage-one">
+    render(host, `${pageHeading('ap_setup', 'ap_setup_track_hint', 'setup')}<div class="ap-garage ap-garage-one">
       <div class="ap-col ap-session">
         <div class="ap-bar"><div><button class="ap-btn ap-sm ap-ghost" id="ap-back">◂ ${esc(_t('ap_back'))}</button> <b class="ap-title2">${esc(trackName(t.id))}</b></div></div>
         <div class="ap-card" id="ap-sess" data-ui-preserve></div>
@@ -1213,7 +1288,7 @@
       return paintPilotList(host);
     }
     const d = G.driver;
-    if(!d.has_driver){render(host, `${pageHeading('ap_tab_driver', 'ap_paddock_driver', 'helmet')}<div class="ap-driverpg"><div class="ap-col"><div class="ap-card"><p class="ap-hint">${esc(_t('ap_need_driver'))}</p></div></div><div class="ap-col">${recruitmentCard(true)}</div></div>`);bindCareer(host);return;}
+    if(!d.has_driver){render(host, `${pageHeading('ap_tab_driver', 'ap_paddock_driver', 'pilot')}<div class="ap-driverpg"><div class="ap-col"><div class="ap-card"><p class="ap-hint">${esc(_t('ap_need_driver'))}</p></div></div><div class="ap-col">${recruitmentCard(true)}</div></div>`);bindCareer(host);return;}
     const bars = G.skills.map(k => {
       const v = d.skills[k], gain = lastGains && lastGains[k];
       return `<button type="button" class="ap-skill ap-skill-link" data-train-skill="${k}" title="${esc(_t('ap_training'))}"><div class="ap-set-h"><span>${esc(_t('ap_k_' + k))}</span><output>${v.toFixed(1)}${gain ? ` <em class="${gain < 0 ? 'neg' : ''}">${gain > 0 ? '+' : ''}${gain.toFixed(2)}</em>` : ''}</output></div>
@@ -1225,7 +1300,7 @@
         <div class="ap-train-b"><b>${esc(_t('ap_tr_' + g))}</b><p>${esc(_t('ap_trd_' + g))}</p>
         <div class="ap-hint"></div><div class="ap-tags">${GAMESKILLS[g].map(k => `<span>${esc(_t('ap_k_' + k))}</span>`).join('')}</div></div>
         <button class="ap-btn ap-sm" data-g="${g}" ${d.energy >= G.costs.train_energy && !G.career.active_session && G.training_hall?.remaining ? '' : 'disabled'}>${esc(_t('ap_train'))}<small>⚡ ${G.costs.train_energy}%</small></button></div>`).join('');
-    render(host, `${rosterBack('pilots')}${pageHeading('ap_tab_driver', 'ap_paddock_driver', 'helmet')}${trainingHall()}<div class="ap-driverpg">
+    render(host, `${rosterBack('pilots')}${pageHeading('ap_tab_driver', 'ap_paddock_driver', 'pilot')}${trainingHall()}<div class="ap-driverpg">
       <div class="ap-col"><div class="ap-card">
         <div class="ap-bar"><h2>${esc(_t('ap_tab_driver'))}</h2></div>
         <div class="ap-who"><div class="ap-avatar">${menuArt('helmet')}</div><div>
@@ -1266,14 +1341,15 @@
     else if (screen === 'lab') paintLab();
     return r.ok;
   }
-  const labCtx = () => ({ confirm: confirmGame, G, t: _t, esc, money, healthCol, dateStr, act: warehouseAction, reload: async () => { await load2(); if (screen === 'lab') paintLab(); } });
+  const labCtx = () => ({ heading: () => pageHeading('ap_tab_lab', 'ap_paddock_lab', 'laboratory'), confirm: confirmGame, G, t: _t, esc, money, healthCol, dateStr, act: warehouseAction, reload: async () => { await load2(); if (screen === 'lab') paintLab(); } });
   async function paintLab() {
     if (!G) return;
     const m = await loadLab();
     if (screen === 'lab') m.paintLab($('#ap-lab'), labCtx());
   }
   // The warehouse: what the team owns, tyres first and then the parts, oldest on top; the basket buys new tyres.
-  let whFilter = 'all', whCartOpen = false, whCart = {};
+  const stockThresholds = [90, 80, 70, 60, 50, 40, 30, 20, 10];
+  let whFilter = 'all', whCartOpen = false, whCart = {}, whSellOpen = false, whSellBusy = false, whThreshold = 90;
   async function paintWarehouse() {
     if (!G) return;
     const lm = await loadLab();
@@ -1282,33 +1358,64 @@
     const free = w.max_tyres - w.tyres.length, inCart = Object.values(whCart).reduce((n, x) => n + x, 0);
     const total = G.compounds.reduce((n, c) => n + (whCart[c] || 0) * G.tyre_cost[c], 0);
     const kinds = [...new Set(w.parts.map(u => u.part))];
-    if (whFilter !== 'all' && whFilter !== 'tyres' && !kinds.includes(whFilter)) whFilter = 'all';
+    if (whFilter !== 'all' && whFilter !== 'tyres' && !kinds.includes(whFilter)) {
+      whFilter = 'all'; whSellOpen = false;
+    }
+    const category = whFilter;
+    const stock = category === 'tyres' ? w.tyres : w.parts.filter(u => u.part === category);
+    const eligible = stock.filter(item => item.quality < whThreshold);
+    const saleTotal = eligible.reduce((sum, item) => sum + item.sale, 0);
+    const saleSummary = _t('ap_wh_bulk_total', { n: eligible.length, price: money(saleTotal) });
     const chip = (k, label, n) => `<button class="ap-chipf${whFilter === k ? ' on' : ''}" data-wfilter="${k}">${esc(label)}<small>${n}</small></button>`;
     const filters = chip('all', _t('ap_wh_all'), w.tyres.length + w.parts.length) + chip('tyres', _t('ap_tyres'), w.tyres.length)
       + kinds.map(k => chip(k, _t('ap_part_' + k), w.parts.filter(u => u.part === k).length)).join('');
     const rows = G.compounds.map(c => `<div class="ap-cartrow">${menuArt('tyre-' + c)}<div><b>${esc(_t('ap_c_' + c))}</b><small>${esc(_t('ap_ch_' + c))}</small></div><em>${money(G.tyre_cost[c])}</em>
         <div class="ap-qty"><button data-wqty="${c}" data-d="-1" ${whCart[c] ? '' : 'disabled'} aria-label="-">−</button><output>${whCart[c] || 0}</output><button data-wqty="${c}" data-d="1" ${inCart < free ? '' : 'disabled'} aria-label="+">+</button></div></div>`).join('');
-    const cart = whCartOpen ? `<div class="ap-card ap-cart"><div class="ap-cartlist">${rows}</div>
-        <div class="ap-carttotal"><span>${esc(_t('ap_wh_total'))}: <b>${money(total)}</b></span><button class="ap-btn" data-wbuynow ${d.has_car && inCart && total <= d.budget ? '' : 'disabled'}>${esc(_t('ap_wh_buy_now'))}</button></div>
+    const cart = whCartOpen && category === 'tyres' ? `<div class="ap-card ap-cart"><div class="ap-cartlist">${rows}</div>
+        ${inCart ? `<div class="ap-carttotal"><span>${esc(_t('ap_wh_total'))}: <b>${money(total)}</b></span><button class="ap-btn" data-wbuynow ${d.has_car && total <= d.budget ? '' : 'disabled'}>${esc(_t('ap_wh_buy_now'))}</button></div>` : ''}
         ${free <= 0 ? `<p class="ap-warn">${esc(_t('ap_wh_full'))}</p>` : ''}</div>` : '';
+    const sale = whSellOpen && category !== 'all' ? `<div class="ap-card ap-cart ap-stock-sale">
+        <label class="ap-game-select">${esc(_t('ap_wh_stock_quality'))} <select data-wthreshold>${stockThresholds.map(value =>
+          `<option value="${value}" ${value === whThreshold ? 'selected' : ''}>${esc(_t('ap_wh_below', { n: value }))}</option>`).join('')}</select></label>
+        <div class="ap-carttotal"><span role="status">${esc(eligible.length ? saleSummary : _t('ap_wh_bulk_empty'))}</span>
+          <button type="button" class="ap-btn" data-wsell-below ${eligible.length && !busy && !whSellBusy ? '' : 'disabled'}>${esc(_t('ap_wh_sell_now'))}</button></div>
+      </div>` : '';
     const tyreCards = whFilter === 'all' || whFilter === 'tyres' ? w.tyres.map(t => {
       const avg = avgWear(t), dead = Math.max(...t.wear) >= 0.98;
       return `<div class="ap-part" data-ui-key="tyre-${esc(t.id)}"><div class="ap-part-i">${menuArt('tyre-' + t.compound)}</div>
-        <div class="ap-part-b"><div class="ap-set-h"><label>${esc(t.id)} · ${esc(_t('ap_c_' + t.compound))}</label><output style="color:${healthCol(avg)}">${dead ? esc(_t('ap_wh_worn_out')) : esc(_t('ap_wh_left', { pct: health(avg) }))}</output></div>
-          <div class="ap-meter"><i style="width:${health(avg)}%;background:${healthCol(avg)}"></i></div>
+        <div class="ap-part-b"><div class="ap-set-h"><label>${esc(t.id)} · ${esc(_t('ap_c_' + t.compound))}</label><output style="color:${healthCol(avg)}">${dead ? esc(_t('ap_wh_worn_out')) : esc(_t('ap_wh_left', { pct: t.quality }))}</output></div>
+          <div class="ap-meter"><i style="width:${t.quality}%;background:${healthCol(avg)}"></i></div>
           <div class="ap-hint">${t.runs ? esc(_t('ap_wh_laps', { laps: t.laps })) : esc(_t('ap_set_new'))}</div></div>
         <div class="ap-part-a"><button class="ap-btn ap-sm ap-ghost" data-wsell="${esc(t.id)}" ${busy ? 'disabled' : ''}>${esc(_t('ap_wh_sell', { price: money(t.sale) }))}</button></div></div>`;
     }) : [];
     const partCards = w.parts.filter(u => whFilter === 'all' || u.part === whFilter).map(u => lm.partRowHtml(labCtx(), u));
     const cards = [...tyreCards, ...partCards].join('');
     render(host, `${pageHeading('ap_wh_title', 'ap_paddock_warehouse', 'warehouse')}
-      <div class="ap-whbar"><div class="ap-chipsf">${filters}</div><button class="ap-btn ap-cartbtn${whCartOpen ? ' on' : ''}" data-wcart>🛒 ${esc(_t('ap_wh_cart'))}${inCart ? `<span class="ap-badge">${inCart}</span>` : ''}</button></div>
-      ${cart}
+      <div class="ap-whbar"><div class="ap-chipsf">${filters}</div>
+        ${category !== 'all' ? `<div class="ap-wh-actions">
+          ${category === 'tyres' ? `<button type="button" class="ap-btn ap-cartbtn" data-wcart aria-expanded="${whCartOpen}">${esc(_t(whCartOpen ? 'ap_cancel' : 'ap_wh_buy_now'))}</button>` : ''}
+          <button type="button" class="ap-btn ap-ghost ap-cartbtn" data-wsell-toggle aria-expanded="${whSellOpen}" ${busy || whSellBusy ? 'disabled' : ''}>${esc(_t('ap_wh_sell_now'))}</button>
+        </div>` : ''}</div>
+      ${cart}${sale}
       <div class="ap-card"><div class="ap-bar" data-warehouse-stock><small>${esc(_t('ap_wh_tyres'))}: ${w.tyres.length}/${w.max_tyres} · ${esc(_t('ap_wh_parts'))}: ${w.parts.length}/${w.max_parts}</small></div>
         ${cards ? `<div class="ap-equipment">${cards}</div>` : `<p class="ap-hint">${esc(_t(w.tyres.length + w.parts.length ? 'ap_wh_none' : 'ap_wh_empty'))}</p>`}</div>`);
     lm.bindPartRows(host, labCtx());
-    host.querySelectorAll('[data-wfilter]').forEach(b => on(b, 'click', () => { whFilter = b.dataset.wfilter; paintWarehouse(); }));
-    on(host.querySelector('[data-wcart]'), 'click', () => { whCartOpen = !whCartOpen; paintWarehouse(); });
+    host.querySelectorAll('[data-wfilter]').forEach(b => on(b, 'click', () => {
+      if (whFilter !== b.dataset.wfilter) { whFilter = b.dataset.wfilter; whCartOpen = whSellOpen = false; paintWarehouse(); }
+    }));
+    on(host.querySelector('[data-wcart]'), 'click', () => { whCartOpen = !whCartOpen; whSellOpen = false; paintWarehouse(); });
+    on(host.querySelector('[data-wsell-toggle]'), 'click', () => { whSellOpen = !whSellOpen; whCartOpen = false; paintWarehouse(); });
+    on(host.querySelector('[data-wthreshold]'), 'change', e => { whThreshold = +e.target.value; paintWarehouse(); });
+    on(host.querySelector('[data-wsell-below]'), 'click', async e => {
+      if (whSellBusy) return;
+      const request = { kind: category, threshold: whThreshold, ids: eligible.map(item => item.id), total: saleTotal };
+      if (!await confirmGame(_t('ap_wh_bulk_confirm', { n: eligible.length, price: money(saleTotal) }))) return;
+      whSellBusy = true;
+      e.target.disabled = true;
+      try { await warehouseAction('/warehouse/sell-below', request); }
+      catch (_) { notifyGame(_t('ap_error')); }
+      finally { whSellBusy = false; if (screen === 'warehouse') paintWarehouse(); }
+    });
     host.querySelectorAll('[data-wqty]').forEach(b => on(b, 'click', () => { const c = b.dataset.wqty; whCart[c] = Math.max(0, (whCart[c] || 0) + +b.dataset.d); paintWarehouse(); }));
     on(host.querySelector('[data-wbuynow]'), 'click', async e => {
       host.querySelectorAll('button').forEach(x => { x.disabled = true; });
@@ -1383,7 +1490,7 @@
 
   function paintDivision(){
     if(!G)return;
-    clearInterval(divisionTimer);divisionTimer=null;clearInterval(hallTimer);hallTimer=null;
+    clearInterval(divisionTimer);divisionTimer=null;
     const host=$('#ap-division'),d=G.driver,s=G.division;
     if(!s){render(host, '');return;}
     const phases=['fp1','fp2','fp3','qualifying','race'],complete=s.round>20;
@@ -1406,7 +1513,7 @@
     const teamTable=(s.team_standings||[]).map((r,i)=>`<tr class="${r.mine?'best':''}"><td>${i+1}</td><td>${esc(teamLabel(r.name,r.mine))}</td><td>${r.points}</td><td>${r.wins}</td></tr>`).join('');
     const standing=s.standings.map((r,i)=>`<tr class="${r.mine?'best':''}"><td>${i+1}</td><td>${countryFlag(r.country || countries.get(r.id))}${esc(r.name||_t('ap_you'))}<small class="ap-team-sub">${esc(teamLabel(r.team,r.mine))}</small></td><td>${r.points}</td><td>${r.wins}</td></tr>`).join('');
     const opponents=s.roster.map(r=>`<tr><td>${countryFlag(r.country)}${esc(r.name)}</td><td>${esc(r.team)}</td><td>${r.overall}</td><td>${Math.round(r.car)}</td><td>${r.pit!=null?r.pit.toFixed(1)+' s':'—'}</td><td>${r.character?esc(_t('ap_style_'+characterStyle(r.character))):'—'}</td></tr>`).join('');
-    render(host, `${pageHeading('ap_divisions', 'ap_paddock_division', 'trophy')}<div class="ap-garage ap-season-page"><div class="ap-col">
+    render(host, `${pageHeading('ap_divisions', 'ap_paddock_division', 'championship')}<div class="ap-garage ap-season-page"><div class="ap-col">
       <div class="ap-card"><h2>${esc(_t('ap_divisions'))}</h2><p class="ap-hint">${esc(_t('ap_division_intro'))}</p><div class="ap-division-ladder">${ladder}</div>
       <p class="ap-hint">${esc(_t('ap_division_requirements'))}</p>
       <div class="ap-tags"><span>${esc(_t('ap_car_level',{n:d.car_level||0}))}</span><span>${esc(_t('ap_driver_level',{n:d.overall}))}</span></div>
@@ -1445,24 +1552,88 @@
     startEnergyRefresh();
   }
 
+  let hallPurchase = false;
   function hallView() {
-    const h=G?.training_hall,limit=h?.limit||10,step=h?.step||9000;
-    const now=(h?.server_time||0)+Math.max(0,performance.now()-(h?.received_at??performance.now()))/1000;
-    const left=Math.max(0,(h?.reset_at||0)-now);
-    const used=left?Math.min(limit,Math.ceil(left/step-1e-9)):0,remaining=limit-used;
-    // time to the attempt that is recovering now, and how far its bar has filled
-    const wait=used?left-(used-1)*step:0,fill=used?Math.max(0,Math.min(1,1-wait/step)):0;
-    const seconds=Math.max(0,Math.ceil(wait));
-    const clock=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
-    return {limit,remaining,used,fill,seconds,value:remaining?`${remaining} / ${limit}`:clock,
-      text:remaining?(used?_t('ap_hall_next',{n:remaining,m:limit,time:clock}):_t('ap_hall_status',{n:remaining,m:limit})):_t('ap_hall_wait',{time:clock})};
+    const h = G.training_hall, limit = h.limit;
+    const now = h.server_time + Math.max(0, performance.now() - h.received_at) / 1000;
+    const recovering = h.recoveries.filter(([ready]) => ready > now);
+    const remaining = Math.max(0, limit - recovering.length);
+    const [ready, duration] = recovering[Math.max(0, recovering.length - limit)] || [now, h.step];
+    const wait = ready - now;
+    const fill = Math.max(0, Math.min(1, 1 - wait / duration));
+    const value = `${remaining} / ${limit}`;
+    const text = wait ? _t('ap_hall_wait', { time: durationText(wait) }) : _t('ap_hall_full');
+    return { limit, remaining, value, text, fill, cooldown: Math.max(0, h.recovery_upgrade_at - now) };
   }
   function hallSlots(h) {
     return Array.from({length:h.limit},(_,i)=>i<h.remaining?'<i class="available"></i>':i===h.remaining?`<i class="filling" style="--fill:${(h.fill*100).toFixed(1)}%"></i>`:'<i class="used"></i>').join('');
   }
-  function trainingHall() {
-    const h=hallView();
-    return `<section class="ap-hall${h.remaining?'':' is-resting'}" data-training-hall aria-label="${esc(_t('ap_hall_title'))}"><div class="ap-hall-main"><span class="ap-hall-icon" aria-hidden="true">⏱</span><div><h2>${esc(_t('ap_hall_title'))}</h2><p data-hall-status>${esc(h.text)}</p></div><strong data-hall-count>${esc(h.value)}</strong></div><div class="ap-hall-slots" data-hall-slots aria-hidden="true">${hallSlots(h)}</div><p class="ap-hint">${esc(_t('ap_hall_rules'))}</p></section>`;
+  function trainingHall(detail = false) {
+    const h = hallView();
+    const stats = `<span class="ap-hall-main"><span class="ap-hall-icon" aria-hidden="true">⏱</span><span class="ap-hall-copy">${detail ? '' : `<b>${esc(_t('ap_hall_title'))}</b>`}<span data-hall-status>${esc(h.text)}</span></span><strong data-hall-count>${esc(h.value)}</strong>${detail ? '' : '<span aria-hidden="true">↗</span>'}</span>
+      <span class="ap-hall-slots" style="--hall-capacity:${h.limit}" data-hall-slots aria-hidden="true">${hallSlots(h)}</span>`;
+    return detail ? `<section class="ap-hall" data-training-hall aria-label="${esc(_t('ap_hall_title'))}">${stats}<p class="ap-hint">${esc(_t('ap_hall_rules'))}</p></section>`
+      : `<button type="button" class="ap-hall ap-hall-link" data-training-hall data-open-hall>${stats}</button>`;
+  }
+  function hallQuote() {
+    const h = G.training_hall;
+    return [h.limit, h.capacity_price, h.recovery_level, h.recovery_price, h.discount, G.driver.budget].join('/');
+  }
+  function paintHall(message = '') {
+    const host = $('#ap-hall'), h = G.training_hall;
+    const card = (kind, icon, current, next) => {
+      const price = h[kind + '_price'];
+      return `<article class="ap-card ap-hall-upgrade"><div class="ap-hall-upgrade-head"><span class="ap-hall-icon" aria-hidden="true">${icon}</span><div><h2>${esc(_t('ap_hall_' + kind))}</h2><p>${esc(current)}</p></div></div>
+        <p class="ap-hint">${esc(next)}</p>
+        ${price == null ? '' : `<p class="ap-hint" data-hall-availability="${kind}" hidden></p>
+        <button type="button" class="ap-btn" data-hall-buy="${kind}" disabled><span>${esc(_t('ap_hall_upgrade'))}</span><strong>${esc(money(price))}</strong></button>`}</article>`;
+    };
+    render(host, `<div class="ap-hall-page">
+      ${pageHeading('ap_hall_title', '', 'training-hall')}
+      ${trainingHall(true)}
+      <div class="ap-hall-upgrades">
+        ${card('capacity', '▦', _t('ap_hall_places', { n: h.limit, max: h.max_capacity }), _t(h.capacity_price == null ? 'ap_hall_capacity_max' : 'ap_hall_capacity_next', { n: h.limit + 1 }))}
+        ${card('recovery', '⏱', _t('ap_hall_interval', { time: durationText(h.step), n: h.recovery_level + 1 }), _t('ap_hall_recovery_next', { time: durationText(h.next_step), n: h.recovery_level + 2 }))}
+      </div>
+      <div class="ap-hall-footer"><p class="ap-hint">${esc(_t(h.discount ? 'ap_hall_discount' : 'ap_hall_discount_hint', { n: h.discount }))}</p><button type="button" class="ap-btn ap-ghost" data-hall-staff>${esc(_t('ap_staff'))} ↗</button></div>
+      <p class="ap-hall-feedback" role="status">${esc(message)}</p>
+    </div>`);
+    on(host.querySelector('[data-hall-staff]'), 'click', () => openStaff('pilots'));
+    host.querySelectorAll('[data-hall-buy]').forEach(button => on(button, 'click', () => buyHallUpgrade(button.dataset.hallBuy)));
+    updateTrainingHall();
+  }
+  async function buyHallUpgrade(kind) {
+    if (hallPurchase) return;
+    const h = G.training_hall, career = G.career.started, game = appNode;
+    const price = h[kind + '_price'], level = kind === 'capacity' ? h.limit : h.recovery_level;
+    if (!await confirmGame(_t('ap_hall_confirm', { upgrade: _t('ap_hall_' + kind), price: money(price) }))) return;
+    if (appNode !== game || G?.career.started !== career) return;
+    hallPurchase = true;
+    updateTrainingHall();
+    let message;
+    try {
+      const r = await api('/train/hall/upgrade', { kind, level, price, career });
+      if (appNode !== game || G?.career.started !== career) return;
+      if (r.d.training_hall) {
+        G.training_hall = r.d.training_hall;
+        G.driver = { ...G.driver, budget: r.d.budget };
+        screenCache.delete('driver');
+        screenCache.delete('team');
+        paintStatus();
+      }
+      message = _t(r.ok ? 'ap_hall_upgraded' : ({hall_quote:'ap_hall_quote', hall_cooldown:'ap_hall_cooldown_error', budget:'ap_no_budget'})[r.d.error] || 'ap_error');
+    } catch (_) {
+      message = _t('ap_error');
+    } finally {
+      hallPurchase = false;
+      if (screen === 'hall' && appNode === game && G?.career.started === career) {
+        const host = $('#ap-hall'), top = host.scrollTop;
+        paintHall(message);
+        host.scrollTop = top;
+        const nextButton = host.querySelector(`[data-hall-buy="${kind}"]:not(:disabled)`) || host.querySelector('[data-hall-staff]');
+        nextButton?.focus({ preventScroll: true });
+      }
+    }
   }
   function syncTrainButtons() {
     if(!root)return;
@@ -1472,12 +1643,34 @@
     root.querySelectorAll('[data-staff-train]').forEach(b=>{const m=Object.values(G.specialists.members).find(x=>x?.id===b.dataset.member);b.disabled=!ok||!m||m.energy<G.specialists.train_energy;});
   }
   function updateTrainingHall() {
-    if(!G||screen!=='driver'||!root?.isConnected)return;
+    if(!G||!root?.isConnected)return;
     const h=hallView();
-    root.querySelectorAll('[data-hall-count]').forEach(n=>n.textContent=h.value);
-    root.querySelectorAll('[data-hall-status]').forEach(n=>n.textContent=h.text);
-    root.querySelectorAll('[data-hall-slots]').forEach(n=>n.innerHTML=hallSlots(h));
-    root.querySelectorAll('[data-training-hall]').forEach(n=>n.classList.toggle('is-resting',!h.remaining));
+    const shortcut=$('#ap-hall-shortcut'), count=$('.ap-hall-chip-value',shortcut), value=`${h.remaining}/${h.limit}`;
+    if(count.textContent!==value){
+      count.textContent=value;
+      shortcut.style.setProperty('--ready',`${h.remaining / h.limit * 100}%`);
+      const label=`${_t('ap_hall_title')} · ${_t('ap_hall_status',{n:h.remaining,m:h.limit})}`;
+      shortcut.title=label;
+      shortcut.setAttribute('aria-label',label);
+    }
+    if (['team', 'driver', 'hall'].includes(screen)) {
+      const host = $('#ap-' + screen);
+      host.querySelectorAll('[data-hall-count]').forEach(n => n.textContent = h.value);
+      host.querySelectorAll('[data-hall-status]').forEach(n => n.textContent = h.text);
+      host.querySelectorAll('[data-hall-slots]').forEach(n => {
+        n.style.setProperty('--hall-capacity', h.limit);
+        n.innerHTML = hallSlots(h);
+      });
+      host.querySelectorAll('[data-hall-buy]').forEach(b => {
+        const kind = b.dataset.hallBuy, wait = kind === 'recovery' && h.cooldown;
+        const price = G.training_hall[kind + '_price'];
+        const status = host.querySelector(`[data-hall-availability="${kind}"]`);
+        const reason = wait ? _t('ap_hall_cooldown', { time: durationText(wait) }) : price > G.driver.budget ? _t('ap_no_budget') : '';
+        b.disabled = hallPurchase || !!reason || price == null;
+        status.hidden = !reason;
+        if (status.textContent !== reason) status.textContent = reason;
+      });
+    }
     if(G.training_hall&&G.training_hall.remaining!==h.remaining){G.training_hall.remaining=h.remaining;syncTrainButtons();}
   }
   // ── training ──
@@ -1579,7 +1772,7 @@
     if (!host.hasChildNodes()) render(host, `<div class="ap-empty">${esc(_t('ap_preparing'))}</div>`);
     const mod=await import(asset('/apps/' + GAME_ID + '/finance.js'));
     if(screen!=='finance')return;
-    await mod.paint(host,{t:_t,esc,money,api,asset,heading:()=>pageHeading('ap_finances','ap_finance_hint','telemetry'),
+    await mod.paint(host,{t:_t,esc,money,api,asset,heading:()=>pageHeading('ap_finances','ap_finance_hint','finances'),
       updateBalance:balance=>{G.driver.budget=balance;paintStatus();}});
   }
 
@@ -1597,7 +1790,7 @@
       return `<div class="ap-sectile ${mine == null ? '' : cls}"><small>S${i + 1}</small><b>${secStr(mine)}</b><em>${esc(_t('ap_record_s'))} ${secStr(rec)}</em></div>`;
     }).join('');
     const rows = history.map(x => `<button type="button" data-run="${x.id}" class="ap-session-record ap-record-open">${sessionCardHtml(x)}<span class="ap-record-more" aria-hidden="true">↗</span></button>`).join('');
-    render(host, `${pageHeading('ap_tab_stats', 'ap_paddock_stats', 'telemetry')}<div class="ap-statspg">
+    render(host, `${pageHeading('ap_tab_stats', 'ap_paddock_stats', 'statistics')}<div class="ap-statspg">
       <div class="ap-card"><div class="ap-bar"><h2>${esc(trackName(curTrack))}</h2></div>
         <div class="ap-cond ap-cond4"><div><span>${esc(_t('ap_your_best'))}</span><b>${lapStr(b.best)}</b></div><div><span>${esc(_t('ap_theoretical'))}</span><b>${lapStr(b.theoretical)}</b></div>
           <div><span>${esc(_t('ap_track_record'))}</span><b>${lapStr(b.record)}</b></div><div><span>${esc(_t('ap_runs_n'))}</span><b>${b.runs || 0} · 🏁 ${b.races || 0}</b></div></div>

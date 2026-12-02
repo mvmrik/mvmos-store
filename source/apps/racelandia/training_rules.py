@@ -1,11 +1,13 @@
 """Training progression and skill effects shared by server-owned sessions."""
+import json
 import math
 import time
 
-CYCLE_LIMIT = 10
+BASE_CAPACITY = 6
+MAX_CAPACITY = 24
 ENERGY = 30
 DAY = 86400
-STEP = 9000  # 2.5 hours: every training keeps one attempt busy this long
+LEGACY_STEP = 9000
 
 
 def difficulty(level):
@@ -40,30 +42,82 @@ def start_delay(reaction, energy=100):
 
 def schema(conn):
     conn.execute('CREATE TABLE IF NOT EXISTS training_hall_state (player_id TEXT PRIMARY KEY, used INTEGER NOT NULL, reset_at REAL NOT NULL)')
-    # Older rows counted attempts and waited a day after the tenth. Now reset_at is the moment
-    # every attempt is back; a row with attempts but no date gets one from the attempts it held.
-    conn.execute('UPDATE training_hall_state SET reset_at=? + used*? WHERE reset_at=0 AND used>0',(time.time(),STEP))
-    conn.commit()  # without it every request would start the clock again from its own moment
+    if "recovery_base_hours" not in {row[1] for row in conn.execute("PRAGMA table_info(training_hall_state)")}:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(training_hall_state)")}
+            if "recoveries" not in columns:
+                conn.execute("ALTER TABLE training_hall_state ADD COLUMN capacity INTEGER NOT NULL DEFAULT 6")
+                conn.execute("ALTER TABLE training_hall_state ADD COLUMN recovery_level INTEGER NOT NULL DEFAULT 0")
+                conn.execute("ALTER TABLE training_hall_state ADD COLUMN recovery_upgrade_at REAL NOT NULL DEFAULT 0")
+                conn.execute("ALTER TABLE training_hall_state ADD COLUMN recoveries TEXT")
+            if "recovery_base_hours" not in columns:
+                conn.execute("ALTER TABLE training_hall_state ADD COLUMN recovery_base_hours INTEGER")
+    # Keep the original deadlines, including for careers archived before either migration.
+    if conn.execute("SELECT 1 FROM training_hall_state WHERE recoveries IS NULL AND reset_at=0 AND used>0 LIMIT 1").fetchone():
+        with conn:
+            conn.execute("UPDATE training_hall_state SET reset_at=? + used*? WHERE recoveries IS NULL AND reset_at=0 AND used>0",
+                         (time.time(), LEGACY_STEP))
 
 
-def hall(conn, player_id, now):
-    """Every start adds STEP seconds to one date (reset_at) when all attempts are back.
-    The attempts still recovering are the time left divided by STEP, rounded up."""
-    row=conn.execute('SELECT reset_at FROM training_hall_state WHERE player_id=?',(player_id,)).fetchone()
-    ready_at=row['reset_at'] if row else 0
-    left=max(0.0,ready_at-now)
-    used=min(CYCLE_LIMIT,math.ceil(left/STEP-1e-9)) if left else 0
-    # the attempt that is recovering now is ready at next_at; the bar fills towards it
-    next_at=ready_at-(used-1)*STEP if used else 0
-    return dict(limit=CYCLE_LIMIT,used=used,remaining=CYCLE_LIMIT-used,reset_at=ready_at if left else 0,next_at=next_at,step=STEP,server_time=now)
+def recharge_seconds(level, base_hours=4):
+    # Drops by ten minutes on the first upgrade and
+    # approaches thirty minutes with progressively smaller improvements.
+    if base_hours == 3:
+        return 1800 + 126000 / (14 + level)
+    return 1800 + 252000 / (20 + level)
+
+
+def hall(conn, player_id, now, discount=0):
+    row = conn.execute("SELECT * FROM training_hall_state WHERE player_id=?", (player_id,)).fetchone()
+    capacity = row["capacity"] if row else BASE_CAPACITY
+    level = row["recovery_level"] if row else 0
+    # Keep the faster schedule for teams that already bought a speed upgrade.
+    base_hours = (row["recovery_base_hours"] or 3) if level else 4
+    recoveries = []
+    if row and row["recoveries"] is not None:
+        recoveries = [entry for entry in json.loads(row["recoveries"]) if entry[0] > now]
+    elif row:
+        # Drop the latest deadlines for the slots removed in the 10-to-6 transition.
+        # Trim the original queue before filtering out elapsed deadlines.
+        used = row["used"]
+        kept = min(used, capacity)
+        first = row["reset_at"] - (used - 1) * LEGACY_STEP
+        deadlines = (first + i * LEGACY_STEP for i in range(kept))
+        recoveries = [[ready, LEGACY_STEP] for ready in deadlines if ready > now]
+    step = recharge_seconds(level, base_hours)
+    used = len(recoveries)
+    capacity_level = capacity - BASE_CAPACITY + 1
+    capacity_price = 75_000 * capacity_level ** 2 if capacity < MAX_CAPACITY else None
+    recovery_price = 120_000 * (level + 1) ** 3
+    return dict(limit=capacity, max_capacity=MAX_CAPACITY, used=used, remaining=max(0, capacity-used),
+                recoveries=recoveries, step=step, server_time=now, recovery_level=level,
+                recovery_upgrade_at=row["recovery_upgrade_at"] if row else 0,
+                next_step=recharge_seconds(level+1, base_hours), recovery_base_hours=base_hours, discount=discount,
+                capacity_price=(capacity_price * (100-discount) + 99) // 100 if capacity_price else None,
+                recovery_price=(recovery_price * (100-discount) + 99) // 100)
+
+
+def save_hall(conn, player_id, state):
+    conn.execute("""INSERT INTO training_hall_state
+        (player_id, used, reset_at, capacity, recovery_level, recovery_upgrade_at, recoveries, recovery_base_hours)
+        VALUES (?,0,0,?,?,?,?,?)
+        ON CONFLICT(player_id) DO UPDATE SET used=0, reset_at=0, capacity=excluded.capacity,
+        recovery_level=excluded.recovery_level, recovery_upgrade_at=excluded.recovery_upgrade_at,
+        recoveries=excluded.recoveries, recovery_base_hours=excluded.recovery_base_hours""",
+        (player_id, state["limit"], state["recovery_level"], state["recovery_upgrade_at"],
+         json.dumps(state["recoveries"]), state["recovery_base_hours"]))
 
 
 def consume(conn,player_id,now):
     """Called under the same write lock as energy debit and session creation."""
-    state=hall(conn,player_id,now)
-    if not state['remaining']:return False
-    ready_at=max(now,state['reset_at'])+STEP
-    conn.execute('INSERT INTO training_hall_state VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET used=excluded.used,reset_at=excluded.reset_at',(player_id,state['used']+1,ready_at))
+    state = hall(conn, player_id, now)
+    if not state["remaining"]:
+        return False
+    queue = state["recoveries"]
+    step = state["step"]
+    queue.append([(queue[-1][0] if queue else now) + step, step])
+    save_hall(conn, player_id, state)
     return True
 
 

@@ -690,20 +690,40 @@ def _git_run(path: str, repo_root: str, args: list):
                           env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
 
 
+_GIT_LIST_BRANCHES = ["for-each-ref", "--format=%(refname:lstrip=2)", "--sort=-committerdate", "refs/heads"]
+
+
 def project_git_branches(path: str) -> dict:
     """Local branches of the repository holding this folder, for the chat's branch picker."""
     root = _git_repo_root(path)
     if not root:
         return {"is_repo": False}
     try:
-        cur = _git_run(path, root, ["symbolic-ref", "--quiet", "--short", "HEAD"])
-        listing = _git_run(path, root, ["for-each-ref", "--format=%(refname:short)", "--sort=-committerdate", "refs/heads"])
+        cur = _git_run(path, root, ["symbolic-ref", "--quiet", "HEAD"])
+        listing = _git_run(path, root, _GIT_LIST_BRANCHES)
         if listing.returncode:
-            return {"is_repo": True, "error": listing.stderr.strip()}
-        return {"is_repo": True, "current": cur.stdout.strip(),
+            return {"is_repo": False, "error": listing.stderr.strip()}
+        return {"is_repo": True, "current": cur.stdout.strip().removeprefix("refs/heads/"),
                 "branches": [b for b in listing.stdout.splitlines() if b.strip()]}
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"is_repo": False, "error": str(exc)}
+
+
+def remote_project_git_branches(remote: dict) -> dict:
+    try:
+        base, directory, _ = _remote_dir(remote)
+        if not base:
+            return {"is_repo": False}
+        target = shlex.quote(directory) if directory.startswith("/") else (
+            '"$HOME"/' + shlex.quote(directory) if directory != "~" else '"$HOME"'
+        )
+        command = f"cd {target} && GIT_OPTIONAL_LOCKS=0 git {shlex.join(_GIT_LIST_BRANCHES)}"
+        result = subprocess.run(base + [command], capture_output=True, text=True, timeout=15)
+        if result.returncode == 0:
+            return {"is_repo": True, "branches": result.stdout.splitlines()}
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return {"is_repo": False}
 
 
 def project_git_checkout(path: str, branch: str) -> dict:
