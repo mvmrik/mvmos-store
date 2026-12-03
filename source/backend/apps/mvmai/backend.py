@@ -837,6 +837,20 @@ def _server_tools(is_admin: bool, exec_enabled: bool) -> list:
     return list(_TOOLS) if exec_enabled else [_INSPECT_TOOL]
 
 
+def _managed_ssh_prompt() -> str:
+    command = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "bin", "mvmssh"))
+    if not os.access(command, os.X_OK):
+        return ""
+    return (
+        "A reference like 'mvmssh VPS 2' identifies an outgoing SSH connection in mvmOS. "
+        "When asked to inspect or perform a task on that connection, use the existing server command channel with "
+        f"{shlex.quote(command)} 'VPS 2' -- 'REMOTE_COMMAND'. Replace 'VPS 2' with the requested name or ID, "
+        "and quote each as one shell argument. The helper resolves the connection for the Linux account running "
+        "the command and applies the saved access schedule. If it reports an error, relay it without trying another "
+        "SSH destination or Linux account."
+    )
+
+
 def _access_prompt(is_admin: bool, exec_enabled: bool, project: dict = None) -> str:
     if not is_admin:
         return (
@@ -851,6 +865,8 @@ def _access_prompt(is_admin: bool, exec_enabled: bool, project: dict = None) -> 
             "inspect_server and may request shell execution with run_command. Use tools when a "
             "server fact is needed; do not invent server state."
         )
+        if ssh_prompt := _managed_ssh_prompt():
+            prompt += "\n\n" + ssh_prompt
     else:
         prompt = (
             "You are mvmAI assisting a trusted Apps Hub administrator with server access. READ-ONLY "
@@ -1900,6 +1916,8 @@ async def _run_cli_chat(
                 "or otherwise change anything."
             )
     system_parts = [access_prompt]
+    if is_admin and exec_enabled and (ssh_prompt := _managed_ssh_prompt()):
+        system_parts.append(ssh_prompt)
     if prompt_tools:
         system_parts.append(_cli_tool_instructions(prompt_tools))
     conversation_parts = []

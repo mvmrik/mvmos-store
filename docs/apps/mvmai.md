@@ -193,6 +193,12 @@ mvmAI 0.28.0 requires mvmOS 1.31.0 or later. In the new project dialog and in th
 
 When a project folder is on another server over SSH and the key of the connection can be read only by root, while the chat runs as another Linux user, the assistant first runs the ssh command as given and, if the key cannot be read, repeats it once with `sudo -n`. Without passwordless sudo it stops and explains that another Linux user or sudo rights are needed.
 
+## Named SSH connections in 1.3.0
+
+With mvmOS 1.34.0 or later, an administrator chat with server command execution enabled can act on a saved outgoing SSH connection by name. For example, ask “Check free disk space on `mvmssh vps2`” for a connection named **VPS 2**. The Linux account running the command must own the connection and the access schedule must allow it. Use the command shown in **Settings → SSH Access → Outgoing** to distinguish connections with similar names.
+
+A local project's instructions can refer to a second server with the same syntax. Include the project path on that server and say when mvmAI should check both locations.
+
 ## Formatted answers and charts in 1.0.0
 
 mvmAI 1.0.0 shows the answers of the assistant formatted instead of as plain text. Markdown tables are drawn as real tables that scroll sideways on a narrow screen, and bold and italic text, inline code, headings, lists, quotes, rules and web links are shown as they are meant. Everything is escaped before it is formatted, only `http` and `https` links are made clickable, and your own messages stay plain text. Confirmation cards for changes in other apps are separate and are not affected.
