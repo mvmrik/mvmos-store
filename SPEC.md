@@ -51,6 +51,7 @@ The official Store keeps the same tree in `source/apps/<app-id>/` and ships each
 | `id`               | ✓        | Unique identifier, lowercase, hyphens allowed |
 | `name`             | ✓        | Display name |
 | `name_i18n`        |          | The name in each of the nine languages |
+| `edition_of`       |          | Original app ID for a separately installable edition that shares the same Store listing group |
 | `icon`             | ✓        | Emoji fallback; declare a picture separately with `icon_image` |
 | `icon_image`       |          | Your own picture for the icon: a file inside `public/` (`icon.svg`, or `.png`, `.webp`, `.jpg`; at most 400 KB). Shown on the desktop, in the Start menu, window titles and taskbar, the App Store, Apps Hub (desktop and public pages) and Game Hub. `icon` stays the fallback wherever only an emoji fits, so always keep it. Apps without `icon_image` look exactly as before. Requires mvmOS 1.16.0; Game Hub 1.17.0 adds pictures on its game pages. Store entries for apps not yet installed keep the emoji. |
 | `category`         | ✓        | One broad Store category (below) |
@@ -263,8 +264,10 @@ The official Store is built from a running mvmOS installation, not by copying fo
 
 1. Write the app in `apps/<app-id>/` of your installation, with `store.json` (and `premium.json` for premium).
 2. An app whose `manifest.json` has `"beta": true` is not released: its source may be committed, but `make-zip.sh` refuses it, so it stays out of the App Store and mvmos.org until the field is removed.
-3. Release it with `make-zip.sh <app-id> <version> <category>`. The script replaces the old `apps/<category>/<app-id>-*.zip` with `apps/<category>/<app-id>-<version>.zip` built from `source/apps/<app-id>/`, without `store.json`, `premium.json`, `premium/`, uploads or runtime data, copies `premium` and `name_i18n` into the category entry and publishes the premium build when there is one.
+3. Release it with `make-zip.sh <app-id> <version> <category>`. The script replaces the old `apps/<category>/<app-id>-*.zip` with `apps/<category>/<app-id>-<version>.zip` built from `source/apps/<app-id>/`, without `store.json`, `premium.json`, `premium/`, uploads or runtime data, copies `premium`, `name_i18n` and `edition_of` into the category entry and publishes the premium build when there is one.
 4. Set `version`, `zip_url` and `min_core_version` of the app's entry in the category `manifest.json` to match, then commit the source, the zip and the category manifest together.
+
+For a separately installable edition, use a unique app ID and set `edition_of` to the original app ID, including on the third and later editions. Keep the entries for all available editions in the catalog manifest. The highest major version represents the group in Store browsing and links to the earlier editions. Each app ID keeps its own package, public page, data and updates.
 
 > **The version lives in two places:** the app's own `manifest.json` and its entry in the category `manifest.json`. Installations compare against the category manifest, so a version bumped only in the app would never reach them. Keep `min_core_version` the same in both as well.
 

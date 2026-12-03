@@ -1839,6 +1839,7 @@ async def _run_cli_chat(
     output_callback=None,
     native_compact: bool = False,
     cfg: dict | None = None,
+    downloads=None,
 ):
     images = images or []
     provider = next((p for p in CLI_PROVIDERS if p["id"] == body.provider_id), None)
@@ -1955,6 +1956,9 @@ async def _run_cli_chat(
         system_parts.append(project_prompt)
     if extra_prompt:
         system_parts.append(extra_prompt)
+    stage_downloads = downloads is not None and full_access and eu != "root"
+    if downloads is not None:
+        system_parts.append(downloads.prompt(staged=stage_downloads))
     if is_admin and not full_access and body.provider_id == "claude-cli":
         system_parts.append(
             "You also have a Read tool, which only reads. Use it to open files, images and PDFs the "
@@ -1980,20 +1984,14 @@ async def _run_cli_chat(
         images = []
     system_prompt = "\n\n".join(system_parts)
     conversation_prompt = "\n".join(conversation_parts) or "[User]: Continue."
-    prompt = f"[System instructions]\n{system_prompt}\n\n[Conversation]\n{conversation_prompt}"
     policy = hashlib.sha256(system_prompt.encode("utf-8")).hexdigest()[:16]
-    if resume_id and body.provider_id != "claude-cli":
-        # Claude is given the instructions again by its own flag every turn;
-        # the others only have them inside the first message, so they are
-        # repeated here only when something in them changed (mode, language).
-        prompt = ((f"[Project instructions]\n{project_prompt}\n\n" if project_prompt else "") + conversation_prompt) if cli_resume.get("policy") == policy else (
-            f"[System instructions, updated]\n{system_prompt}\n\n[New messages]\n{conversation_prompt}")
 
     pid = body.provider_id
     stream_output = native_compact or output_callback is not None or CHAT_TURN.get() is not None
     model = body.model if body.model is not None else _read_cfg().get("model")
     # A full-access turn is a whole task done in one go, not a single reply.
     cli_timeout = 3600 if full_access else 120
+    staging = None
     try:
         # App isolation only permits an app backend to write inside its own
         # directory. Keep the short-lived CLI workspace there instead of the
@@ -2001,6 +1999,24 @@ async def _run_cli_chat(
         # every request.
         runtime_dir = os.path.dirname(_CHATS_DIR)
         os.makedirs(runtime_dir, exist_ok=True)
+        download_context = ""
+        if stage_downloads:
+            account = pwd.getpwnam(eu)
+            staging = tempfile.TemporaryDirectory(prefix="mvmai-download-", dir=runtime_dir)
+            if account.pw_uid != os.geteuid():
+                os.chown(staging.name, account.pw_uid, account.pw_gid)
+            download_context = f"\n\n[Current turn's download folder]\n{staging.name}"
+            system_prompt += download_context
+        prompt = f"[System instructions]\n{system_prompt}\n\n[Conversation]\n{conversation_prompt}"
+        if resume_id and pid != "claude-cli":
+            # The folder changes each turn, independently of the CLI policy.
+            if cli_resume.get("policy") == policy:
+                context = f"[Project instructions]\n{project_prompt}\n\n" if project_prompt else ""
+                if download_context:
+                    context += download_context.lstrip() + "\n\n[New messages]\n"
+                prompt = context + conversation_prompt
+            else:
+                prompt = f"[System instructions, updated]\n{system_prompt}\n\n[New messages]\n{conversation_prompt}"
         with tempfile.TemporaryDirectory(prefix="mvmai-chat-", dir=runtime_dir) as workdir:
             # A project's own folder is the real working directory when one is
             # set — the throwaway workdir above still holds the sandbox policy
@@ -2192,7 +2208,11 @@ async def _run_cli_chat(
                 return JSONResponse({"error": err}, status_code=502)
             content = raw_out
 
-        def _reply(payload: dict):
+        async def _reply(payload: dict):
+            if staging is not None and payload.get("content"):
+                payload["content"] = await asyncio.to_thread(
+                    downloads.publish, staging.name, account.pw_uid, payload["content"],
+                )
             sid = resume_id or new_session or codex_thread
             if persist and sid:
                 payload["cli_state"] = {
@@ -2220,13 +2240,16 @@ async def _run_cli_chat(
                     })
             if calls:
                 rest = _CLI_TOOL_CALL_RE.sub("", content).strip()
-                return _reply({"content": rest or None, "tool_calls": calls})
-        return _reply({"content": content})
+                return await _reply({"content": rest or None, "tool_calls": calls})
+        return await _reply({"content": content})
     except subprocess.TimeoutExpired:
         return JSONResponse({"error": f"CLI timed out after {cli_timeout}s"}, status_code=504)
     except Exception as e:
         logging.getLogger(__name__).error("mvmai CLI provider %s raised: %s", pid, e)
         return JSONResponse({"error": str(e)}, status_code=502)
+    finally:
+        if staging is not None:
+            staging.cleanup()
 
 
 @router.post("/cli-chat")

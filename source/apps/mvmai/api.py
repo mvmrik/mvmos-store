@@ -37,9 +37,11 @@ import base64
 import contextvars
 import hashlib
 import json
+import logging
 import os
 import re
 import sqlite3
+import stat
 import shutil
 import subprocess
 import sys
@@ -918,6 +920,86 @@ def _safe_download_content(user_id, content):
     return _OFFERED_RE.sub(keep_copy, content)
 
 
+class _ChatDownloads:
+    def __init__(self, user_id):
+        self.user_id = user_id
+
+    def prompt(self, staged=False):
+        if not staged:
+            return _download_prompt(self.user_id)
+        return (
+            "To share a downloadable file, create it in the current turn's download folder "
+            "or copy it there as a regular file. Put it directly in the folder, with no "
+            "subdirectories or links. Verify it exists, then put its absolute path alone on "
+            "a line as [[file:/absolute/path]]. mvmAI will copy it into the chat's downloads. "
+            "Use the folder given for this turn and keep the original file intact."
+        )
+
+    def publish(self, stage, uid, content):
+        """Publish only regular files explicitly offered from this turn's folder."""
+        folder = os.path.abspath(_user_folder(self.user_id))
+        copied = {}
+        remaining = _UPLOAD_MAX_BYTES
+
+        def publish_file(match):
+            nonlocal remaining
+            path = match.group(1)
+            parent, name = os.path.split(path)
+            if parent != stage:
+                return match.group(0)
+            if name in copied:
+                return copied[name]
+            copied[name] = name
+            if not name or name in (".", "..") or "\0" in name:
+                return name
+            try:
+                info = os.stat(name, dir_fd=stage_fd, follow_symlinks=False)
+                if not stat.S_ISREG(info.st_mode):
+                    return name
+                src_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=stage_fd)
+                with os.fdopen(src_fd, "rb") as src:
+                    info = os.fstat(src.fileno())
+                    if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid or
+                            info.st_nlink != 1 or info.st_size > remaining):
+                        return name
+                    if not _chat_file_path(self.user_id, os.path.join(folder, "download")):
+                        return name
+                    os.makedirs(folder, mode=0o755, exist_ok=True)
+                    display = _upload_name(name)
+                    dest = os.path.join(folder, display)
+                    try:
+                        out = open(dest, "xb")
+                    except FileExistsError:
+                        stem, ext = os.path.splitext(display)
+                        dest = os.path.join(folder, f"{stem}-{uuid.uuid4().hex}{ext}")
+                        out = open(dest, "xb")
+                    try:
+                        with out:
+                            os.fchmod(out.fileno(), 0o600)
+                            size = 0
+                            while chunk := src.read(min(1024 * 1024, remaining - size + 1)):
+                                size += len(chunk)
+                                if size > remaining:
+                                    raise OSError("Chat download size limit exceeded")
+                                out.write(chunk)
+                    except OSError:
+                        os.unlink(dest)
+                        raise
+                    remaining -= size
+                copied[name] = f"[[file:{dest}]]"
+            except FileNotFoundError:
+                pass
+            except OSError:
+                logging.getLogger(__name__).warning("Could not publish a staged mvmAI download", exc_info=True)
+            return copied[name]
+
+        stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            return _OFFERED_RE.sub(publish_file, content)
+        finally:
+            os.close(stage_fd)
+
+
 def _record_session_files(conn, user_id, session_id, messages):
     """Keep file ownership even after history compaction replaces the messages."""
     for message in messages:
@@ -1422,7 +1504,8 @@ async def list_sessions(x_pub_token: str = Header(default=None)):
     with _sdb() as conn:
         _archive_stale(conn, me["id"])
         rows = conn.execute(
-            "SELECT id, title, title_kind, project_id, section_id, branch, updated_at, archived_at, pinned_at, provider, model, cli_state "
+            "SELECT id, title, title_kind, project_id, section_id, branch, updated_at, archived_at, pinned_at, provider, model, cli_state, "
+            "COALESCE(last_sent_at, created_at) AS last_sent_at "
             "FROM pub_sessions WHERE user_id=? AND kind='chat' ORDER BY "
             "CASE WHEN pinned_at IS NOT NULL AND archived_at IS NULL THEN 0 ELSE 1 END, "
             "COALESCE(last_sent_at, created_at) DESC, rowid DESC",
@@ -1431,7 +1514,7 @@ async def list_sessions(x_pub_token: str = Header(default=None)):
     desk = _desktop() if me.get("is_admin") else None
     out = []
     for r in rows:
-        item = {k: r[k] for k in ("id", "title", "project_id", "section_id", "updated_at", "archived_at", "pinned_at")}
+        item = {k: r[k] for k in ("id", "title", "project_id", "section_id", "updated_at", "archived_at", "pinned_at", "last_sent_at")}
         item["branch"] = r["branch"] or ""
         item["title_pending"] = r["title_kind"] == "pending"
         # Which AI and model a chat is pinned to is shown to the administrator only.
@@ -2125,8 +2208,6 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         app_prompt = (app_prompt + " " + _IMAGE_PROMPT).strip()
     if not body.no_persist:
         app_prompt = (app_prompt + " " + _language_prompt(body.lang) + " " + _CHART_PROMPT).strip()
-        if is_admin:
-            app_prompt += " " + _download_prompt(me["id"])
     images = [] if body.no_persist else _clean_images(body.messages)
     # Save the chat now, so it survives a reload while the answer is still on
     # its way (or never arrives).
@@ -2183,6 +2264,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
                 session=os_session,
                 cfg=cfg,
                 extra_prompt=app_prompt,
+                downloads=_ChatDownloads(me["id"]) if is_admin and chat_id else None,
                 images=images,
                 cli_resume=({
                     "chat_id": chat_id, "session_id": state.get("session_id") if resuming else None,
@@ -2307,6 +2389,8 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         access_prompt += " " + public_identity
     if app_prompt:
         access_prompt += " " + app_prompt
+    if is_admin and chat_id:
+        access_prompt += " " + _download_prompt(me["id"])
     conversation = _api_conversation(body.messages)
     messages = desk._trusted_messages(_with_images(conversation, images) if images else conversation, access_prompt)
 

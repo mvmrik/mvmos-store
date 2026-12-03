@@ -387,12 +387,20 @@
         background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e));white-space:nowrap}
       .mvmai-price{margin-left:auto;font-size:.72rem;color:var(--pub-dim,#6c7086);white-space:nowrap}
       .mvmai-list{flex:1;min-height:0;overflow-y:auto;padding:.9rem;display:flex;flex-direction:column;gap:.7rem}
-      .mvmai-start{margin:auto;display:flex;flex-direction:column;align-items:center;gap:.9rem;padding:1rem;width:100%;max-width:26rem}
-      .mvmai-start-title{font-weight:600;font-size:1rem;color:var(--pub-fg,#cdd6f4)}
-      .mvmai-start-new{border:0;border-radius:.6rem;padding:.55rem 1.3rem;font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;
-        background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e))}
-      .mvmai-start-new:hover{filter:brightness(1.08)}
+      .mvmai-start{flex:none;margin:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));
+        gap:.9rem;width:100%;max-width:56rem}
+      .mvmai-start:has(> :only-child){max-width:26rem}
+      .mvmai-start-card{min-width:0;display:flex;flex-direction:column;align-items:center;gap:.75rem;padding:1rem}
+      .mvmai-start-home .mvmai-start-card{border:1px solid var(--pub-border,#45475a);border-radius:.8rem;background:var(--pub-surface1,#181825)}
+      .mvmai-start-title{margin:0;text-align:center;overflow-wrap:anywhere;font-weight:600;font-size:1rem;color:var(--pub-fg,#cdd6f4)}
+      .mvmai-start-new{border:0;border-radius:.6rem;min-height:2.75rem;padding:.5rem 1rem;font:inherit;font-size:.9rem;
+        font-weight:600;cursor:pointer;background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,#1e1e2e)}
+      .mvmai-start-new:hover{box-shadow:inset 0 0 0 2px var(--pub-on-accent,#1e1e2e)}
       .mvmai-start-list{display:flex;flex-direction:column;gap:.15rem;width:100%;text-align:left}
+      .mvmai-start-chat{width:100%;min-height:2.5rem;padding:.45rem .6rem;border:0;border-radius:.4rem;background:transparent;
+        color:var(--pub-fg,#cdd6f4);text-align:start;font:inherit;font-size:.825rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+      .mvmai-start-chat:hover,.mvmai-start-chat:focus-visible{background:var(--pub-surface2,#313244)}
+      .mvmai-start-card button:focus-visible{outline:2px solid var(--pub-fg,#cdd6f4);outline-offset:2px}
       .mvmai-start-empty{color:var(--pub-fg2,#a6adc8);font-size:.8rem;text-align:center}
       .mvmai-welcome{color:var(--pub-fg2,#a6adc8);font-size:.85rem;text-align:center;margin:auto;padding:1rem}
       .mvmai-widget .mvmai-msg{display:block;max-width:85%;padding:.55rem .75rem;border-radius:.7rem;font-size:.88rem;line-height:1.45;
@@ -697,6 +705,8 @@
       .mvmai-session-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .mvmai-session-row.active .mvmai-session-title{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
       .mvmai-session-project,.mvmai-archive-project{display:block;margin-top:.1rem;font-size:.68rem;font-weight:600;color:var(--pub-accent,#89b4fa);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .mvmai-session-branch{display:block;margin-top:.1rem;font-size:.68rem;font-weight:600;
+        color:var(--pub-accent,#89b4fa);overflow-wrap:anywhere}
       .mvmai-session-label{display:block;margin-top:.1rem;font-size:.68rem;color:var(--pub-fg2,#a6adc8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .mvmai-session-edit{flex:1;min-width:0;padding:.28rem .4rem;border:1px solid var(--pub-accent,#89b4fa);
         border-radius:.3rem;background:var(--pub-bg,#1e1e2e);color:inherit;font:inherit;outline:none}
@@ -2358,6 +2368,7 @@
           if (data.__status !== 200) return;
           projects = data.projects || [];
           renderProjects();
+          refreshProjectStart();
           if (viewScope === 'all' && me.is_admin) refreshSessionList();  // project labels need the names
         });
       }
@@ -2972,45 +2983,67 @@
       }
       showWelcome();
 
-      // Opening a project starts no chat: it lists the project's chats and
-      // offers a new one (which asks for its model first).
+      function refreshProjectStart() {
+        if (listEl.firstElementChild?.classList.contains('mvmai-start')) showProjectStart();
+      }
+
       function showProjectStart() {
         if (!projectStartState()) return;
-        var project = activeProject;
-        listEl.innerHTML = '<div class="mvmai-start"></div>';
-        var box = listEl.firstChild;
-        var title = document.createElement('div');
-        title.className = 'mvmai-start-title';
-        title.textContent = project ? '📁 ' + project.name : '📂 ' + t('mvmai_pub_no_project');
-        var newBtn = document.createElement('button');
-        newBtn.type = 'button';
-        newBtn.className = 'mvmai-start-new';
-        newBtn.textContent = '+ ' + t('mvmai_pub_new_chat');
-        newBtn.onclick = function () { chooseProjectModel(); };
-        box.append(title, newBtn);
-        refreshSessionList().then(function () {
-          if (!projectStartState() || activeProject !== project) return;
-          var rows = sessionsCache.filter(function (x) { return !x.archived_at && (project ? x.project_id === project.id : !x.project_id); });
+        var home = viewScope === 'all' && !activeProject;
+        var grouped = new Map();
+        sessionsCache.forEach(function (session) {
+          if (session.archived_at) return;
+          var key = session.project_id || null;
+          if (!grouped.has(key)) grouped.set(key, []);
+          grouped.get(key).push(session);
+        });
+        var grid = document.createElement('div');
+        grid.className = 'mvmai-start' + (home ? ' mvmai-start-home' : '');
+        (home ? [null].concat(projects) : [activeProject]).forEach(function (project) {
+          var card = document.createElement('section');
+          card.className = 'mvmai-start-card';
+          var name = project ? project.name : t('mvmai_pub_no_project');
+          var title = document.createElement('h2');
+          title.className = 'mvmai-start-title';
+          title.textContent = (project ? '📁 ' : '📂 ') + name;
+          var newBtn = document.createElement('button');
+          newBtn.type = 'button';
+          newBtn.className = 'mvmai-start-new';
+          newBtn.textContent = '+ ' + t('mvmai_pub_new_chat');
+          newBtn.setAttribute('aria-label', t('mvmai_pub_new_chat') + ' · ' + name);
+          newBtn.onclick = function () {
+            if (home && project) enterProjectView(project);
+            closeSidebar();
+            chooseProjectModel();
+          };
+          card.append(title, newBtn);
+
+          var rows = grouped.get(project ? project.id : null) || [];
+          if (home) {
+            rows = rows.sort(function (a, b) {
+              return (b.last_sent_at ?? b.updated_at ?? 0) - (a.last_sent_at ?? a.updated_at ?? 0);
+            }).slice(0, 3);
+          }
           var list = document.createElement('div');
           list.className = 'mvmai-start-list';
-          if (!rows.length) {
+          if (!rows.length && !home) {
             var none = document.createElement('div');
             none.className = 'mvmai-start-empty';
             none.textContent = t('mvmai_pub_no_sessions');
             list.appendChild(none);
           }
-          rows.forEach(function (x) {
-            var b = document.createElement('div');
-            b.className = 'mvmai-session-row';
-            var tt = document.createElement('span');
-            tt.className = 'mvmai-session-title';
-            tt.textContent = x.title || t('mvmai_pub_new_chat');
-            b.appendChild(tt);
-            b.onclick = function () { openSession(x.id); };
-            list.appendChild(b);
+          rows.forEach(function (session) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'mvmai-start-chat';
+            button.textContent = button.title = session.title || t('mvmai_pub_new_chat');
+            button.onclick = function () { openSession(session.id); };
+            list.appendChild(button);
           });
-          box.appendChild(list);
+          if (list.childElementCount) card.appendChild(list);
+          grid.appendChild(card);
         });
+        listEl.replaceChildren(grid);
       }
 
       function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
@@ -3056,12 +3089,10 @@
           var row = document.createElement('div');
           row.className = 'mvmai-session-row' + (s.id === sessionId ? ' active' : '');
           row.innerHTML = '<div class="mvmai-session-text"><span class="mvmai-session-title"></span>' +
-            (viewScope === 'all' && me.is_admin ? '<span class="mvmai-session-project"></span>' : '') + '</div>' +
+            renderSessionProject(s) + '</div>' +
             '<button class="mvmai-s-btn mvmai-s-restore" title="' + esc(t('mvmai_pub_restore')) + '">↩</button>' +
             '<button class="mvmai-s-btn mvmai-s-delete" title="' + esc(t('mvmai_pub_delete')) + '">🗑</button>';
           row.querySelector('.mvmai-session-title').textContent = s.title || t('mvmai_pub_new_chat');
-          var archTag = row.querySelector('.mvmai-session-project');
-          if (archTag) archTag.textContent = projectLabel(s);
           row.onclick = function () { openSession(s.id); };
           row.querySelector('.mvmai-s-restore').onclick = function (e) {
             e.stopPropagation();
@@ -3227,16 +3258,17 @@
         return withSection(projects.find(function (p) { return p.id === s.project_id; }), s.section_id);
       }
 
-      function projectLabel(s) {
+      function renderSessionProject(s) {
+        if (viewScope !== 'all' || !me.is_admin) return '';
         var owner = projectOfSession(s);
-        if (!owner) return '📂 ' + t('mvmai_pub_no_project');
-        var label = '📁 ' + owner.name;
-        if ((owner.sections || []).length) {
+        var label = owner ? '📁 ' + owner.name : '📂 ' + t('mvmai_pub_no_project');
+        if (owner && (owner.sections || []).length) {
           label += ' · 📂 ' + (owner.section_name || mainLabel(owner));
         }
-        if (owner.locked_branch) label += ' · ⎇ ' + owner.locked_branch + ' 🔒';
-        else if (s.branch) label += ' · ⎇ ' + s.branch;
-        return label;
+        var branch = owner && (owner.locked_branch || s.branch);
+        return '<span class="mvmai-session-project">' + esc(label) + '</span>' +
+          (branch ? '<span class="mvmai-session-branch">⎇ ' + esc(branch) +
+            (owner.locked_branch ? ' 🔒' : '') + '</span>' : '');
       }
 
       function refreshSessionList() {
@@ -3246,6 +3278,7 @@
           closeSessionMenu();
           closeSessionActions();
           sessionsCache = data.sessions || [];
+          refreshProjectStart();
           if (me.is_admin && activeProject) updateWhereBar();
           if (sessionsCache.some(function (s) { return s.title_pending; })) {
             titleRefreshTimer = setTimeout(refreshSessionList, 2500);
@@ -3269,7 +3302,7 @@
             row.className = 'mvmai-session-row mvmai-session-main' + (s.id === sessionId ? ' active' : '') + (s.pinned_at ? ' pinned' : '');
             row.innerHTML =
               '<div class="mvmai-session-text"><span class="mvmai-session-title"></span>' +
-              (viewScope === 'all' && me.is_admin ? '<span class="mvmai-session-project"></span>' : '') +
+              renderSessionProject(s) +
               (s.label ? '<span class="mvmai-session-label"></span>' : '') + '</div>' +
               '<div class="mvmai-session-actions">' +
               '<button class="mvmai-s-btn mvmai-s-pin" type="button" title="' +
@@ -3292,8 +3325,6 @@
               }
             }
             if (s.label) row.querySelector('.mvmai-session-label').textContent = s.label;
-            var projTag = row.querySelector('.mvmai-session-project');
-            if (projTag) projTag.textContent = projectLabel(s);
             row.tabIndex = 0;
             row.setAttribute('role', 'group');
             row.setAttribute('aria-label', s.title || t('mvmai_pub_new_chat'));
@@ -3462,7 +3493,7 @@
         showWelcome();
         closeSidebar();
         refreshSessionList();
-        if (me.is_admin) { showProjectStart(); chooseProjectModel(); }
+        if (me.is_admin) chooseProjectModel();
       };
 
       var sessionsReady = refreshSessionList();

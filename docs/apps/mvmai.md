@@ -1,5 +1,7 @@
 # mvmAI
 
+The start screen groups recent chats by project and has a **New chat** button for each project and for chats without a project. With a project open, the start screen lists that project’s conversations.
+
 ## Browser extension
 
 Download the Chrome or Firefox build from the mvmAI window in mvmOS. Open the extension and connect your Apps Hub profile. To share a tab, open the extension on that tab and choose Browser → Connect this tab. The Browser panel lists shared tabs and lets you disconnect them. Review requested browser actions in the extension.

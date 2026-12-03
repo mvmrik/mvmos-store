@@ -113,7 +113,7 @@ data = json.loads(raw)
 changed = False
 if source_manifest and not any(app.get("id") == app_id for app in data.get("apps", [])):
     entry = {key: source_manifest[key] for key in (
-        "id", "name", "icon", "category", "version", "description", "tags", "min_core_version"
+        "id", "name", "icon", "category", "version", "description", "tags", "min_core_version", "edition_of"
     ) if key in source_manifest}
     entry["zip_url"] = f"https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/{category}/{app_id}-{source_manifest['version']}.zip"
     if wanted:
@@ -140,6 +140,14 @@ for app in data.get("apps", []):
             app.pop("name_i18n", None)
         changed = True
         print(f"manifest: name_i18n {'set' if names else 'removed'} for {app_id}")
+    if source_manifest is not None:
+        edition_of = source_manifest.get("edition_of")
+        if app.get("edition_of") != edition_of:
+            if edition_of:
+                app["edition_of"] = edition_of
+            else:
+                app.pop("edition_of", None)
+            changed = True
 if changed:
     open(path, "w", encoding="utf-8").write(json.dumps(data, indent=2, ensure_ascii=False) + ("\n" if raw.endswith("\n") else ""))
 PY

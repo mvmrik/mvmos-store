@@ -1,0 +1,319 @@
+{
+  "tagline": "Manage two race cars, develop your team and compete in a persistent solo league.",
+  "description": "Racelandia 2 is a motorsport management game for Game Hub. You prepare the team while the drivers control their cars in a browser-based physical simulation.\n\nYou start with two base cars and $6,000,000. The starting auction fills your two driver seats. Buy and sell drivers through regular auctions and assign them to your cars.\n\nEach car keeps its own parts, paint and per-circuit setup. Tune wings, suspension, tyre pressures, brake balance, differential, gearing, engine mode and fuel. Research and manufacture parts, fit warehouse stock, buy several tyre compounds in one basket and sell unused tyres or parts for a value based on their condition. Recorded fuel consumption helps the team suggest fuel loads for future tests.\n\nRun private tests with one or both cars, using separate setups and tyre sets. Switching the watched car updates its telemetry and times, while the session classification keeps each driver's own completed laps. The cars share a session clock and respond to each other on track and in the pit lane. A faster car can move out to overtake on a clear straight, while nearby cars retain physical separation. Tyre wear keeps reasonable differences between wheels, and refitting a used set preserves each tyre position. Out-lap caution applies in corners without a straight-line speed restriction that disappears at the finish line. Driver radio reports measured events, tyre conditions, fuel and track changes.\n\nYour career has its own three-division league and 29 computer teams. Practice is on Friday, qualifying on Saturday and the race on Sunday. The first ten weekends fill the divisions. Regular seasons have twenty rounds with promotion and relegation. Missed sessions are simulated based on when they happened.\n\nTrain drivers aged 15–16 in your academy and send them karting on your own circuit. At 17 they can join your senior team or be listed for sale.\n\nHire and train pit crews and team specialists, manage sponsorship and daily costs, and build an original circuit with grandstands. Careers, statistics, lap records, setup history and unfinished paid sessions persist across visits. Standalone qualifying is no longer offered; qualifying belongs to the championship.\n\nMenus update existing controls without clearing the whole screen, preserving drafts, focus, selections and scroll position. Pending setup changes are saved before changing cars or starting a session.\n\nIn Racelandia 2 for mvmOS, design the circuit and its grandstands on one map. Stands follow the track, and you can drag them and adjust their length, depth and type. Driver and pit crew training attempts now return one at a time, with a shared countdown to the next attempt.\n\nWatch the session through several 3D cameras, with live speed, pedals, tyre wear and temperature, fuel, battery charge and sector timing. The phone view keeps driver positions compact until tapped and provides an icon-only car switch below the radio. Desktop and phone browsers with WebGL are supported. Game Hub and an Apps Hub account on the hosting mvmOS server are required.\n\nNames and identities\nDrivers, crew, specialists and international rival teams use the shared Game Hub name catalogue. Country flags and native or Latin spellings follow the viewer’s language, while identities survive hiring, saves and career restoration.",
+  "capabilities": [
+    "Two cars with independent drivers, paint, fitted parts, tyre sets and per-circuit setups.",
+    "Physical vehicle simulation with aerodynamics, load transfer, tyre temperature and wear, fuel weight and changing track conditions.",
+    "Private tests with either car or both together, stable lap classifications and telemetry for the watched car.",
+    "Responsive menus that preserve drafts, focus and selections, with independent car setups saved before switching cars.",
+    "A three-division solo league, 29 computer teams, a weekly race schedule and twenty-round seasons.",
+    "Driver transfer auctions, a youth academy and kart racing on your own circuit.",
+    "Pit calls, tyre changes, setup work where permitted, refuelling in practice and qualifying, and safety-car recoveries.",
+    "Thirteen driver skills, individual training games, pit-crew drills and eight team specialist roles.",
+    "Parts research and manufacturing, a shared warehouse, tyre shopping baskets and condition-based resale.",
+    "Measured fuel-use history and setup suggestions informed by recorded laps and the race engineer.",
+    "Driver radio based on recorded session events, current tyres, fuel and track conditions.",
+    "A home screen made of reports from each team specialist, with advice for the pilots, and a single leave button that asks only when a session is running.",
+    "Real time of day and weather at each circuit: sun position, clear or cloudy skies, night with stars, moon and floodlights along the track.",
+    "Compact phone classification and a separate icon-only switch for the watched car.",
+    "Custom circuit design, facilities, grandstands, team finances and sponsorship.",
+    "Saved careers, session resumption, lap and sector records, setup history and nine interface languages.",
+    "Drivers, crew, specialists and international rival teams use the shared Game Hub name catalogue. Country flags and native or Latin spellings follow the viewer’s language, while identities survive hiring, saves and career restoration."
+  ],
+  "requirements": [
+    "A browser with WebGL enabled for the 3D view.",
+    "Game Hub 1.21.1 or later, installed and updated before using this version."
+  ],
+  "integrations": [
+    {
+      "app": "gamehub",
+      "name": "Game Hub",
+      "kind": "gamehub",
+      "direction": "consumes",
+      "summary": "Rooms and players run on Game Hub accounts: your profile, sessions, statistics and rating are recorded in Game Hub.",
+      "requires": "Game Hub 1.19.1 or newer installed."
+    }
+  ],
+  "i18n": {
+    "bg": {
+      "short_description": "Купувай и продавай пилоти на търг, наемай младежи чрез скаута, развивай ги с картинг и се състезавай в три дивизии.",
+      "tagline": "Управлявай две състезателни коли, развивай отбора си и участвай в самостоятелна лига.",
+      "description": "Racelandia 2 е игра за управление на отбор в моторните спортове за Game Hub. Подготвяш отбора, а пилотите управляват колите си във физична симулация в браузъра.\n\nЗапочваш с две базови коли и $6 000 000. Стартовият търг попълва двете места за пилоти. Купувай и продавай пилоти на редовни търгове и ги разпределяй по колите си.\n\nВсеки автомобил запазва собствените си части, окраска и настройки за всяка писта. Настройвайте крилата, окачването, налягането в гумите, спирачния баланс, диференциала, предавателните числа, режима на двигателя и горивото. Изследвайте и произвеждайте части, монтирайте наличности от склада, купувайте няколко смеси гуми в една кошница и продавайте неизползвани гуми или части на цена според състоянието им. Записаният разход на гориво помага на отбора да предлага количества гориво за бъдещи тестове.\n\nПровеждайте частни тестове с единия или с двата автомобила, като използвате отделни настройки и комплекти гуми. Смяната на наблюдавания автомобил обновява телеметрията и времената му, а класирането в сесията запазва завършените обиколки на всеки пилот. Автомобилите използват общ часовник на сесията и реагират един на друг на пистата и в алеята на боксовете. По-бърз автомобил може да се изнесе за изпреварване на свободна права, като близките автомобили запазват физическа дистанция помежду си. Износването на гумите поддържа реалистични разлики между колелата, а повторното монтиране на използван комплект запазва позицията на всяка гума. Предпазливото каране в обиколката за излизане от бокса се прилага в завоите, без ограничение на скоростта по правите, което изчезва на финалната линия. Радиовръзката с пилота съобщава измерени събития, състоянието на гумите, горивото и промените по пистата.\n\nВсяка кариера има собствена лига с три дивизии и 29 компютърни отбора. Тренировките са в петък, квалификацията в събота, а състезанието в неделя. Дивизиите се запълват през първите десет уикенда. Редовните сезони са по 20 кръга с изкачване и изпадане между дивизиите. Пропуснатите сесии се симулират по реда им.\n\nРазвивай младежи на 15–16 години в школата и ги пускай на картинг по собствената си писта. На 17 могат да влязат в основния състав или да бъдат обявени за продажба.\n\nНаемайте и обучавайте екипи за обслужване в бокса и специалисти за отбора, управлявайте спонсорството и ежедневните разходи и изградете собствена писта с трибуни. Кариерите, статистиката, рекордите за обиколка, историята на настройките и незавършените платени сесии се запазват между посещенията. Вече не се предлагат отделни квалификации; квалификацията е част от шампионата.\n\nМенютата обновяват съществуващите контроли, без да изчистват целия екран, като запазват черновите, фокуса, избраните елементи и позицията на превъртане. Незаписаните промени по настройките се запазват преди смяна на автомобила или стартиране на сесия.\n\nВ Racelandia 2 за mvmOS проектирате пистата и трибуните ѝ на една карта. Трибуните следват трасето и можете да ги местите с плъзгане, както и да променяте дължината, дълбочината и типа им. Опитите за тренировка на пилотите и екипа в бокса вече се възстановяват един по един, с общо обратно броене до следващия опит.\n\nНаблюдавайте сесията през няколко 3D камери с данни в реално време за скоростта, педалите, износването и температурата на гумите, горивото, заряда на батерията и времената по сектори. Изгледът за телефон показва позициите на пилотите компактно до докосване и предоставя превключвател за автомобилите само с икони под радиовръзката. Поддържат се браузъри за компютри и телефони с WebGL. Необходими са Game Hub и акаунт в Apps Hub на mvmOS сървъра, на който се изпълнява играта.\n\nИмена и самоличности\nПилотите, екипите за обслужване, специалистите и международните съпернически отбори използват общия каталог с имена на Game Hub. Знамената на държавите и изписването на местния език или на латиница се съобразяват с езика на зрителя, а самоличностите се запазват при наемане, записване и възстановяване на кариерата.",
+      "capabilities": [
+        "Два автомобила с отделни пилоти, окраски, монтирани части, комплекти гуми и настройки за всяка писта.",
+        "Физична симулация на автомобилите с аеродинамика, прехвърляне на натоварването, температура и износване на гумите, тегло на горивото и променящи се условия на пистата.",
+        "Частни тестове с единия автомобил или с двата заедно, надеждно класиране по обиколки и телеметрия за наблюдавания автомобил.",
+        "Менюта с бърза реакция, които запазват черновите, фокуса и избраните елементи, като отделните настройки на автомобилите се записват преди смяна на автомобила.",
+        "Самостоятелна лига с три дивизии, 29 компютърни отбора, седмичен график и сезони от 20 кръга.",
+        "Търгове за пилоти, младежка школа и картинг на собствената ти писта.",
+        "Повиквания в бокса, смени на гуми, работа по настройките, където е разрешена, зареждане с гориво в тренировките и квалификациите и прибиране на аварирали автомобили при кола за сигурност.",
+        "Тринадесет пилотски умения, индивидуални тренировъчни игри, упражнения за екипите в бокса и осем роли за специалисти в отбора.",
+        "Изследване и производство на части, общ склад, кошници за покупка на гуми и препродажба според състоянието.",
+        "История на измерения разход на гориво и предложения за настройки въз основа на записаните обиколки и съветите на състезателния инженер.",
+        "Радиовръзка с пилота въз основа на записани събития в сесията, текущото състояние на гумите, горивото и условията на пистата.",
+        "Начален екран с доклади от всеки специалист в отбора, съвети за пилотите и един бутон за излизане, който иска потвърждение само когато има активна сесия.",
+        "Реален час от денонощието и метеорологични условия на всяка писта: положение на слънцето, ясно или облачно небе, нощ със звезди, луна и прожектори покрай пистата.",
+        "Компактно класиране за телефон и отделен превключвател само с икони за наблюдавания автомобил.",
+        "Проектиране на собствена писта, съоръжения, трибуни, финанси на отбора и спонсорство.",
+        "Запазени кариери, продължаване на сесии, рекорди за обиколки и сектори, история на настройките и девет езика на интерфейса.",
+        "Пилотите, екипите за обслужване, специалистите и международните съпернически отбори използват общия каталог с имена на Game Hub. Знамената на държавите и изписването на местния език или на латиница се съобразяват с езика на зрителя, а самоличностите се запазват при наемане, записване и възстановяване на кариерата."
+      ],
+      "requirements": [
+        "Браузър с активиран WebGL за 3D изгледа.",
+        "Game Hub 1.21.1 или по-нова версия, инсталирана и актуализирана преди използването на тази версия."
+      ],
+      "integrations": [
+        {
+          "summary": "Стаите и играчите използват акаунти в Game Hub: профилът, сесиите, статистиката и рейтингът ви се записват в Game Hub.",
+          "requires": "Инсталиран Game Hub 1.19.1 или по-нова версия."
+        }
+      ],
+      "name": "Racelandia 2"
+    },
+    "de": {
+      "short_description": "Kaufe und verkaufe Fahrer in Auktionen, fördere Nachwuchs im Kartsport und tritt in einer Sololiga mit drei Divisionen an.",
+      "tagline": "Leite ein Zweiwagen-Team, entwickle es weiter und tritt in einer dauerhaft gespeicherten Sololiga an.",
+      "description": "Racelandia 2 ist ein Motorsport-Managementspiel für Game Hub. Sie bereiten das Team vor, während die Fahrer ihre Autos in einer browserbasierten Physiksimulation steuern.\n\nDu startest mit zwei Basiswagen und 6.000.000 $. Die Startauktion besetzt deine beiden Fahrerplätze. Kaufe und verkaufe Fahrer in regulären Auktionen und teile sie deinen Autos zu.\n\nJedes Auto behält seine eigenen Teile, seine Lackierung und sein streckenspezifisches Setup. Stimmen Sie Flügel, Fahrwerk, Reifendruck, Bremsbalance, Differenzial, Übersetzung, Motormodus und Kraftstoffmenge ab. Erforschen und fertigen Sie Teile, verbauen Sie Lagerbestände, kaufen Sie mehrere Reifenmischungen in einem Warenkorb und verkaufen Sie ungenutzte Reifen oder Teile zu einem zustandsabhängigen Preis. Der aufgezeichnete Kraftstoffverbrauch hilft dem Team, Kraftstoffmengen für künftige Tests vorzuschlagen.\n\nAbsolvieren Sie private Tests mit einem oder beiden Autos und verwenden Sie dabei separate Setups und Reifensätze. Wenn Sie das beobachtete Auto wechseln, werden dessen Telemetrie und Zeiten angezeigt, während die Session-Wertung die tatsächlich absolvierten Runden jedes Fahrers beibehält. Die Autos teilen sich eine Session-Uhr und reagieren auf der Strecke und in der Boxengasse aufeinander. Ein schnelleres Auto kann auf einer freien Geraden zum Überholen ausscheren, während nahe beieinander fahrende Autos räumlich getrennt bleiben. Der Reifenverschleiß weist realistische Unterschiede zwischen den Rädern auf. Beim erneuten Aufziehen eines gebrauchten Satzes bleibt die Position jedes Reifens erhalten. Auf der Auslaufrunde fahren die Fahrer in Kurven vorsichtig, ohne eine Geschwindigkeitsbegrenzung auf Geraden, die an der Ziellinie verschwindet. Der Fahrerfunk meldet gemessene Ereignisse, Reifenzustände, Kraftstoff und Änderungen der Streckenbedingungen.\n\nDeine Karriere hat eine eigene Liga mit drei Divisionen und 29 Computerteams. Freitags ist Training, samstags Qualifying und sonntags das Rennen. Die Divisionen füllen sich in den ersten zehn Wochenenden. Reguläre Saisons haben 20 Läufe mit Auf- und Abstieg. Verpasste Einheiten werden chronologisch simuliert.\n\nFördere 15- und 16-jährige Talente in der Akademie und im Kart auf deiner eigenen Strecke. Mit 17 können sie ins Hauptteam aufsteigen oder zum Verkauf angeboten werden.\n\nStellen Sie Boxencrews und Teamspezialisten ein und trainieren Sie sie, verwalten Sie Sponsoring und tägliche Kosten und bauen Sie eine eigene Rennstrecke mit Tribünen. Karrieren, Statistiken, Rundenrekorde, Setup-Verlauf und nicht abgeschlossene kostenpflichtige Sessions bleiben über Besuche hinweg erhalten. Ein separates Qualifying wird nicht mehr angeboten; das Qualifying ist Teil der Meisterschaft.\n\nMenüs aktualisieren vorhandene Bedienelemente, ohne den gesamten Bildschirm zu leeren. Dabei bleiben Entwürfe, Fokus, Auswahlen und Scrollposition erhalten. Noch ausstehende Setup-Änderungen werden vor einem Fahrzeugwechsel oder dem Start einer Session gespeichert.\n\nIn Racelandia 2 für mvmOS gestaltest du die Rennstrecke und ihre Tribünen auf einer gemeinsamen Karte. Die Tribünen folgen dem Streckenverlauf. Du kannst sie verschieben und ihre Länge, Tiefe und Bauart anpassen. Trainingsversuche für Fahrer und Boxencrew werden jetzt einzeln wieder verfügbar. Ein gemeinsamer Countdown zeigt die Zeit bis zum nächsten Versuch an.\n\nVerfolgen Sie die Session über mehrere 3D-Kameras mit Live-Anzeigen für Geschwindigkeit, Pedale, Reifenverschleiß und -temperatur, Kraftstoff, Batterieladung und Sektorzeiten. In der Smartphone-Ansicht bleiben die Fahrerpositionen kompakt, bis Sie darauf tippen. Unter dem Funk befindet sich ein Fahrzeugumschalter, der nur Symbole verwendet. Unterstützt werden Desktop- und Smartphone-Browser mit WebGL. Erforderlich sind Game Hub und ein Apps Hub-Konto auf dem mvmOS-Server, auf dem das Spiel gehostet wird.\n\nNamen und Identitäten\nFahrer, Crewmitglieder, Spezialisten und internationale gegnerische Teams nutzen den gemeinsamen Namenskatalog von Game Hub. Länderflaggen und Schreibweisen in der jeweiligen Landesschrift oder in lateinischer Schrift richten sich nach der Sprache des Betrachters. Die Identitäten bleiben bei Einstellungen, beim Speichern und beim Wiederherstellen einer Karriere erhalten.",
+      "capabilities": [
+        "Zwei Autos mit jeweils eigenen Fahrern, Lackierungen, verbauten Teilen, Reifensätzen und streckenspezifischen Setups.",
+        "Physikalische Fahrzeugsimulation mit Aerodynamik, Lastverlagerung, Reifentemperatur und -verschleiß, Kraftstoffgewicht und wechselnden Streckenbedingungen.",
+        "Private Tests mit einem beliebigen Auto oder beiden gemeinsam, beständigen Rundenwertungen und Telemetrie für das beobachtete Auto.",
+        "Reaktionsschnelle Menüs, die Entwürfe, Fokus und Auswahlen erhalten und separate Fahrzeug-Setups vor dem Fahrzeugwechsel speichern.",
+        "Eine Sololiga mit drei Divisionen, 29 Computerteams, wöchentlichem Rennplan und Saisons über 20 Läufe.",
+        "Fahrerauktionen, Nachwuchsakademie und Kartrennen auf der eigenen Strecke.",
+        "Boxenrufe, Reifenwechsel, Setup-Arbeiten, soweit erlaubt, Nachtanken im Training und Qualifying sowie Bergungen unter Safety-Car-Bedingungen.",
+        "Dreizehn Fahrfähigkeiten, individuelle Trainingsspiele, Übungen für die Boxencrew und acht Rollen für Teamspezialisten.",
+        "Teileforschung und -fertigung, ein gemeinsames Lager, Reifen-Warenkörbe und zustandsabhängiger Wiederverkauf.",
+        "Verlauf des gemessenen Kraftstoffverbrauchs und Setup-Vorschläge auf Grundlage aufgezeichneter Runden und der Einschätzungen des Renningenieurs.",
+        "Fahrerfunk auf Grundlage aufgezeichneter Session-Ereignisse sowie der aktuellen Reifen-, Kraftstoff- und Streckenbedingungen.",
+        "Ein Startbildschirm mit Berichten aller Teamspezialisten und Ratschlägen für die Fahrer sowie einer einzigen Schaltfläche zum Verlassen, die nur bei laufender Session nachfragt.",
+        "Reale Tageszeit und Wetter an jeder Rennstrecke: Sonnenstand, klarer oder bewölkter Himmel, Nacht mit Sternen, Mond und Flutlicht entlang der Strecke.",
+        "Kompakte Wertungsanzeige auf Smartphones und ein separater Umschalter mit Symbolen für das beobachtete Auto.",
+        "Eigener Streckenbau, Einrichtungen, Tribünen, Teamfinanzen und Sponsoring.",
+        "Gespeicherte Karrieren, Fortsetzen von Sessions, Runden- und Sektorrekorde, Setup-Verlauf und neun Oberflächensprachen.",
+        "Fahrer, Crewmitglieder, Spezialisten und internationale gegnerische Teams nutzen den gemeinsamen Namenskatalog von Game Hub. Länderflaggen und Schreibweisen in der jeweiligen Landesschrift oder in lateinischer Schrift richten sich nach der Sprache des Betrachters. Die Identitäten bleiben bei Einstellungen, beim Speichern und beim Wiederherstellen einer Karriere erhalten."
+      ],
+      "requirements": [
+        "Ein Browser mit aktiviertem WebGL für die 3D-Ansicht.",
+        "Game Hub 1.21.1 oder neuer, vor der Verwendung dieser Version installiert und aktualisiert."
+      ],
+      "integrations": [
+        {
+          "summary": "Räume und Spieler verwenden Game Hub-Konten: Ihr Profil, Ihre Sessions, Statistiken und Bewertung werden in Game Hub erfasst.",
+          "requires": "Game Hub 1.19.1 oder neuer muss installiert sein."
+        }
+      ],
+      "name": "Racelandia 2"
+    },
+    "es": {
+      "short_description": "Compra y vende pilotos en subastas, forma a jóvenes en el karting y compite en una liga individual con tres divisiones.",
+      "tagline": "Gestiona dos coches de carreras, desarrolla tu equipo y compite en una liga individual persistente.",
+      "description": "Racelandia 2 es un juego de gestión de automovilismo para Game Hub. Tú preparas la escudería mientras los pilotos controlan sus coches en una simulación física que se ejecuta en el navegador.\n\nEmpiezas con dos coches básicos y 6.000.000 $. La subasta inicial cubre tus dos plazas de piloto. Compra y vende pilotos en subastas normales y asígnalos a tus coches.\n\nCada coche conserva sus propias piezas, pintura y configuración para cada circuito. Ajusta alerones, suspensión, presiones de los neumáticos, reparto de frenada, diferencial, relaciones de cambio, modo del motor y combustible. Investiga y fabrica piezas, monta existencias del almacén, compra varios compuestos de neumáticos en una sola cesta y vende neumáticos o piezas sin usar por un valor basado en su estado. El consumo de combustible registrado ayuda a la escudería a sugerir cargas de combustible para futuras pruebas.\n\nRealiza pruebas privadas con uno o ambos coches, con configuraciones y juegos de neumáticos independientes. Al cambiar el coche que estás siguiendo, se actualizan su telemetría y sus tiempos, mientras que la clasificación de la sesión conserva las vueltas completadas por cada piloto. Los coches comparten el reloj de la sesión y reaccionan entre sí en la pista y en el carril de boxes. Un coche más rápido puede salirse de la trazada para adelantar en una recta despejada, mientras los coches cercanos mantienen la separación física. El desgaste de los neumáticos mantiene diferencias razonables entre las ruedas, y al volver a montar un juego usado se conserva la posición de cada neumático. La precaución en la vuelta de salida se aplica en las curvas, sin una restricción de velocidad en recta que desaparezca al cruzar la línea de meta. La radio del piloto informa de eventos medidos, del estado de los neumáticos, del combustible y de los cambios en la pista.\n\nTu carrera deportiva tiene su propia liga con tres divisiones y 29 equipos controlados por el ordenador. Hay entrenamientos el viernes, clasificación el sábado y carrera el domingo. Las divisiones se completan durante los diez primeros fines de semana. Las temporadas regulares tienen veinte rondas con ascensos y descensos. Las sesiones perdidas se simulan por orden cronológico.\n\nForma a pilotos de 15 y 16 años en tu cantera y llévalos al karting en tu propio circuito. A los 17 pueden subir al equipo principal o ponerse a la venta.\n\nContrata y entrena a los mecánicos de boxes y a los especialistas de la escudería, gestiona los patrocinios y los gastos diarios, y construye un circuito original con gradas. Las carreras profesionales, las estadísticas, los récords de vuelta, el historial de configuraciones y las sesiones de pago sin terminar se conservan entre visitas. Ya no se ofrece clasificación independiente; la clasificación forma parte del campeonato.\n\nLos menús actualizan los controles existentes sin borrar toda la pantalla, conservando los borradores, el foco, las selecciones y la posición de desplazamiento. Los cambios pendientes en la configuración se guardan antes de cambiar de coche o iniciar una sesión.\n\nEn Racelandia 2 para mvmOS, diseña el circuito y sus gradas en un mismo mapa. Las gradas siguen el trazado y puedes arrastrarlas y ajustar su longitud, profundidad y tipo. Los intentos de entrenamiento de los pilotos y del equipo de boxes ahora se recuperan de uno en uno, con una cuenta atrás compartida hasta el siguiente intento.\n\nSigue la sesión a través de varias cámaras 3D, con datos en directo de velocidad, pedales, desgaste y temperatura de los neumáticos, combustible, carga de la batería y tiempos por sector. La vista para móviles muestra las posiciones de los pilotos de forma compacta hasta que se pulsan y ofrece un selector de coche solo con iconos debajo de la radio. Se admiten navegadores de escritorio y móviles con WebGL. Se requieren Game Hub y una cuenta de Apps Hub en el servidor mvmOS que aloja el juego.\n\nNombres e identidades\nLos pilotos, el personal, los especialistas y las escuderías rivales internacionales utilizan el catálogo de nombres compartido de Game Hub. Las banderas de los países y las grafías nativas o latinas se adaptan al idioma de quien los ve, mientras que las identidades se conservan al contratar, guardar y restaurar una carrera profesional.",
+      "capabilities": [
+        "Dos coches con pilotos, pintura, piezas montadas, juegos de neumáticos y configuraciones por circuito independientes.",
+        "Simulación física de vehículos con aerodinámica, transferencia de carga, temperatura y desgaste de los neumáticos, peso del combustible y condiciones cambiantes de la pista.",
+        "Pruebas privadas con cualquiera de los coches o con ambos a la vez, clasificaciones por vuelta estables y telemetría del coche que estás siguiendo.",
+        "Menús adaptables que conservan los borradores, el foco y las selecciones, con configuraciones independientes que se guardan antes de cambiar de coche.",
+        "Liga individual con tres divisiones, 29 equipos del ordenador, calendario semanal y temporadas de veinte rondas.",
+        "Subastas de pilotos, cantera y carreras de karts en tu propio circuito.",
+        "Órdenes de entrada en boxes, cambios de neumáticos, ajustes de configuración cuando estén permitidos, repostaje en entrenamientos libres y clasificación, e intervenciones del coche de seguridad.",
+        "Trece habilidades de pilotaje, juegos de entrenamiento individuales, ejercicios para los mecánicos de boxes y ocho funciones de especialistas de la escudería.",
+        "Investigación y fabricación de piezas, un almacén compartido, cestas de compra de neumáticos y reventa según su estado.",
+        "Historial del consumo de combustible medido y sugerencias de configuración basadas en las vueltas registradas y en el ingeniero de pista.",
+        "Radio del piloto basada en los eventos registrados durante la sesión, los neumáticos actuales, el combustible y las condiciones de la pista.",
+        "Una pantalla de inicio formada por informes de cada especialista de la escudería, con consejos para los pilotos, y un único botón de salida que solo pide confirmación cuando hay una sesión en curso.",
+        "Hora del día y meteorología reales en cada circuito: posición del sol, cielos despejados o nublados, noches con estrellas, luna y focos a lo largo de la pista.",
+        "Clasificación compacta para móviles y un selector independiente solo con iconos para el coche que estás siguiendo.",
+        "Diseño de circuitos personalizados, instalaciones, gradas, finanzas de la escudería y patrocinios.",
+        "Carreras profesionales guardadas, reanudación de sesiones, récords de vuelta y sector, historial de configuraciones y nueve idiomas de interfaz.",
+        "Los pilotos, el personal, los especialistas y las escuderías rivales internacionales utilizan el catálogo de nombres compartido de Game Hub. Las banderas de los países y las grafías nativas o latinas se adaptan al idioma de quien los ve, mientras que las identidades se conservan al contratar, guardar y restaurar una carrera profesional."
+      ],
+      "requirements": [
+        "Un navegador con WebGL activado para la vista 3D.",
+        "Game Hub 1.21.1 o posterior, instalado y actualizado antes de usar esta versión."
+      ],
+      "integrations": [
+        {
+          "summary": "Las salas y los jugadores utilizan cuentas de Game Hub: tu perfil, tus sesiones, tus estadísticas y tu puntuación se registran en Game Hub.",
+          "requires": "Game Hub 1.19.1 o posterior instalado."
+        }
+      ],
+      "name": "Racelandia 2"
+    },
+    "fr": {
+      "short_description": "Achète et vends des pilotes aux enchères, forme des juniors en karting et participe à une ligue solo à trois divisions.",
+      "tagline": "Gère deux voitures, développe ton écurie et participe à une ligue solo persistante.",
+      "description": "Racelandia 2 est un jeu de gestion de sport automobile pour Game Hub. Vous préparez l’écurie tandis que les pilotes contrôlent leurs voitures dans une simulation physique exécutée dans le navigateur.\n\nTu débutes avec deux voitures de base et 6 000 000 $. Les enchères de départ pourvoient tes deux places de pilote. Achète et vends des pilotes aux enchères ordinaires et affecte-les à tes voitures.\n\nChaque voiture conserve ses propres pièces, sa peinture et ses réglages par circuit. Réglez les ailerons, la suspension, la pression des pneus, la répartition du freinage, le différentiel, les rapports de boîte, le mode moteur et le carburant. Recherchez et fabriquez des pièces, montez celles du stock, achetez plusieurs mélanges de pneus dans un même panier et revendez les pneus ou pièces inutilisés à un prix calculé selon leur état. La consommation de carburant enregistrée aide l’écurie à suggérer les quantités à embarquer pour les prochains essais.\n\nOrganisez des essais privés avec une voiture ou les deux, chacune utilisant ses propres réglages et trains de pneus. Changer de voiture observée met à jour la télémétrie et les chronos affichés, tandis que le classement de la séance conserve les tours effectués par chaque pilote. Les voitures partagent le même chronomètre de séance et réagissent l’une à l’autre sur la piste et dans la voie des stands. Une voiture plus rapide peut se décaler pour dépasser dans une ligne droite dégagée, tandis que les voitures proches restent physiquement séparées. L’usure des pneus conserve des écarts raisonnables entre les roues, et le remontage d’un train usagé préserve la position de chaque pneu. La prudence du tour de sortie s’applique dans les virages, sans limitation de vitesse en ligne droite qui disparaîtrait au passage de la ligne d’arrivée. La radio du pilote signale les événements mesurés, l’état des pneus, le carburant et les changements de piste.\n\nTa carrière possède sa propre ligue à trois divisions et 29 équipes contrôlées par l’ordinateur. Les essais ont lieu le vendredi, les qualifications le samedi et la course le dimanche. Les divisions se remplissent lors des dix premiers week-ends. Les saisons régulières comptent vingt manches, avec promotions et relégations. Les séances manquées sont simulées dans l’ordre chronologique.\n\nForme des pilotes de 15 et 16 ans dans ton académie et fais-les courir en karting sur ton circuit. À 17 ans, ils peuvent intégrer l’équipe principale ou être mis en vente.\n\nRecrutez et entraînez des équipes de mécaniciens et des spécialistes, gérez les sponsors et les dépenses quotidiennes, et construisez un circuit original avec des tribunes. Les carrières, les statistiques, les records du tour, l’historique des réglages et les séances payantes inachevées sont conservés d’une visite à l’autre. Les qualifications indépendantes ne sont plus proposées ; elles font partie du championnat.\n\nLes menus mettent à jour les commandes existantes sans effacer tout l’écran, en préservant les brouillons, le champ actif, les sélections et la position de défilement. Les modifications de réglage en attente sont enregistrées avant de changer de voiture ou de démarrer une séance.\n\nDans Racelandia 2 pour mvmOS, concevez le circuit et ses tribunes sur une même carte. Les tribunes suivent le tracé et vous pouvez les déplacer par glisser-déposer et ajuster leur longueur, leur profondeur et leur type. Les tentatives d’entraînement des pilotes et des équipes de stands se rechargent désormais une par une, avec un compte à rebours commun jusqu’à la prochaine tentative.\n\nSuivez la séance grâce à plusieurs caméras 3D, avec l’affichage en direct de la vitesse, des pédales, de l’usure et de la température des pneus, du carburant, de la charge de la batterie et des temps par secteur. Sur téléphone, les positions des pilotes restent compactes jusqu’à ce que vous les touchiez, et une commande composée uniquement d’icônes permet de changer de voiture sous la radio. Les navigateurs sur ordinateur et téléphone prenant en charge WebGL sont compatibles. Game Hub et un compte Apps Hub sur le serveur mvmOS qui héberge le jeu sont requis.\n\nNoms et identités\nLes pilotes, les mécaniciens, les spécialistes et les écuries adverses internationales utilisent le catalogue de noms partagé de Game Hub. Les drapeaux nationaux et les graphies locales ou latines s’adaptent à la langue de la personne qui consulte le jeu, tandis que les identités sont conservées lors des recrutements, des sauvegardes et des restaurations de carrière.",
+      "capabilities": [
+        "Deux voitures avec chacune ses pilotes, sa peinture, ses pièces montées, ses trains de pneus et ses réglages par circuit.",
+        "Simulation physique des véhicules avec aérodynamique, transfert de charge, température et usure des pneus, poids du carburant et conditions de piste changeantes.",
+        "Essais privés avec l’une des voitures ou les deux ensemble, classements au tour stables et télémétrie de la voiture observée.",
+        "Menus réactifs qui préservent les brouillons, le champ actif et les sélections, avec enregistrement des réglages propres à chaque voiture avant d’en changer.",
+        "Ligue solo à trois divisions, 29 équipes adverses, calendrier hebdomadaire et saisons de vingt manches.",
+        "Enchères de pilotes, académie junior et courses de karting sur ton circuit.",
+        "Appels aux stands, changements de pneus, modifications des réglages lorsqu’elles sont autorisées, ravitaillement en essais libres et en qualifications, et interventions de la voiture de sécurité.",
+        "Treize compétences de pilotage, des jeux d’entraînement individuels, des exercices pour les mécaniciens et huit rôles de spécialistes d’écurie.",
+        "Recherche et fabrication de pièces, stock partagé, paniers d’achat de pneus et revente selon l’état.",
+        "Historique de consommation mesurée et suggestions de réglages fondées sur les tours enregistrés et les conseils de l’ingénieur de course.",
+        "Radio du pilote fondée sur les événements enregistrés pendant la séance, les pneus actuels, le carburant et les conditions de piste.",
+        "Un écran d’accueil composé des rapports de chaque spécialiste de l’écurie, avec des conseils pour les pilotes, et un seul bouton pour quitter qui ne demande confirmation que lorsqu’une séance est en cours.",
+        "Heure et météo réelles sur chaque circuit : position du soleil, ciel dégagé ou nuageux, nuit avec étoiles, lune et projecteurs le long de la piste.",
+        "Classement compact sur téléphone et commande distincte composée uniquement d’icônes pour changer de voiture observée.",
+        "Conception de circuits personnalisés, installations, tribunes, finances de l’écurie et sponsors.",
+        "Carrières sauvegardées, reprise des séances, records du tour et par secteur, historique des réglages et interface en neuf langues.",
+        "Les pilotes, les mécaniciens, les spécialistes et les écuries adverses internationales utilisent le catalogue de noms partagé de Game Hub. Les drapeaux nationaux et les graphies locales ou latines s’adaptent à la langue de la personne qui consulte le jeu, tandis que les identités sont conservées lors des recrutements, des sauvegardes et des restaurations de carrière."
+      ],
+      "requirements": [
+        "Un navigateur avec WebGL activé pour la vue 3D.",
+        "Game Hub 1.21.1 ou version ultérieure, installé et mis à jour avant d’utiliser cette version."
+      ],
+      "integrations": [
+        {
+          "summary": "Les salons et les joueurs utilisent les comptes Game Hub : votre profil, vos séances, vos statistiques et votre classement sont enregistrés dans Game Hub.",
+          "requires": "Game Hub 1.19.1 ou version ultérieure installé."
+        }
+      ],
+      "name": "Racelandia 2"
+    },
+    "ja": {
+      "short_description": "オークションでドライバーを売買し、若手をカートで育て、3ディビジョンのソロリーグで競います。",
+      "tagline": "2台のマシンを管理し、チームを育て、進行状況が保存されるソロリーグで競いましょう。",
+      "description": "Racelandia 2はGame Hub向けのモータースポーツ運営ゲームです。プレイヤーがチームを準備し、ドライバーがブラウザ上の物理シミュレーションでマシンを操縦します。\n\n最初は基本マシン2台と600万ドルを持っています。初回オークションで2つのドライバー枠が埋まります。通常のオークションでドライバーを売買し、マシンに割り当てられます。\n\n各マシンは、パーツ、塗装、サーキットごとのセッティングを個別に保持します。ウイング、サスペンション、タイヤ空気圧、ブレーキバランス、ディファレンシャル、ギア比、エンジンモード、燃料を調整できます。パーツを研究・製造し、倉庫の在庫を装着し、複数のタイヤコンパウンドを1つの買い物かごで購入し、不要なタイヤやパーツを状態に応じた価格で売却できます。記録された燃料消費量をもとに、チームが今後のテストに適した燃料搭載量を提案します。\n\n1台または2台でプライベートテストを実施し、それぞれ別のセッティングとタイヤセットを使用できます。観戦対象のマシンを切り替えると、テレメトリーとタイムの表示が更新され、セッション順位表には各ドライバー自身の完了周回が保持されます。マシンは同じセッション時間を共有し、コース上やピットレーンで互いの動きに反応します。速いマシンは見通しのよいストレートで横に出て追い越すことができ、近くのマシン同士は物理的な間隔を保ちます。タイヤの摩耗には各輪で妥当な差が生じ、使用済みセットを再装着しても各タイヤの装着位置は維持されます。アウトラップではコーナーで慎重に走行しますが、フィニッシュラインを越えると解除されるような直線での速度制限はありません。ドライバー無線は、計測された出来事、タイヤの状態、燃料、コースの変化を報告します。\n\n各キャリアには3ディビジョンとコンピューターの29チームからなる独自のリーグがあります。金曜は練習、土曜は予選、日曜は決勝です。最初の10週末でディビジョンを編成します。通常シーズンは20戦で、昇格と降格があります。欠席したセッションは時系列順にシミュレーションされます。\n\nアカデミーで15～16歳のドライバーを育て、自分のサーキットでカートに参加させましょう。17歳になるとトップチームに昇格させたり、売却に出したりできます。\n\nピットクルーやチームの専門スタッフを雇用・育成し、スポンサー契約と日々の経費を管理し、観客席を備えた独自のサーキットを建設できます。キャリア、統計、ラップ記録、セッティング履歴、未完了の有料セッションは、次回のアクセス時にも引き継がれます。単独の予選セッションは提供されなくなり、予選は選手権の一部として実施されます。\n\nメニューは画面全体を消去せずに既存の操作項目を更新するため、下書き、フォーカス、選択内容、スクロール位置が維持されます。未保存のセッティング変更は、マシンの切り替えやセッション開始前に保存されます。\n\nmvmOS向けRacelandia 2では、サーキットと観客席を同じマップ上で設計できます。観客席はコースに沿って配置され、ドラッグして移動したり、長さ・奥行き・種類を調整したりできます。ドライバーとピットクルーのトレーニング回数は1回分ずつ回復するようになり、次の回復までの時間は共通のカウントダウンで確認できます。\n\n複数の3Dカメラでセッションを観戦し、速度、ペダル操作、タイヤの摩耗と温度、燃料、バッテリー残量、セクタータイムをリアルタイムで確認できます。スマートフォン表示では、タップするまでドライバーの順位をコンパクトに表示し、無線の下にアイコンのみのマシン切り替えボタンを配置しています。WebGL対応のデスクトップおよびスマートフォンのブラウザをサポートします。ホストとなるmvmOSサーバー上のGame HubとApps Hubアカウントが必要です。\n\n名前と人物情報\nドライバー、クルー、専門スタッフ、各国のライバルチームは、Game Hub共通の名前カタログを使用します。国旗と現地語またはラテン文字の表記は閲覧者の言語に合わせて表示され、採用、保存、キャリアの復元後も人物の同一性が維持されます。",
+      "capabilities": [
+        "ドライバー、塗装、装着パーツ、タイヤセット、サーキットごとのセッティングを個別に管理できる2台のマシン。",
+        "空力、荷重移動、タイヤの温度と摩耗、燃料重量、変化する路面状況を反映した車両物理シミュレーション。",
+        "どちらか1台または2台同時のプライベートテスト。一貫して保持される周回順位と、観戦対象マシンのテレメトリー。",
+        "下書き、フォーカス、選択内容を維持する応答性の高いメニュー。マシンごとのセッティングは切り替え前に保存。",
+        "3ディビジョン、コンピューターの29チーム、週ごとの日程、1シーズン20戦のソロリーグ。",
+        "ドライバーの移籍オークション、アカデミー、自分のサーキットでのカートレース。",
+        "ピットへの呼び出し、タイヤ交換、許可された場面でのセッティング作業、練習走行と予選での給油、セーフティカーによる回収対応。",
+        "13種類のドライバースキル、個別のトレーニングゲーム、ピットクルーの訓練、8種類のチーム専門職。",
+        "パーツの研究・製造、共有倉庫、タイヤの買い物かご、状態に応じた価格での再販売。",
+        "実測の燃料消費履歴と、記録されたラップやレースエンジニアの知見に基づくセッティング提案。",
+        "記録されたセッション中の出来事、現在のタイヤ、燃料、路面状況に基づくドライバー無線。",
+        "各専門スタッフのレポートとドライバーへの助言で構成されたホーム画面。退出ボタンは1つで、セッション実行中のみ確認。",
+        "各サーキットの実際の時刻と天候を反映。太陽の位置、晴天や曇天、星空の夜、月、コース沿いの照明。",
+        "スマートフォン向けのコンパクトな順位表と、観戦対象マシンを切り替える独立したアイコンボタン。",
+        "独自のサーキット設計、施設、観客席、チームの財務、スポンサー契約。",
+        "キャリアの保存、セッションの再開、ラップとセクターの記録、セッティング履歴、9言語のインターフェース。",
+        "ドライバー、クルー、専門スタッフ、各国のライバルチームは、Game Hub共通の名前カタログを使用します。国旗と現地語またはラテン文字の表記は閲覧者の言語に合わせて表示され、採用、保存、キャリアの復元後も人物の同一性が維持されます。"
+      ],
+      "requirements": [
+        "3D表示には、WebGLが有効なブラウザが必要です。",
+        "このバージョンを使用する前に、Game Hub 1.21.1以降をインストールし、更新してください。"
+      ],
+      "integrations": [
+        {
+          "summary": "ルームとプレイヤーはGame Hubアカウントで管理され、プロフィール、セッション、統計、レーティングはGame Hubに記録されます。",
+          "requires": "Game Hub 1.19.1以降のインストールが必要です。"
+        }
+      ],
+      "name": "Racelandia 2"
+    },
+    "pt-BR": {
+      "short_description": "Compre e venda pilotos em leilões, desenvolva os jovens no kart e dispute uma liga solo com três divisões.",
+      "tagline": "Gerencie dois carros, desenvolva sua equipe e dispute uma liga solo persistente.",
+      "description": "Racelandia 2 é um jogo de gerenciamento de automobilismo para o Game Hub. Você prepara a equipe enquanto os pilotos controlam seus carros em uma simulação física no navegador.\n\nVocê começa com dois carros básicos e US$ 6.000.000. O leilão inicial preenche as duas vagas de piloto. Compre e venda pilotos nos leilões regulares e designe-os aos carros.\n\nCada carro mantém suas próprias peças, pintura e acerto por circuito. Ajuste asas, suspensão, pressões dos pneus, distribuição de frenagem, diferencial, relações de marcha, modo do motor e combustível. Pesquise e fabrique peças, instale itens do estoque, compre vários compostos de pneus em um único carrinho e venda pneus ou peças sem uso por um valor baseado no estado de conservação. O consumo de combustível registrado ajuda a equipe a sugerir cargas de combustível para testes futuros.\n\nRealize testes privados com um ou ambos os carros, usando acertos e jogos de pneus separados. Ao trocar o carro acompanhado, a telemetria e os tempos são atualizados, enquanto a classificação da sessão mantém as voltas concluídas de cada piloto. Os carros compartilham o cronômetro da sessão e reagem uns aos outros na pista e no pit lane. Um carro mais rápido pode sair de trás para ultrapassar em uma reta livre, enquanto carros próximos mantêm uma separação física. O desgaste dos pneus mantém diferenças razoáveis entre as rodas, e a reinstalação de um jogo usado preserva a posição de cada pneu. A cautela na volta de saída dos boxes se aplica às curvas, sem uma restrição de velocidade nas retas que desapareça na linha de chegada. O rádio do piloto informa eventos medidos, condições dos pneus, combustível e mudanças na pista.\n\nSua carreira tem uma liga própria com três divisões e 29 equipes controladas pelo computador. O treino é na sexta, a classificação no sábado e a corrida no domingo. As divisões são preenchidas nos primeiros dez fins de semana. As temporadas regulares têm vinte etapas com acesso e rebaixamento. Sessões perdidas são simuladas em ordem cronológica.\n\nDesenvolva pilotos de 15 e 16 anos na academia e coloque-os para correr de kart no seu circuito. Aos 17 anos, eles podem subir para a equipe principal ou ser postos à venda.\n\nContrate e treine equipes de boxes e especialistas, gerencie patrocínios e custos diários e construa um circuito original com arquibancadas. Carreiras, estatísticas, recordes de volta, histórico de acertos e sessões pagas não concluídas são preservados entre visitas. A classificação avulsa não é mais oferecida; ela faz parte do campeonato.\n\nOs menus atualizam os controles existentes sem limpar a tela inteira, preservando rascunhos, foco, seleções e posição de rolagem. Alterações pendentes no acerto são salvas antes de trocar de carro ou iniciar uma sessão.\n\nNo Racelandia 2 para mvmOS, projete o circuito e suas arquibancadas em um único mapa. As arquibancadas acompanham o traçado, e você pode arrastá-las e ajustar seu comprimento, profundidade e tipo. As tentativas de treino dos pilotos e da equipe de boxes agora são repostas uma por vez, com uma contagem regressiva compartilhada até a próxima tentativa.\n\nAcompanhe a sessão por várias câmeras 3D, com velocidade, pedais, desgaste e temperatura dos pneus, combustível, carga da bateria e tempos por setor em tempo real. A visualização no celular mantém as posições dos pilotos compactas até você tocar nelas e oferece um seletor de carro apenas com ícones abaixo do rádio. Há suporte a navegadores de computadores e celulares com WebGL. São necessários o Game Hub e uma conta do Apps Hub no servidor mvmOS que hospeda o jogo.\n\nNomes e identidades\nPilotos, equipes de boxes, especialistas e equipes rivais internacionais usam o catálogo de nomes compartilhado do Game Hub. As bandeiras dos países e as grafias nativas ou em alfabeto latino seguem o idioma de quem está visualizando, enquanto as identidades são preservadas em contratações, salvamentos e restaurações de carreira.",
+      "capabilities": [
+        "Dois carros com pilotos, pinturas, peças instaladas, jogos de pneus e acertos por circuito independentes.",
+        "Simulação física dos veículos com aerodinâmica, transferência de carga, temperatura e desgaste dos pneus, peso do combustível e condições variáveis da pista.",
+        "Testes privados com um dos carros ou ambos juntos, classificações de voltas estáveis e telemetria do carro acompanhado.",
+        "Menus responsivos que preservam rascunhos, foco e seleções, com acertos independentes salvos antes de trocar de carro.",
+        "Liga solo com três divisões, 29 equipes do computador, calendário semanal e temporadas de vinte etapas.",
+        "Leilões de pilotos, academia de base e corridas de kart no seu circuito.",
+        "Chamadas para os boxes, trocas de pneus, ajustes de acerto quando permitidos, reabastecimento nos treinos livres e na classificação e operações de resgate sob safety car.",
+        "Treze habilidades de pilotagem, jogos de treinamento individual, exercícios para a equipe de boxes e oito funções de especialistas da equipe.",
+        "Pesquisa e fabricação de peças, um estoque compartilhado, carrinhos de compras de pneus e revenda baseada no estado de conservação.",
+        "Histórico medido de consumo de combustível e sugestões de acerto baseadas nas voltas registradas e nas orientações do engenheiro de corrida.",
+        "Rádio do piloto baseado em eventos registrados na sessão e nas condições atuais dos pneus, do combustível e da pista.",
+        "Uma tela inicial composta por relatórios de cada especialista da equipe, com orientações para os pilotos e um único botão de saída que só pede confirmação quando há uma sessão em andamento.",
+        "Horário e clima reais em cada circuito: posição do sol, céu limpo ou nublado, noite com estrelas, lua e refletores ao longo da pista.",
+        "Classificação compacta no celular e um seletor separado, apenas com ícones, para o carro acompanhado.",
+        "Criação de circuitos personalizados, instalações, arquibancadas, finanças da equipe e patrocínios.",
+        "Carreiras salvas, retomada de sessões, recordes de voltas e setores, histórico de acertos e nove idiomas de interface.",
+        "Pilotos, equipes de boxes, especialistas e equipes rivais internacionais usam o catálogo de nomes compartilhado do Game Hub. As bandeiras dos países e as grafias nativas ou em alfabeto latino seguem o idioma de quem está visualizando, enquanto as identidades são preservadas em contratações, salvamentos e restaurações de carreira."
+      ],
+      "requirements": [
+        "Um navegador com WebGL ativado para a visualização 3D.",
+        "Game Hub 1.21.1 ou posterior, instalado e atualizado antes de usar esta versão."
+      ],
+      "integrations": [
+        {
+          "summary": "As salas e os jogadores usam contas do Game Hub: seu perfil, sessões, estatísticas e classificação são registrados no Game Hub.",
+          "requires": "Game Hub 1.19.1 ou mais recente instalado."
+        }
+      ],
+      "name": "Racelandia 2"
+    },
+    "ru": {
+      "short_description": "Покупайте и продавайте пилотов на аукционах, развивайте юниоров в картинге и выступайте в одиночной лиге с тремя дивизионами.",
+      "tagline": "Управляйте двумя машинами, развивайте команду и участвуйте в одиночной лиге с сохранением прогресса.",
+      "description": "Racelandia 2 — игра об управлении гоночной командой для Game Hub. Вы готовите команду, а пилоты управляют машинами в браузерной физической симуляции.\n\nВы начинаете с двумя базовыми машинами и 6 000 000 $. Стартовый аукцион заполняет два места пилотов. Покупайте и продавайте пилотов на обычных аукционах и назначайте их на машины.\n\nУ каждой машины сохраняются собственные детали, окраска и настройки для каждой трассы. Настраивайте антикрылья, подвеску, давление в шинах, баланс тормозов, дифференциал, передаточные числа, режим двигателя и запас топлива. Исследуйте и производите детали, устанавливайте запчасти со склада, покупайте несколько составов шин одной корзиной и продавайте неиспользуемые шины или детали по цене, зависящей от их состояния. Записи расхода топлива помогают команде рекомендовать запас топлива для будущих тестов.\n\nПроводите частные тесты с одной или обеими машинами, используя отдельные настройки и комплекты шин. При переключении наблюдаемой машины обновляются её телеметрия и времена, а таблица результатов сессии сохраняет пройденные круги каждого пилота. Машины используют единый таймер сессии и реагируют друг на друга на трассе и пит-лейне. Более быстрая машина может выйти на обгон на свободной прямой, а находящиеся рядом машины сохраняют физическую дистанцию. Износ шин сохраняет реалистичные различия между колёсами, а при повторной установке использованного комплекта каждая шина остаётся на своём месте. На выездном круге пилот осторожнее проходит повороты, без ограничения скорости на прямых, которое исчезало бы на финишной черте. По радио пилот сообщает о зафиксированных событиях, состоянии шин, топливе и изменениях на трассе.\n\nВ каждой карьере своя лига с тремя дивизионами и 29 компьютерными командами. Тренировка проходит в пятницу, квалификация в субботу, гонка в воскресенье. Дивизионы заполняются за первые десять уикендов. В регулярных сезонах по двадцать этапов с повышением и выбыванием. Пропущенные сессии симулируются по порядку.\n\nРазвивайте пилотов 15–16 лет в академии и отправляйте их на картинг на собственной трассе. В 17 лет их можно перевести в основной состав или выставить на продажу.\n\nНанимайте и обучайте бригады механиков и специалистов команды, управляйте спонсорством и ежедневными расходами, стройте собственную трассу с трибунами. Карьеры, статистика, рекорды кругов, история настроек и незавершённые оплаченные сессии сохраняются между посещениями. Отдельная квалификация больше не доступна: она проводится только в рамках чемпионата.\n\nМеню обновляют существующие элементы управления без очистки всего экрана, сохраняя черновики, фокус ввода, выбранные значения и положение прокрутки. Несохранённые изменения настроек сохраняются перед сменой машины или началом сессии.\n\nВ Racelandia 2 для mvmOS теперь можно проектировать трассу и трибуны на одной карте. Трибуны повторяют изгибы трассы: их можно перетаскивать, менять длину, глубину и тип. Попытки тренировок гонщиков и механиков теперь восстанавливаются по одной, а до следующей попытки идёт общий обратный отсчёт.\n\nНаблюдайте за сессией через несколько 3D-камер с отображением в реальном времени скорости, положения педалей, износа и температуры шин, топлива, заряда батареи и времени по секторам. На телефоне позиции пилотов отображаются компактно до нажатия, а под радиосвязью расположен переключатель машин в виде значков. Поддерживаются браузеры на компьютерах и телефонах с WebGL. Требуются Game Hub и учётная запись Apps Hub на сервере mvmOS, где размещена игра.\n\nИмена и личности\nПилоты, механики, специалисты и международные команды соперников используют общий каталог имён Game Hub. Флаги стран и написание имён на родном языке или латиницей зависят от языка пользователя, а личности сохраняются при найме, сохранении и восстановлении карьеры.",
+      "capabilities": [
+        "Две машины с отдельными пилотами, окраской, установленными деталями, комплектами шин и настройками для каждой трассы.",
+        "Физическая симуляция автомобиля с аэродинамикой, перераспределением нагрузки, температурой и износом шин, массой топлива и изменяющимися условиями трассы.",
+        "Частные тесты с одной машиной или обеими одновременно, стабильными таблицами результатов по кругам и телеметрией наблюдаемой машины.",
+        "Отзывчивые меню, сохраняющие черновики, фокус ввода и выбранные значения, с сохранением отдельных настроек машин перед переключением.",
+        "Одиночная лига с тремя дивизионами, 29 компьютерными командами, еженедельным расписанием и сезонами по двадцать этапов.",
+        "Аукционы пилотов, молодёжная академия и картинг на собственной трассе.",
+        "Вызовы на пит-стоп, смена шин, изменение настроек там, где это разрешено, дозаправка на тренировках и в квалификации, эвакуация машин под автомобилем безопасности.",
+        "Тринадцать навыков пилота, индивидуальные тренировочные игры, тренировки бригад механиков и восемь ролей специалистов команды.",
+        "Исследование и производство деталей, общий склад, корзины для покупки шин и перепродажа по цене, зависящей от состояния.",
+        "История измеренного расхода топлива и рекомендации по настройкам на основе записанных кругов и данных гоночного инженера.",
+        "Радиосвязь с пилотом на основе зафиксированных событий сессии, текущего состояния шин, топлива и условий трассы.",
+        "Главный экран с отчётами каждого специалиста команды, советами для пилотов и единственной кнопкой выхода, которая запрашивает подтверждение только во время сессии.",
+        "Реальное время суток и погода на каждой трассе: положение солнца, ясное или облачное небо, ночь со звёздами, луной и прожекторами вдоль трассы.",
+        "Компактная таблица результатов на телефоне и отдельный переключатель наблюдаемой машины в виде значков.",
+        "Создание собственной трассы, инфраструктура, трибуны, финансы команды и спонсорство.",
+        "Сохранённые карьеры, возобновление сессий, рекорды кругов и секторов, история настроек и девять языков интерфейса.",
+        "Пилоты, механики, специалисты и международные команды соперников используют общий каталог имён Game Hub. Флаги стран и написание имён на родном языке или латиницей зависят от языка пользователя, а личности сохраняются при найме, сохранении и восстановлении карьеры."
+      ],
+      "requirements": [
+        "Браузер с включённым WebGL для отображения 3D.",
+        "Game Hub 1.21.1 или новее; установите и обновите его перед использованием этой версии."
+      ],
+      "integrations": [
+        {
+          "summary": "Комнаты и игроки используют учётные записи Game Hub: ваш профиль, сессии, статистика и рейтинг сохраняются в Game Hub.",
+          "requires": "Установленный Game Hub 1.19.1 или новее."
+        }
+      ],
+      "name": "Racelandia 2"
+    },
+    "zh-CN": {
+      "short_description": "通过拍卖买卖车手，在卡丁车赛中培养青年车手，并参加三个组别的单人联赛。",
+      "tagline": "管理两辆赛车、发展车队，参加可保存进度的单人联赛。",
+      "description": "Racelandia 2 是 Game Hub 的一款赛车运动管理游戏。您负责车队的赛前准备，车手则在基于浏览器的物理模拟中驾驶赛车。\n\n你以两辆基础赛车和 600 万美元起步。初始拍卖将填补两个车手席位。你可以通过常规拍卖买卖车手，并将他们分配给赛车。\n\n每辆赛车都保留各自的部件、涂装和针对不同赛道的调校。您可以调整尾翼、悬挂、胎压、制动力分配、差速器、齿比、引擎模式和燃油量。研发和制造部件，安装仓库中的库存部件，将多种配方的轮胎放入同一购物篮购买，并按成色出售闲置轮胎或部件。记录下来的燃油消耗可帮助车队为今后的测试建议载油量。\n\n使用一辆或两辆赛车开展私人测试，各自采用独立的调校和轮胎组。切换观看的赛车时，遥测数据和计时会随之更新，而场次排名会保留每位车手各自完成的圈数。两辆赛车共用场次计时，并会在赛道和维修区通道中对彼此作出反应。速度较快的赛车可以在畅通的直道上变线超车，邻近赛车则会保持物理间距。轮胎磨损会在各车轮之间保持合理差异，重新装上用过的轮胎组时，也会保留每条轮胎原来的位置。出站圈会在弯道中采取谨慎驾驶，而不会设置一种到终点线就消失的直道限速。车手无线电会报告实际记录的事件、轮胎状况、燃油和赛道变化。\n\n每个生涯都有独立联赛，包含三个组别和 29 支电脑车队。周五练习、周六排位、周日正赛。前三个组别会在最初十个比赛周末内填满。常规赛季有二十站，并实行升降级。错过的场次会按时间顺序模拟。\n\n在青训队培养 15 至 16 岁的车手，让他们在自己的赛道上参加卡丁车赛。年满 17 岁后可升入一队或挂牌出售。\n\n雇用和训练维修站团队及车队专业人员，管理赞助和日常开支，并建造配有看台的原创赛道。生涯、统计数据、单圈纪录、调校历史和未完成的付费场次都会在下次访问时保留。不再提供独立排位赛；排位赛是锦标赛的一部分。\n\n菜单会更新现有控件，而不清空整个屏幕，从而保留草稿、焦点、选择和滚动位置。切换赛车或开始场次前，尚未保存的调校更改会先行保存。\n\n在 mvmOS 版 Racelandia 2 中，你可以在同一张地图上设计赛道和看台。看台沿赛道布置，可拖动位置，并调整长度、纵深和类型。车手和维修团队的训练次数现在会逐次恢复，并通过统一倒计时显示距离下一次恢复还有多久。\n\n通过多个 3D 镜头观看场次，实时查看速度、踏板操作、轮胎磨损和温度、燃油、电池电量及分段计时。手机版会以紧凑形式显示车手排名，点击后展开，并在无线电下方提供仅含图标的赛车切换控件。支持具备 WebGL 的桌面和手机浏览器。需要 Game Hub，以及托管该游戏的 mvmOS 服务器上的 Apps Hub 账户。\n\n姓名与身份\n车手、维修人员、专业人员和国际对手车队均使用 Game Hub 共享名称库。国旗以及本地文字或拉丁字母拼写会根据查看者的语言显示，身份信息则在雇用、存档和生涯恢复后保持不变。",
+      "capabilities": [
+        "两辆赛车各自拥有独立的车手、涂装、已安装部件、轮胎组和各赛道调校。",
+        "车辆物理模拟涵盖空气动力学、载荷转移、轮胎温度与磨损、燃油重量以及不断变化的赛道状况。",
+        "可使用任意一辆赛车或两辆赛车同时进行私人测试，提供稳定的单圈排名和所观看赛车的遥测数据。",
+        "响应流畅的菜单会保留草稿、焦点和选择，并在切换赛车前保存各自的独立调校。",
+        "三个组别、29 支电脑车队、每周赛程和每赛季二十站的单人联赛。",
+        "车手转会拍卖、青训队和自建赛道上的卡丁车比赛。",
+        "支持进站指令、更换轮胎、规则允许时的调校作业、练习赛和排位赛中的加油，以及安全车带领下的赛道恢复。",
+        "十三项车手技能、专项训练游戏、维修站团队训练和八种车队专业人员职位。",
+        "部件研发与制造、共享仓库、轮胎购物篮，以及按成色转售。",
+        "实际测得的燃油消耗历史，以及结合已记录圈次和比赛工程师意见提供的调校建议。",
+        "车手无线电根据已记录的场次事件、当前轮胎、燃油和赛道状况进行报告。",
+        "主屏幕汇集各位车队专业人员的报告，提供给车手的建议，并设有统一的离开按钮，仅在场次进行中要求确认。",
+        "每条赛道都有真实的时刻和天气：太阳位置、晴空或阴天，以及夜晚的星星、月亮和沿赛道布置的泛光灯。",
+        "手机版提供紧凑的排名显示，以及独立的仅含图标的观看赛车切换控件。",
+        "自定义赛道设计、设施、看台、车队财务和赞助。",
+        "支持生涯存档、场次续玩、单圈和分段纪录、调校历史及九种界面语言。",
+        "车手、维修人员、专业人员和国际对手车队均使用 Game Hub 共享名称库。国旗以及本地文字或拉丁字母拼写会根据查看者的语言显示，身份信息则在雇用、存档和生涯恢复后保持不变。"
+      ],
+      "requirements": [
+        "浏览器须启用 WebGL，以显示 3D 画面。",
+        "使用此版本前，须先安装 Game Hub 并更新至 1.21.1 或更高版本。"
+      ],
+      "integrations": [
+        {
+          "summary": "房间和玩家均使用 Game Hub 账户：您的个人资料、场次、统计数据和评分会记录在 Game Hub 中。",
+          "requires": "已安装 Game Hub 1.19.1 或更高版本。"
+        }
+      ],
+      "name": "Racelandia 2"
+    }
+  }
+}

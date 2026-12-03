@@ -398,6 +398,34 @@
         "ru": "Путь к миллионам",
         "zh-CN": "通往百万之路"
       }
+    },
+    {
+      "id": "racelandia-2",
+      "name": "Racelandia 2",
+      "icon": "🏁",
+      "category": "Games",
+      "version": "2.0.0",
+      "description": "Buy and sell drivers through auctions, recruit juniors from your scout, train them in karting and compete in a solo league with three divisions.",
+      "tags": [
+        "racing",
+        "simulation",
+        "drivers",
+        "games"
+      ],
+      "min_core_version": "1.17.0",
+      "edition_of": "racelandia",
+      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/racelandia-2-2.0.0.zip",
+      "name_i18n": {
+        "en": "Racelandia 2",
+        "bg": "Racelandia 2",
+        "de": "Racelandia 2",
+        "es": "Racelandia 2",
+        "fr": "Racelandia 2",
+        "ja": "Racelandia 2",
+        "pt-BR": "Racelandia 2",
+        "ru": "Racelandia 2",
+        "zh-CN": "Racelandia 2"
+      }
     }
   ]
 }
