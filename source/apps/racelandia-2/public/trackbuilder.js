@@ -61,6 +61,7 @@ export function openBuilder(o) {
   let place = own ? { lat: own.lat, lon: own.lon, label: '' } : null;
   const snapshot = () => JSON.stringify([ctrl, width, stands, name, place && [place.lat, place.lon]]);
   const start = snapshot();
+  let locked = false;
   let quote = null, drive = null, driveTimer = 0, driveSeq = 0, quoteTimer = 0, quoteSeq = 0, building = false, message = '', places = null, zoom = 1, drag = -1, destroyed = false;
   const fmtKm = m => (m / 1000).toFixed(2) + ' km';
 
@@ -68,11 +69,20 @@ export function openBuilder(o) {
 
   render(host, `<div class="ap-garage ap-tb">
     <div class="ap-col"><div class="ap-card"><div class="ap-bar"><h2>${esc(_t('ap_tb_title'))}</h2><button class="ap-btn ap-sm ap-ghost" data-tb="cancel">${esc(_t('ap_tb_cancel'))}</button></div>
-      <div class="ap-tb-stage"><canvas class="ap-tb-canvas" data-tb="canvas"></canvas><div class="ap-tb-overlay" data-tb="overlay"></div></div>
+      <p class="ap-hint" role="status" data-tb="lock" hidden>${esc(_t('ap_tb_err_hosting_weekend'))}</p>
+      <div class="ap-tb-stage" data-tb="stage"><canvas class="ap-tb-canvas" data-tb="canvas"></canvas><div class="ap-tb-overlay" data-tb="overlay"></div></div>
       <div class="ap-tb-tools" data-tb="tools"></div></div></div>
     <div class="ap-col" data-tb="side"></div></div>`);
   const $ = k => host.querySelector(`[data-tb="${k}"]`);
   const canvas = $('canvas'), g = canvas.getContext('2d');
+  function setLocked(value) {
+    if (value === locked) return;
+    locked = value;
+    $('lock').hidden = !locked;
+    $('stage').inert = $('tools').inert = $('side').inert = locked;
+    if (!locked) changed();
+    else paintSide();
+  }
 
   // the world is metres; the window shows a fixed area around the middle of the drawing
   function frame() {
@@ -326,10 +336,13 @@ export function openBuilder(o) {
     paintOverlay();
   }
   async function askQuote() {
+    if (locked) return;
     const seq = ++quoteSeq;
     if (ctrl.length < 4) { quote = { ok: false, error: 'shape', points: [] }; paintSide(true); draw(); return; }
     const r = await api('/track/quote', { ctrl, width, stands: stands.map(({ id, kind, side, t0, t1, rows }) => ({ id, kind, side, t0, t1, rows })) });
     if (seq !== quoteSeq || destroyed) return;
+    if (r.d?.error === 'hosting_weekend') { setLocked(true); return; }
+    if (locked) return;
     quote = r.ok ? r.d : { ok: false, error: 'shape' };
     drive = quote.ok ? 'checking' : null;
     paintSide(true); paintOverlay(); draw();
@@ -337,9 +350,12 @@ export function openBuilder(o) {
   }
   // the quote only checks the shape; the car itself must also be able to get round: a test drive shows where it cannot
   async function verify(seq) {
+    if (locked) return;
     const mine = ++driveSeq;
     const r = await api('/track/verify', { ctrl, width });
     if (destroyed || mine !== driveSeq || seq !== quoteSeq) return;
+    if (r.d?.error === 'hosting_weekend') { setLocked(true); return; }
+    if (locked) return;
     drive = r.ok ? r.d : { ok: true };
     paintSide(true); draw();
   }
@@ -409,13 +425,13 @@ export function openBuilder(o) {
       ${places ? (places.length ? places.map((p, i) => `<button class="ap-btn ap-sm ap-ghost ap-tb-place" data-pick="${i}">${esc([p.name, p.region, p.country].filter(Boolean).join(', '))}</button>`).join('') : `<p class="ap-hint">${esc(_t('ap_tb_no_results'))}</p>`) : ''}
       ${place ? `<p><b>📍 ${esc(place.label || place.lat.toFixed(2) + ', ' + place.lon.toFixed(2))}</b></p>` : ''}
       <p class="ap-hint">${esc(_t('ap_tb_place_hint'))}</p></div>`;
-    const canBuild = !(building || !quote || !quote.ok || drive === 'checking' || (drive && drive.ok === false) || !place || !afford || (own && !changedNow));
+    const canBuild = !(locked || building || !quote || !quote.ok || drive === 'checking' || (drive && drive.ok === false) || !place || !afford || (own && !changedNow));
     render(side, `<div class="ap-card"><label class="ap-tb-field"><span>${esc(_t('ap_tb_name'))}</span><input type="text" maxlength="30" value="${esc(name)}" data-keep="name" data-tb-name></label>
         <h3>${esc(_t('ap_tb_width'))}</h3><div class="ap-tb-widths">${rules.widths.map(w => `<button class="ap-btn ap-sm ${w === width ? '' : 'ap-ghost'}" data-width="${w}">${w} m</button>`).join('')}</div>
         <p class="ap-hint">${esc(_t('ap_tb_limits', { min: (rules.min_length / 1000).toFixed(1), max: (rules.max_length / 1000).toFixed(0), r: rules.min_radius }))}</p></div>${placeRow}
       ${standCard()}
       <div class="ap-card">${stats}${msg}
-        ${h ? `<h3>${esc(_t('ap_tb_host_title'))}</h3><p class="ap-hint">${esc(_t('ap_tb_host_hint'))}</p>${checks(h)}<div class="ap-cond">${row(_t('ap_tb_income'), money(h.income.total))}${row(_t('ap_tb_upkeep'), money((info && info.upkeep) || 0))}</div><p class="ap-hint"><b>${esc(_t(h.ok ? 'ap_tb_ready' : 'ap_tb_notyet'))}</b></p>` : ''}
+        ${h ? `<h3>${esc(_t('ap_tb_host_title'))}</h3><p class="ap-hint">${esc(_t('ap_tb_host_hint'))}</p>${checks(h)}<div class="ap-cond">${row(_t('ap_tb_income'), money(h.ok ? h.income.total : 0))}${row(_t('ap_tb_upkeep'), money((info && info.upkeep) || 0))}</div><p class="ap-hint"><b>${esc(_t(h.ok ? 'ap_tb_ready' : 'ap_tb_notyet'))}</b></p>` : ''}
         <div class="ap-tb-actions"><button class="ap-btn" data-tb-build ${canBuild ? '' : 'disabled'}>${esc(_t(own ? 'ap_tb_save' : 'ap_tb_build'))}</button></div></div>`);
     bindSide();
     if (focus) { const el = side.querySelector(`[data-keep="${focus}"]`); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'text') try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) { /* number inputs */ } } }
@@ -442,11 +458,12 @@ export function openBuilder(o) {
     paintSide();
   }
   async function build() {
-    if (building || !quote || !quote.ok || !place) return;
+    if (locked || building || !quote || !quote.ok || !place) return;
     building = true; paintSide();
     const r = await api('/track/build', { ctrl, width, stands: stands.map(({ id, kind, side, t0, t1, rows }) => ({ id, kind, side, t0, t1, rows })), name: name.trim(), lat: place.lat, lon: place.lon });
     building = false;
     if (destroyed) return;
+    if (r.d?.error === 'hosting_weekend') { setLocked(true); return; }
     if (!r.ok) { message = errText(r.d.error); paintSide(); return; }
     onDone(r.d);
   }
@@ -454,5 +471,5 @@ export function openBuilder(o) {
   on($('cancel'), 'click', () => onCancel());
   paintTools(); paintSide(); paintOverlay();
   requestAnimationFrame(() => { draw(); if (ctrl.length >= 4) askQuote(); });
-  return { destroy() { destroyed = true; clearTimeout(quoteTimer); clearTimeout(driveTimer); resizeObs && resizeObs.disconnect(); } };
+  return { setLocked, destroy() { destroyed = true; clearTimeout(quoteTimer); clearTimeout(driveTimer); resizeObs && resizeObs.disconnect(); } };
 }

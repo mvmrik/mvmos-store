@@ -225,7 +225,8 @@ export class RacePlayback {
   }
   sample(i){
     const c=this.race.cars[i],a=this.previous[i],f=this.race.done?1:Math.min(1,Math.max(0,this.acc/.1));
-    return {...c,p:a.p+(c.p-a.p)*f,lane:a.lane+(c.lane-a.lane)*f,v:a.v+(c.v-a.v)*f};
+    const pedal = (a.pedal || 0) * (1 - f) + (c.pedal || 0) * f;
+    return {...c,p:a.p+(c.p-a.p)*f,lane:a.lane+(c.lane-a.lane)*f,v:a.v+(c.v-a.v)*f,pedal};
   }
 }
 
@@ -404,17 +405,19 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
     if(!paused&&!pending&&!race.done)playback.advance(dt*speed);
     const rendered=race.cars.map((_,i)=>playback.sample(i));
     const own=ownCar(),oi=ownIndex(),visual=rendered[oi],p=pose(visual),neutral=race.t<race.sc_until;
-    Object.assign(view.S,p,{u:visual.v,v:0,t:race.t,gear:own.v<1?0:Math.min(8,1+Math.floor(own.v/11)),rpm:own.v<2?3800:Math.min(12400,7000+(own.v%11)/11*4000),delta:0,ax:0,ay:0,pit:own.pit?(own.stop_until>race.t?2:1):0,lap:own.laps});
-    // The field model stores velocity rather than pedal inputs. Derive its
-    // acceleration demand from the fixed step, independent of rendering FPS.
-    const acceleration=(own.v-playback.previous[oi].v)/.1;
-    const active=race.t>=race.cfg.lights+own.e.reaction&&!own.dnf&&own.finish===null&&!(own.stop_until>race.t);
-    const brake=active?Math.min(1,Math.max(0,-acceleration/18)):0;
-    const base=!active?0:Math.min(1,Math.max(own.v>0?(neutral?.22:.4):0,acceleration/7)),throttle=brake>.01?(brake<.35?base*(1-brake/.35)*.6:0):base;
-    Object.assign(view.S,{thr:throttle,brk:brake});
+    const speedNow = visual.v;
+    const gear = kart || speedNow < 1 ? 0 : Math.min(8, 1 + Math.floor(speedNow / 11));
+    // A kart has one ratio. Its engine note must climb with speed without shift cuts.
+    const rpm = kart ? Math.min(12400, 3800 + speedNow * 185)
+      : speedNow < 5 ? 3800 + speedNow * 1000 : Math.min(12400, 7000 + (speedNow - (gear - 1) * 11) / 11 * 4000);
+    const active = !own.dnf && own.finish === null && own.stop_until <= race.t;
+    const throttle = active ? Math.max(0, visual.pedal) : 0;
+    const brake = active ? Math.max(0, -visual.pedal) : 0;
+    Object.assign(view.S,p,{u:speedNow,v:0,t:race.t,gear,rpm,thr:throttle,brk:brake,
+      delta:0,ax:0,ay:0,pit:own.pit?(own.stop_until>race.t?2:1):0,lap:own.laps});
     updateDrivingMeters(host,view.S,t);
-    engine?.update({rpm:view.S.rpm,gear:view.S.gear,throttle,
-      speed:own.v,time:race.t,camera:view.camera,playing:!paused&&!pending&&!own.dnf&&own.finish===null&&soundEnabled});
+    engine?.update({rpm,gear,throttle,speed:speedNow,
+      time:race.t,camera:view.camera,playing:!paused&&!pending&&!own.dnf&&own.finish===null&&soundEnabled});
     paintSound();
     view.setCompound(own.compound);
     view.setField(rendered.filter((_,i)=>i!==oi).map(c=>({...pose(c),col:c.e.col,livery:c.e.livery,compound:c.compound,hidden:c.finish!==null||c.dnf&&race.t>=(c.clear_at??race.sc_until)})));

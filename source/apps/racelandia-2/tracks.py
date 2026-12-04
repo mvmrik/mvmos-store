@@ -47,7 +47,7 @@ CORNER_COST, TIGHT_CORNER_COST = 15_000, 10_000
 SEAT_COST = {"seated": 400, "free": 60, "vip": 4_000}
 SEAT_PRICE = {"seated": 90, "free": 35, "vip": 800}
 MAINTENANCE_DAY = 0.001     # of the circuit's value, per day
-# What the own circuit must offer to be part of the championship calendar.
+# What the own circuit must offer to earn championship hosting income.
 REQUIRE = {"length": 5000.0, "width": 12, "seated": 2000, "vip": 20}
 ENTRY_FEE = 35_000          # paid to the host by each of the other teams
 
@@ -333,11 +333,19 @@ def quote(ctrl, width, stands=None) -> dict:
     return out
 
 
-def hosting(t: dict) -> dict:
-    """Does this circuit meet what a championship round needs, and what would a round pay."""
+def hosting_requirements(t: dict) -> dict:
     seats = t.get("seats") or {}
-    need = {"length": t["length"] >= REQUIRE["length"], "width": t["width"] >= REQUIRE["width"],
+    return {"length": t.get("length", 0) >= REQUIRE["length"], "width": t.get("width", 0) >= REQUIRE["width"],
             "seated": seats.get("seated", 0) >= REQUIRE["seated"], "vip": seats.get("vip", 0) >= REQUIRE["vip"]}
+
+
+def hosting_income_eligible(t: dict | None) -> bool:
+    return bool(t and all(hosting_requirements(t).values()))
+
+
+def hosting(t: dict) -> dict:
+    """Report the requirements and potential income for hosting a championship round."""
+    need = hosting_requirements(t)
     return {"ok": all(need.values()), "need": need, "require": REQUIRE, "income": race_income(t)}
 
 

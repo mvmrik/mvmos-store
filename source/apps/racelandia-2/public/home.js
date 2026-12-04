@@ -142,7 +142,7 @@ function reports(c) {
     const count = t('ap_hm_transfer_open', { n: offers.length, leading });
     const summary = initial ? t('ap_hm_transfer_start', { summary: count }) : count;
     const end = soonest < Infinity ? ' · ' + t('ap_hm_transfer_deadline', { date: c.careerDate(soonest) }) : '';
-    career('transfers', initial && places ? 2 : !initial && offers.length ? 1 : 0, '🏁', summary + end, staff('ap_transfers', 'transfers', '[data-transfer-search]'));
+    career('transfers', initial && places ? 2 : !initial && offers.length ? 1 : 0, '🏁', summary + end, staff('ap_transfers', 'transfers', '[data-transfer-sort]'));
   }
 
   const a = G.academy;

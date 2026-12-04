@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const load = async name => import('data:text/javascript;base64,' + fs.readFileSync(new URL('../public/' + name, import.meta.url)).toString('base64'));
 const S = await load('sim.js');
-const { updateDrivingMeters } = await load('division.js');
+const { RacePlayback, updateDrivingMeters } = await load('division.js');
+const { Race } = await load('race.js');
 const track = S.buildTrack(S.TRACKS.test);
 
 function command(speed, acceleration = 0, usage = 0, rounds = 1) {
@@ -70,6 +71,29 @@ for (const [thr, brk] of [[1, 0], [0, 1], [.42, .18], [0, 0], [1, 1], [2, -1]]) 
 updateDrivingMeters(host, { rpm: 12400, thr: 0, brk: 0 });
 assert.equal(nodes.get('[data-hud-throttle]').style.width, '0%', 'RPM must not substitute for pedal travel');
 console.log('PASS: direct independent 0–100% pedal telemetry, pause/seek/car switches and clamping');
+
+// A constant target at top speed can mean full throttle, even when velocity
+// has stopped increasing. A slower upcoming section still needs real braking.
+for (const kart of [false, true]) {
+  const race = new Race({ kart, lights: 6, interpolate_speed: true, incidents: [], laps: 2,
+    profile: { length: 2400, speeds: [75, 75, 75, 42, 42, 48, 65, 75], sectors: [.34, .68] },
+    entries: [{ id: 'player', mine: true, target: kart ? 95 : 65, grid: 0, reaction: .2, compound: 'M', care: .5, fuel: 60 }] });
+  const playback = new RacePlayback(race);
+  let flatOut = 0, braking = 0;
+  for (let i = 0; i < 3600 && race.cars[0].p < 1600; i++) {
+    playback.advance(1 / 60);
+    const sample = playback.sample(0);
+    if (sample.p > 240 && sample.p < 560 && sample.pedal > .99) flatOut++;
+    if (sample.p > 600 && sample.p < 1100 && sample.pedal < -.15) braking++;
+    assert.ok(sample.pedal >= -1 && sample.pedal <= 1);
+    if (playback.acc > .02 && playback.acc < .08) {
+      const last = playback.previous[0].pedal || 0, next = race.cars[0].pedal || 0;
+      assert.ok(Math.abs(sample.pedal - last) <= Math.abs(next - last) + 1e-8);
+    }
+  }
+  assert.ok(flatOut > 120 && braking > 30, 'The race meters must show full throttle on the straight and braking for the bend');
+}
+console.log('PASS: full throttle on the straight and interpolated pedal travel in standard and kart races');
 
 // Run the physics, not just the meter formatter. The old controller passed
 // static gauge checks while pumping the brake on every approach to a corner.

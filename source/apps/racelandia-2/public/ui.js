@@ -1,5 +1,6 @@
 // Racelandia menu updates retain live DOM nodes, form drafts and focus.
 const bindings = new WeakMap();
+const horizontalScroll = new WeakMap();
 export function on(node, type, handler, options) {
   if (!node) return;
   let events = bindings.get(node);
@@ -15,7 +16,7 @@ function key(node) {
   if (node.nodeType !== 1) return '';
   if (node.id) return node.tagName + '#' + node.id;
   const identity = [...node.attributes].filter(a => a.name.startsWith('data-') &&
-    !['data-ui-preserve', 'data-ui-view', 'data-n', 'data-m'].includes(a.name));
+    !['data-ui-preserve', 'data-ui-view', 'data-art', 'data-n', 'data-m'].includes(a.name));
   return identity.length ? node.tagName + ':' + identity.map(a => a.name + '=' + a.value).sort().join('|') : '';
 }
 const compatible = (a, b) => a.nodeType === b.nodeType &&
@@ -76,7 +77,25 @@ export function render(host, html) {
   if (!host) return;
   const template = host.ownerDocument.createElement('template');
   template.innerHTML = html;
+  const previous = host.querySelectorAll('[data-ui-scroll]');
+  let positions = horizontalScroll.get(host);
+  if (previous.length && !positions) {
+    positions = new Map();
+    horizontalScroll.set(host, positions);
+  }
+  for (const row of previous) {
+    if (row.getClientRects().length) positions.set(row.dataset.uiScroll, row.scrollLeft);
+  }
   patch(host, template.content);
+  // Subviews can move a navigation row to a different wrapper or temporarily remove it.
+  if (positions) {
+    for (const row of host.querySelectorAll('[data-ui-scroll]')) {
+      const offset = positions.get(row.dataset.uiScroll);
+      if (offset !== undefined && row.getClientRects().length && row.scrollLeft !== offset) {
+        row.scrollLeft = offset;
+      }
+    }
+  }
   return host;
 }
 

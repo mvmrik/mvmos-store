@@ -221,7 +221,7 @@ export function paintLab(host, c) {
     const content = ui.tab === 'production' ? productionCard(c, L, ui.open)
       : `<div class="ap-card"><h2 data-lab-research>${c.esc(c.t('ap_lab_title'))}</h2>${researchCard(c, L)}</div>`;
     render(host, `${head}<div class="ap-lab-detail"><div class="ap-bar"><div><button class="ap-btn ap-sm ap-ghost" data-lab-back>◂ ${c.esc(c.t('ap_tab_lab'))}</button> <b class="ap-title2">${c.esc(c.t('ap_part_' + ui.open))}</b></div></div>
-      <div class="ap-subtabs ap-lab-tabs">${tabs}</div>${content}</div>`);
+      <div class="ap-subtabs ap-lab-tabs" data-ui-scroll="lab">${tabs}</div>${content}</div>`);
   }
   host.querySelectorAll('[data-open-part]').forEach(b => on(b, 'click', () => { selectPart(b.dataset.openPart); paintLab(host, c); host.scrollTop = 0; }));
   on(host.querySelector('[data-lab-back]'), 'click', () => { ui.open = null; paintLab(host, c); host.scrollTop = 0; });

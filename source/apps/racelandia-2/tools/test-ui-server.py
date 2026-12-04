@@ -68,6 +68,27 @@ async def league_phase(r: Request):
  return {'ok': True}
 @app.get('/test/fixture')
 def fixture():return api.garage(user)
+@app.post('/test/transfer')
+async def transfer(r: Request):
+ body = await r.json()
+ driver = d.get_driver(pid)
+ market = d.career_world
+ conn = d._connect()
+ with conn:
+  conn.execute('BEGIN IMMEDIATE')
+  world = market.load(conn, pid)
+  now = __import__('time').time()
+  seller, bidder = ('1', '2') if not body.get('id') else ('1', '3')
+  ident = body.get('id')
+  if ident is None:
+   pilot = next(p for p in world['teams'][seller]['senior'] if not market.listed(world, p['id']))
+   ident = pilot['id']
+   world['auctions'][ident] = market.auction(ident, pilot, seller, 100000, now)
+  listing = world['auctions'][ident]
+  assert market.bid(conn, driver, world, bidder, listing, market.minimum(listing), now) is None
+  market.save(conn, pid, world)
+ conn.close()
+ return {'id': ident}
 @app.get('/')
 def index():
  return HTMLResponse('''<!doctype html><meta charset="utf-8"><style>html,body,#root{height:100%;margin:0}body{--bg:#0d1420;--fg:#e5edf9;--muted:#a8b5c8;--border:#344257;--accent:#526cff;--on-accent:#fff;font:14px Arial}</style><link rel="stylesheet" href="/apps/racelandia-2/public/style.css"><div id="root"></div><script>

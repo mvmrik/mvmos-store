@@ -404,7 +404,7 @@
       "name": "Racelandia 2",
       "icon": "🏁",
       "category": "Games",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "description": "Buy and sell drivers through auctions, recruit juniors from your scout, train them in karting and compete in a solo league with three divisions.",
       "tags": [
         "racing",
@@ -414,7 +414,7 @@
       ],
       "min_core_version": "1.17.0",
       "edition_of": "racelandia",
-      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/racelandia-2-2.0.0.zip",
+      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/games/racelandia-2-2.1.0.zip",
       "name_i18n": {
         "en": "Racelandia 2",
         "bg": "Racelandia 2",

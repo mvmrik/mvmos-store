@@ -4,7 +4,7 @@ import statistics
 
 LIMIT = 5
 REFILL = 86400
-LAPS = 15
+LAPS = 5
 
 
 def schema(conn):

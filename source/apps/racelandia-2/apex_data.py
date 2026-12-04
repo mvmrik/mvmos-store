@@ -344,7 +344,7 @@ def _starter_cars(conn, player_id, now):
     team.write_projection(conn, player_id, dict(first, has_car=1, staff_ts=now))
 
 
-def get_driver(player_id: str, display_name: str = "", career_language=None, career_timezone=None) -> dict:
+def get_driver(player_id: str, display_name: str = "", career_language=None, career_timezone=None, *, include_activity=False) -> dict:
     """The player's driver, created with the shared starting values on first use."""
     now = time.time()
     conn = _connect()
@@ -398,8 +398,11 @@ def get_driver(player_id: str, display_name: str = "", career_language=None, car
         conn.execute("UPDATE career_session SET status=2 WHERE player_id=? AND status=0 "
                      "AND started<?-CASE WHEN kind IN ('academy_race','d5_race') THEN 86400 ELSE 7200 END",
                      (player_id, now))
+        if include_activity:
+            d['activity_unread'] = career_world.unread_activity(conn, player_id, now)
         conn.commit()
         d["sponsored"] = sponsored
+        d["home_circuit_locked"] = career_world.home_circuit_locked(world)
         return d
     finally:
         conn.close()
@@ -463,7 +466,18 @@ def set_team_name(player_id: str, name: str):
     get_driver(player_id)
     conn = _connect()
     try:
+        conn.execute('BEGIN IMMEDIATE')
+        d = _load_for_update(conn, player_id)
+        if name == d['team_name']:
+            return
+        world = career_world.load(conn, player_id)
+        if world:
+            for listing in world['auctions'].values():
+                if 'human_bid' not in listing:
+                    listing['human_bid'] = career_world._human_bid(d, world, listing)
+            career_world.save(conn, player_id, world)
         conn.execute("UPDATE driver SET team_name=? WHERE player_id=?", (name, player_id))
+        career_world.human_activity(conn, player_id, time.time(), 'rename')
         conn.commit()
     finally:
         conn.close()
@@ -832,6 +846,7 @@ def buy_tyres(player_id: str, compound: str, count=1):
         team.note(conn,player_id,"tyres",{'compound':compound,'qty':count})
         conn.execute("UPDATE driver SET budget=budget-? WHERE player_id=?", (cost, player_id))
         _save_warehouse(conn, player_id, w)
+        career_world.human_activity(conn, player_id, time.time(), 'tyres', amount=cost)
         conn.commit()
         return None
     finally:
@@ -876,6 +891,7 @@ def buy_tyres_many(player_id: str, items) -> str | None:
             team.note(conn, player_id, "tyres", {'compound': compound, 'qty': count})
         conn.execute("UPDATE driver SET budget=budget-? WHERE player_id=?", (cost, player_id))
         _save_warehouse(conn, player_id, w)
+        career_world.human_activity(conn, player_id, time.time(), 'tyres', amount=cost)
         conn.commit()
         return None
     finally:
@@ -900,6 +916,7 @@ def sell_tyres(player_id: str, set_id) -> str | None:
         w["tyres"] = [t for t in w["tyres"] if t is not sold]
         _credit_stock_sale(conn, player_id, _stock_sale(d, sold, True))
         _save_warehouse(conn, player_id, w)
+        career_world.human_activity(conn, player_id, time.time(), 'stock_sale')
         conn.commit()
         return None
     finally:
@@ -989,6 +1006,7 @@ def research_start(player_id: str, part: str, base_id: str, push) -> str | None:
         lab["done"][part] = lab["done"].get(part, 0) + 1
         team.note(conn,player_id,"research",{'part':part})
         conn.execute("UPDATE driver SET budget=budget-?, lab=? WHERE player_id=?", (cost, json.dumps(lab), player_id))
+        career_world.human_activity(conn, player_id, now, 'research', part=part)
         conn.commit()
         return None
     finally:
@@ -1015,6 +1033,7 @@ def research_decide(player_id: str, action: str) -> str | None:
             lab["designs"].append({"id": f"{part}-{ver}", "part": part, "ver": ver, "stats": r["report"]["after"], "base": r["base"]})
         lab["research"] = None
         conn.execute("UPDATE driver SET lab=? WHERE player_id=?", (json.dumps(lab), player_id))
+        career_world.human_activity(conn, player_id, time.time(), 'design_accept' if action == 'accept' else 'design_reject', part=r["part"])
         conn.commit()
         return None
     finally:
@@ -1055,6 +1074,7 @@ def build_order(player_id: str, design_id: str, qty) -> str | None:
                              "start": start, "per_unit": per, "done_at": start + qty * per})
         team.note(conn,player_id,"production",{'part':design['part'],'qty':qty})
         conn.execute("UPDATE driver SET budget=budget-?, lab=? WHERE player_id=?", (cost, json.dumps(lab), player_id))
+        career_world.human_activity(conn, player_id, now, 'parts_order', part=design["part"])
         conn.commit()
         return None
     finally:
@@ -1092,6 +1112,7 @@ def fit_part(player_id: str, unit_id) -> str | None:
         d["fitted"][part] = unit["design"]
         conn.execute("UPDATE driver SET parts=?, fitted=?, warehouse=? WHERE player_id=?",
                      (json.dumps(d["parts"]), json.dumps(d["fitted"]), json.dumps(w), player_id))
+        career_world.human_activity(conn, player_id, time.time(), 'fit', part=part)
         conn.commit()
         return None
     finally:
@@ -1115,6 +1136,7 @@ def sell_part(player_id: str, unit_id) -> str | None:
         w["parts"] = [u for u in w["parts"] if u is not sold]
         _credit_stock_sale(conn, player_id, _stock_sale(d, sold, False))
         _save_warehouse(conn, player_id, w)
+        career_world.human_activity(conn, player_id, time.time(), 'stock_sale')
         conn.commit()
         return None
     finally:
@@ -1148,6 +1170,7 @@ def sell_stock_below(player_id, kind, threshold, ids, expected_total):
         for sale in sales:
             _credit_stock_sale(conn, player_id, sale)
         _save_warehouse(conn, player_id, warehouse)
+        career_world.human_activity(conn, player_id, time.time(), 'stock_sale')
         conn.commit()
         return None
     finally:
@@ -1220,6 +1243,7 @@ def part_action(player_id: str, part: str, mode: str):
         parts[part] = new
         team.note(conn,player_id,"repair",{'part':part,'car':d['car_id']})
         conn.execute("UPDATE driver SET budget=budget-?, parts=? WHERE player_id=?", (cost, json.dumps(parts), player_id))
+        career_world.human_activity(conn, player_id, time.time(), 'repair_part', part=part)
         conn.commit()
         return {"part": part, "cost": cost, "wear": new}, None
     finally:
@@ -1642,6 +1666,7 @@ def train_finish(player_id: str, tid: str, result: dict):
             p,gain=specialists.apply_training(profile,specialists.score(result),valid=not quick)
             conn.execute('UPDATE staff_member SET profile=? WHERE id=?',(json.dumps(profile),t['subject']))
             conn.execute('UPDATE training SET done=1 WHERE tid=?',(tid,))
+            career_world.human_activity(conn, player_id, time.time(), 'training')
             conn.commit()
             return dict(gains={'level':gain} if gain else {},score=round(p,4),percent=round(p*100,1)),None
         is_crew=bool(t['subject'])
@@ -1680,6 +1705,7 @@ def train_finish(player_id: str, tid: str, result: dict):
                 team.write_projection(conn,player_id,dict(skills=profile['skills'],trainings=profile['trainings']))
             detail=dict(score=round(p,4),percent=round(p*100,1),coach=round(bonus*100,1),measured=None if measured is None else round(measured,4),reference=round(ref,4),unit=GAMES[game].get('unit',''),low=GAMES[game].get('low',False),kind=GAMES[game]['kind'])
         conn.execute('UPDATE training SET done=1 WHERE tid=?',(tid,))
+        career_world.human_activity(conn, player_id, time.time(), 'training')
         conn.commit()
         return dict(gains=gains,**detail),None
     finally:conn.close()
@@ -1768,7 +1794,7 @@ def public_academy(pid, language):
         world = career_world.load(conn, pid)
         for pilot in view['roster']:
             pilot['listed'] = bool(world and career_world.listed(world, pilot['id']))
-        return dict(view, starts=available, start_limit=kart.LIMIT,
+        return dict(view, starts=available, start_limit=kart.LIMIT, start_refill=kart.REFILL, server_time=now,
                     next_start=stamp + kart.REFILL if available < kart.LIMIT else None)
     finally:
         conn.close()
@@ -1782,6 +1808,8 @@ def academy_action(pid, language, action, ident):
         now = time.time()
         d = _load_for_update(conn, pid)
         state = _academy_state(conn, pid, language, now)
+        candidates = state['offers'] if action == 'sign' else state['roster']
+        person = next((p for p in candidates if p['id'] == ident), None)
         if action == 'sign':
             error = academy.sign(conn, pid, state, ident, now)
         else:
@@ -1792,6 +1820,8 @@ def academy_action(pid, language, action, ident):
                 if not error and not d['has_driver']:
                     error = team.activate_pilot(conn, d, ident)
         if not error:
+            kind = 'academy_sign' if action == 'sign' else 'academy_graduate'
+            career_world.human_activity(conn, pid, now, kind, person=career_world._activity_person(person))
             conn.commit()
         return error
     finally:
@@ -1884,6 +1914,7 @@ def finish_kart(pid, token, report, language):
         payload['outcome'] = outcome
         conn.execute('UPDATE academy SET roster=? WHERE player_id=?', (json.dumps(state['roster']), pid))
         conn.execute('UPDATE career_session SET status=1,payload=? WHERE id=?', (json.dumps(payload), token))
+        career_world.human_activity(conn, pid, time.time(), 'kart')
         conn.commit()
         return outcome, None
     finally:
@@ -1905,6 +1936,18 @@ def public_transfers(d):
                                    if not career_world.listed(world, p['id'])
                                    and now >= p['joined_at'] + (17-p['age']) * AGE_YEAR_SECONDS)
         return market
+    finally:
+        conn.close()
+
+
+def read_career_activity(pid, display_name, language, timezone):
+    get_driver(pid, display_name, language, timezone)
+    conn = _connect()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        entries = career_world.read_activity(conn, pid, time.time())
+        conn.commit()
+        return entries
     finally:
         conn.close()
 
@@ -1947,6 +1990,10 @@ def team_action(player_id, action, ident=None, car=None, pilot=None):
         else:
             error = team.select(conn, d, action, ident)
         if error:return error
+        if action == 'assign':
+            career_world.human_activity(conn, player_id, time.time(), 'assignment')
+        elif action == 'dismiss':
+            career_world.human_activity(conn, player_id, time.time(), 'dismiss_pilot_team')
         conn.commit()
         return None
     finally:conn.close()
@@ -1985,6 +2032,7 @@ def crew_hire(player_id: str, car_id: str, position: str, offer_id: str):
         if _busy(conn,player_id):return 'busy'
         error=crew.hire(conn,d,car_id,position,offer_id)
         if error:return error
+        career_world.human_activity(conn, player_id, time.time(), 'hire_crew')
         conn.commit()
         return None
     finally:conn.close()
@@ -1999,6 +2047,7 @@ def crew_dismiss(player_id: str, member_id: str):
         if _busy(conn,player_id):return 'busy'
         error=crew.dismiss(conn,d,member_id)
         if error:return error
+        career_world.human_activity(conn, player_id, time.time(), 'dismiss_staff')
         conn.commit()
         return None
     finally:conn.close()
@@ -2013,6 +2062,7 @@ def specialist_hire(player_id: str, role: str, offer_id: str):
         if _busy(conn,player_id):return 'busy'
         error=specialists.hire(conn,d,role,offer_id)
         if error:return error
+        career_world.human_activity(conn, player_id, time.time(), 'hire', role=role)
         conn.commit()
         return None
     finally:conn.close()
@@ -2027,6 +2077,7 @@ def specialist_dismiss(player_id: str, member_id: str):
         if _busy(conn,player_id):return 'busy'
         error=specialists.dismiss(conn,d,member_id)
         if error:return error
+        career_world.human_activity(conn, player_id, time.time(), 'dismiss_staff')
         conn.commit()
         return None
     finally:conn.close()
@@ -2117,14 +2168,18 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
             if not chosen or max(chosen["wear"])>=TYRE_DEAD:return None,"tyre_set"
             compound=chosen["compound"]
         if competition:
-            if not key:return None,"division_requirements"
+            if not key or not weekend_state["entered"]:
+                return None, "division_requirements"
+            tid = weekend_state["calendar"][weekend_state["round"] - 1]["track"]
+            if real_weekend and real_weekend["track"] != tid:
+                real_weekend = None
             set_ids={key:tyre_set}
             other=next((m for m in mine if m["key"]!=key),None)
             other_setups={}
             if other:
                 set_ids[other["key"]]=tyre_set2
                 # the other car runs with what its own garage has saved for this circuit (the open car's setup comes from the browser)
-                oview=team.slot_view(current,other);tid=weekend_state["calendar"][weekend_state["round"]-1].get("track","zandvoort") if weekend_state.get("entered") and weekend_state["round"]<=20 else TRACK
+                oview=team.slot_view(current,other)
                 other_setups[other["key"]]=clean_setup((oview.get("setups") or {}).get(tid) or oview.get("setup"))
             meta,error=season.prepare(conn,current,kind,setup,key,mine,set_ids,other_setups=other_setups,real=real_weekend,race_laps=lambda tid:tracks.race_laps(track_of(current,tid) or {'length':3000}),trip=lambda tid:weekend_trip_fee(current,tid))
             if error:return None,error
@@ -2320,6 +2375,9 @@ def settle_session(player_id: str, token: str, msg: dict):
         else:
             out=_settle_car(conn,player_id,token,session["started"],run,d,msg)
         if out is None:return None
+        kind = session['kind']
+        phase = 'practice' if kind.startswith('d5_fp') else kind.removeprefix('d5_')
+        career_world.human_activity(conn, player_id, time.time(), 'session', phase=phase, track=run['track'])
         conn.execute("UPDATE career_session SET status=1 WHERE id=?",(token,));conn.commit()
         return out
     finally:
@@ -2486,7 +2544,7 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
     licences=list(d["licences"]);licence_new=None;hosting_income=0
     if kind=='d5_race':
         if trk in tracks.official() and trk not in licences:licences.append(trk);licence_new=trk
-        if trk==tracks.OWN and d["own"] and tracks.hosting(d["own"])["ok"] and record_token==token:hosting_income=tracks.race_income(d["own"])["total"]
+        if trk==tracks.OWN and tracks.hosting_income_eligible(d["own"]) and record_token==token:hosting_income=tracks.race_income(d["own"])["total"]
     success=bool(q and q["medal"]);silver=bool(success and q["medal"] in ("silver","gold"))
     count=d["qualifications"]+int(success);silvers=d["silver_sessions"]+int(silver)
     licensed=d["license_unlocked"] or count>=3 and silvers>=1
@@ -2523,7 +2581,7 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
                 air=cond["air"],track_temp=cond["track"],spins=int(_f(msg.get("spins"),0,100)),pits=len(msg["pits"]) if isinstance(msg.get("pits"),list) else 0)
 
 
-CAREER_TABLES = ("runs", "lap_log", "laps", "training", "career_session", "team_car", "team_pilot", "team_offer", "finance_ledger", "crew_member", "crew_offer", "rival_field", "sponsor_contract", "sponsor_event", "training_hall_state", "staff_member", "staff_offer", "staff_retired", "academy", "academy_racing", "career_world")
+CAREER_TABLES = ("runs", "lap_log", "laps", "training", "career_session", "team_car", "team_pilot", "team_offer", "finance_ledger", "crew_member", "crew_offer", "rival_field", "sponsor_contract", "sponsor_event", "training_hall_state", "staff_member", "staff_offer", "staff_retired", "academy", "academy_racing", "career_world", "career_activity", "career_activity_read")
 ARCHIVE_KEEP = 7 * 86400
 
 
@@ -2545,6 +2603,7 @@ def _join_existing_team(conn, d, now, language, timezone):
 
 
 def _career_snapshot(conn, player_id: str) -> dict:
+    career_world.expire_activity(conn, player_id, time.time())
     snap = {"driver": dict(conn.execute("SELECT * FROM driver WHERE player_id=?", (player_id,)).fetchone())}
     previous = conn.execute("SELECT state FROM division_season WHERE player_id=?", (player_id,)).fetchone()
     if previous:
@@ -2699,7 +2758,7 @@ def division_weather(d: dict):
     if not tid or not track_of(d, tid):
         return None
     w = weather_of(d, tid)
-    return w if w["live"] else None
+    return dict(w, track=tid) if w["live"] else None
 
 
 def public_division(d):
@@ -2731,6 +2790,8 @@ def public_own(own) -> dict | None:
 
 
 def own_quote(d: dict, ctrl, width, stands) -> dict:
+    if d.get("home_circuit_locked"):
+        return {"ok": False, "error": "hosting_weekend"}
     q = tracks.quote(ctrl, width, stands)
     q.pop("pieces", None)
     credit = tracks.value(d["own"]) if d.get("own") else 0   # the current circuit with its stands counts toward the new one; only the increase is paid
@@ -2742,6 +2803,8 @@ def own_quote(d: dict, ctrl, width, stands) -> dict:
 
 def own_verify(d: dict, ctrl, width) -> dict:
     """The geometric check plus the test drive, with the point where the car left the track."""
+    if d.get("home_circuit_locked"):
+        return {"ok": False, "error": "hosting_weekend"}
     q = tracks.quote(ctrl, width, {})
     if not q["ok"]:
         return {"ok": False, "error": q["error"]}
@@ -2751,6 +2814,8 @@ def own_verify(d: dict, ctrl, width) -> dict:
 def own_build(player_id: str, ctrl, width, stands, name, lat, lon):
     """Build (or rebuild) the own circuit. Returns an error code or None."""
     d = get_driver(player_id)
+    if d["home_circuit_locked"]:
+        return "hosting_weekend"
     lat, lon = _coord(lat, -90, 90), _coord(lon, -180, 180)
     if lat is None or lon is None:
         return "location"
@@ -2766,7 +2831,12 @@ def own_build(player_id: str, ctrl, width, stands, name, lat, lon):
     try:
         conn.execute("BEGIN IMMEDIATE")
         row = _row(conn.execute("SELECT * FROM driver WHERE player_id=?", (player_id,)).fetchone())
-        if conn.execute("SELECT 1 FROM career_session WHERE player_id=? AND status=0", (player_id,)).fetchone():
+        now = time.time()
+        world = career_world.advance(conn, row, career_world.load(conn, player_id), now)
+        if career_world.home_circuit_locked(world):
+            conn.commit()
+            return "hosting_weekend"
+        if _busy(conn, player_id):
             return "busy"
         _settle_track_upkeep(conn,row)
         credit = tracks.value(row["own"]) if row.get("own") else 0   # only the increase over the current circuit and stands is paid, a cheaper one costs nothing and refunds nothing
@@ -2785,7 +2855,11 @@ def own_build(player_id: str, ctrl, width, stands, name, lat, lon):
             setups.pop(tracks.OWN, None)
         team.note(conn,player_id,"track_build")
         conn.execute("UPDATE driver SET budget=budget-?, own=?, setups=?, maint_at=? WHERE player_id=?",
-                     (total, json.dumps(own), json.dumps(setups), time.time(), player_id))
+                     (total, json.dumps(own), json.dumps(setups), now, player_id))
+        row.update(own=own, setups=setups)
+        if world and career_world.refresh_calendar(world, row):
+            career_world.save(conn, player_id, world)
+        career_world.human_activity(conn, player_id, now, 'circuit_update' if before else 'circuit')
         conn.commit()
     finally:
         conn.close()
@@ -2975,6 +3049,7 @@ def sign_sponsor(player_id, offer):
         d=_load_for_update(conn,player_id)
         error=sponsors.sign(conn,d,offer,time.time())
         if error:return error
+        career_world.human_activity(conn, player_id, time.time(), 'sponsor')
         conn.commit()
         return None
     finally:conn.close()
@@ -3018,6 +3093,7 @@ def upgrade_training_hall(player_id, kind, expected_level, expected_price, expec
         team.note(conn, player_id, "hall_upgrade", {"hall": kind, "level": level+1})
         conn.execute("UPDATE driver SET budget=budget-? WHERE player_id=?", (price, player_id))
         result = {"training_hall": training_rules.hall(conn, player_id, now, discount), "budget": d["budget"]-price}
+        career_world.human_activity(conn, player_id, now, 'hall')
         conn.commit()
         return result
     finally:

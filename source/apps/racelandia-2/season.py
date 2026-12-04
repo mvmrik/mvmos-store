@@ -174,6 +174,7 @@ def public(conn,d,real=None,laps_of=None,mine=(),key=None):
                 stage=stage, team_stage=team_stage(s), phase=PHASES[stage], remaining=0,
                 slot=key, slots=slots, calendar=s['calendar'], roster=rivals, results=s['results'],
                 grid=s['grid'], locked_setup=slot['locked_setup'], race_laps=laps_of(track) if laps_of else RACE_LAPS,
+                trip_fee=D['weekend_trip_fee'](d, track) if s['entered'] and not s['trip_paid'] else 0,
                 energy=D['training_rules'].driving_energy(ENERGY[stage], d['skills']['fitness']),
                 tyres=slot['tyres'], tyre_notes=slot['tyre_notes'], tyre_fee=0 if slot['tyre_paid'] else TYRE_FEE,
                 forecast=forecast(dict(s,stage=stage),real), durations=DURATIONS, regen_hour=15, recovery_multiplier=1)

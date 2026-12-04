@@ -27,6 +27,14 @@ def water_factor(compound,water):
     return 1/math.sqrt(1+(water/WD[compound])**1.2) if water>0 else 1
 
 
+def profile_speed(speeds, fraction, interpolate):
+    sample = fraction * len(speeds)
+    i = min(len(speeds) - 1, int(sample))
+    if not interpolate:
+        return speeds[i]
+    return speeds[i] + (speeds[(i + 1) % len(speeds)] - speeds[i]) * (sample - i)
+
+
 # Stable passing intentions and following distances; mirrored in public/race.js.
 def pass_room(P,frac,L):
     """How much of the straight is left before the speed plan drops for a corner: a pass needs that much room."""
@@ -259,7 +267,7 @@ def config(cars,meta,directory):
     incidents=[]
     rivals=[e for e in entries if not e['mine']]
     est_lap=68*meta.get('pace',1)*1.08
-    return dict(pit_boxes=True,traffic_version=3,traffic_from=0,character_from=0,entries=entries,incidents=incidents,seed=meta['seed'],profile=profile,laps=laps,lights=6,weather=dict(w0=weather['w0'],w1=weather['w1'],span=laps*est_lap),wet=wet>.3,tyre_sets=sets,
+    return dict(pit_boxes=True,traffic_version=3,traffic_from=0,character_from=0,interpolate_speed=True,entries=entries,incidents=incidents,seed=meta['seed'],profile=profile,laps=laps,lights=6,weather=dict(w0=weather['w0'],w1=weather['w1'],span=laps*est_lap),wet=wet>.3,tyre_sets=sets,
                 fuel_rate=fuel_rate,fuel_k=fuel_k,wear_scale=round(wear_scale,5),max_time=round(laps*est_lap*2+900))
 
 
@@ -452,11 +460,11 @@ class Race:
             if c['pit'] and c['serviced'] and old>=(c['exit'] if c.get('exit') is not None else c['box']+(1-P['pitBox']+P['pitOut'])*L):
                 c['pit']=False;c['box']=None;c['serviced']=False;c['exit']=None;c['ready_at']=None;c['pass_through']=False
             grip,wear_rate=TYRES[c['compound']]
-            base=P['speeds'][min(len(P['speeds'])-1,int(frac*len(P['speeds'])))]
+            base=profile_speed(P['speeds'], frac, self.cfg.get('interpolate_speed'))
             target=base*65/e['target']*grip*(1+.012*(1-math.exp(-t/540))*max(0,1-water_at(self.cfg,t)/.5))*water_factor(c['compound'],water_at(self.cfg,t))*(1-.08*c['wear']**2-.27*c['wear']**6)*(1-c['fuel']*self.cfg.get('fuel_k',.0007))
             fatigue=1-max(0,e.get('energy',100)-e.get('energy_cost',0)*min(1,max(0,old)/(self.cfg['laps']*L)))/100
             target*=(1-.08*fatigue)*(1+.08*(e.get('front_wing_wear',0)-c['wing']))
-            upcoming=P['speeds'][int((frac+.012)%1*len(P['speeds']))]
+            upcoming=profile_speed(P['speeds'], (frac+.012)%1, self.cfg.get('interpolate_speed'))
             target*=skill_speed(e,base,upcoming,water_at(self.cfg,t),t,old,L,fatigue)
             if neutral and (self.flag=='green' or c['e']['id']==self.leader):target=min(target,SC_SPEED)   # only the leader sets the pace; the others close up on the car ahead
             if self.flag=='red' and c['hold'] is not None:target=min(target,22.22,math.sqrt(2*9*max(0,c['hold']-old)))

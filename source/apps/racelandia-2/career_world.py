@@ -12,8 +12,12 @@ LEVELS = (3, 2, 1)
 GRID = 10
 SEASON = 20
 FORMATION = 10
+# Division 1 gets its first two teams after the sixth formation race.
+FIRST_ALL_DIVISIONS_WEEK = 7
 START_PRICE = 150_000
-INCREMENT = 5_000
+INCREMENT = 10_000
+PRICE_ROUNDING = 5_000
+ACTIVITY_KEEP = 7 * DAY
 CLOSING_WINDOW = 600
 AUCTION_LENGTH = 3 * DAY
 PHASES = ('practice', 'qualifying', 'race')
@@ -32,6 +36,60 @@ def schema(conn):
         'CREATE TABLE IF NOT EXISTS career_world '
         '(player_id TEXT PRIMARY KEY, state TEXT NOT NULL)'
     )
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS career_activity ('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT, player_id TEXT NOT NULL, '
+        'at REAL NOT NULL, team TEXT NOT NULL, kind TEXT NOT NULL, details TEXT NOT NULL)'
+    )
+    conn.execute('CREATE INDEX IF NOT EXISTS career_activity_time ON career_activity(player_id, at, id)')
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS career_activity_read ('
+        'player_id TEXT PRIMARY KEY, last_id INTEGER NOT NULL)'
+    )
+
+
+def activity(conn, d, world, team_id, at, kind, **details):
+    conn.execute(
+        'INSERT INTO career_activity (player_id, at, team, kind, details) VALUES (?, ?, ?, ?, ?)',
+        (d['player_id'], at, _team_name(d, world, team_id), kind, json.dumps(details))
+    )
+
+
+def human_activity(conn, pid, at, kind, **details):
+    row = conn.execute('SELECT player_id, team_name FROM driver WHERE player_id=?', (pid,)).fetchone()
+    activity(conn, row, None, HUMAN, at, kind, **details)
+
+
+def expire_activity(conn, pid, now):
+    conn.execute('DELETE FROM career_activity WHERE player_id=? AND at<?', (pid, now - ACTIVITY_KEEP))
+
+
+def _activity_cursor(conn, pid):
+    row = conn.execute('SELECT last_id FROM career_activity_read WHERE player_id=?', (pid,)).fetchone()
+    return row['last_id'] if row else 0
+
+
+def unread_activity(conn, pid, now):
+    return conn.execute(
+        'SELECT COUNT(*) FROM career_activity WHERE player_id=? AND at>=? AND id>?',
+        (pid, now - ACTIVITY_KEEP, _activity_cursor(conn, pid))
+    ).fetchone()[0]
+
+
+def read_activity(conn, pid, now):
+    cursor = _activity_cursor(conn, pid)
+    rows = conn.execute(
+        'SELECT id, at, team, kind, details FROM career_activity WHERE player_id=? AND at>=? ORDER BY at DESC, id DESC',
+        (pid, now - ACTIVITY_KEEP)
+    ).fetchall()
+    last_id = max((row['id'] for row in rows), default=cursor)
+    if last_id > cursor:
+        conn.execute(
+            'INSERT INTO career_activity_read VALUES (?, ?) '
+            'ON CONFLICT(player_id) DO UPDATE SET last_id=excluded.last_id', (pid, last_id)
+        )
+    return [dict(id=row['id'], at=row['at'], team=row['team'], kind=row['kind'],
+                 unread=row['id'] > cursor, details=json.loads(row['details'])) for row in rows]
 
 
 def load(conn, pid):
@@ -155,6 +213,19 @@ def _bid_history(d, world, listing):
     return [dict(team=_team_name(d, world, listing['bidder']), amount=listing['bid'], at=None)]
 
 
+def _human_bid(d, world, listing):
+    if 'human_bid' in listing:
+        return listing['human_bid']
+    if listing['bidder'] == HUMAN:
+        return True
+    name = _team_name(d, world, HUMAN)
+    return any(bid['team'] == name for bid in _bid_history(d, world, listing))
+
+
+def _activity_person(pilot):
+    return dict(name=pilot['name'], name_identity=pilot.get('name_identity'))
+
+
 def bid(conn, d, world, team_id, listing, amount, at):
     if listing is None or listing['closed'] or at >= listing['ends'] or team_id == listing['seller']:
         return 'offer'
@@ -175,10 +246,12 @@ def bid(conn, d, world, team_id, listing, amount, at):
     _money(conn, d, world, team_id, -held, 'driver_recruitment', listing['pilot']['name'])
     near_close = listing['ends'] - at <= CLOSING_WINDOW
     bids = _bid_history(d, world, listing)
+    listing['human_bid'] = team_id == HUMAN or _human_bid(d, world, listing)
     bids.append(dict(team=_team_name(d, world, team_id), amount=amount, at=at))
     listing['bids'] = bids
     listing.update(bidder=team_id, bid=amount, ends=max(listing['ends'], at + CLOSING_WINDOW))
     listing.pop('response_at', None)
+    activity(conn, d, world, team_id, at, 'bid', person=_activity_person(listing['pilot']), amount=amount)
     if team_id == HUMAN:
         reaction = rng(world, 'auction', listing['id'], amount)
         if near_close:
@@ -240,12 +313,16 @@ def _finish_initial(conn, d, world, at):
     for item in starters:
         buyer = item['bidder'] or free.pop()
         _receive(conn, d, world, buyer, item['pilot'], settled_at)
-        _record_sale(world, item, buyer, settled_at)
+        _record_sale(conn, d, world, item, buyer, settled_at)
         del world['auctions'][item['id']]
     world['initial_done'] = True
 
 
-def _record_sale(world, listing, buyer, at):
+def _record_sale(conn, d, world, listing, buyer, at):
+    details = dict(person=_activity_person(listing['pilot']), amount=listing['bid'] or listing['price'])
+    activity(conn, d, world, buyer, at, 'bought', **details)
+    if listing['seller']:
+        activity(conn, d, world, listing['seller'], at, 'sold', **details)
     if buyer == HUMAN or listing['seller'] == HUMAN:
         world['log'].append(dict(name=listing['pilot']['name'], name_identity=listing['pilot']['name_identity'],
                                  bought=buyer == HUMAN, price=listing['bid'] or listing['price'], at=at))
@@ -278,7 +355,7 @@ def settle_auctions(conn, d, world, at):
                 team['senior'] = [p for p in team['senior'] if p['id'] != pilot['id']]
             _receive(conn, d, world, buyer, pilot, item['ends'])
             _money(conn, d, world, seller, item['bid'], 'driver_sale', pilot['name'])
-            _record_sale(world, item, buyer, item['ends'])
+            _record_sale(conn, d, world, item, buyer, item['ends'])
         del world['auctions'][item['id']]
     _finish_initial(conn, d, world, at)
 
@@ -297,6 +374,7 @@ def list_human(conn, d, world, ident, price, at):
         pilot = json.loads(row['profile'])
         pilot.update(id=ident, born_at=pilot['age_origin'])
         world['auctions'][ident] = auction(ident, pilot, HUMAN, price, at)
+        activity(conn, d, world, HUMAN, at, 'listed', person=_activity_person(pilot), amount=price)
         return None
 
     academy = conn.execute('SELECT roster FROM academy WHERE player_id=?', (d['player_id'],)).fetchone()
@@ -309,6 +387,7 @@ def list_human(conn, d, world, ident, price, at):
         return 'academy_age'
     pilot = dict(junior, age=17 + int((at - graduation) / year), born_at=graduation, age_origin=graduation)
     world['auctions'][ident] = dict(auction(ident, pilot, HUMAN, price, at), academy=True)
+    activity(conn, d, world, HUMAN, at, 'listed', person=_activity_person(pilot), amount=price)
     return None
 
 
@@ -374,21 +453,28 @@ def _garage(team):
 
 def _grow_bot(conn, d, world, team_id, team, at, day):
     rnd = rng(world, 'team', team_id, day)
+    def record(kind, **details):
+        activity(conn, d, world, team_id, at, kind, **details)
+
     salary = sum(D['team'].salary(p) for p in team['senior'])
     salary += 4800 + sum(team[role] * 25 for role in ('scout', 'coach', 'mechanic'))
     if not team.get('sponsor') or team['sponsor']['until'] <= at:
         team['sponsor'] = dict(daily=rnd.choice((16000, 22000, 30000)), until=at+30*DAY)
+        record('sponsor')
     team['balance'] += team['sponsor']['daily'] - salary
     if not team.get('home') and team['balance'] >= 550000:
         team['home'] = True
         team['balance'] -= 500000
+        record('circuit')
     if day // 7 != team['scouting_week'] and len(team['juniors']) < 20:
         team['scouting_week'] = day // 7
         people = D['name_source'].generate(country=team['country'], count=4, rng=rnd)
         cap = max(D['specialists'].NO_SCOUT_CAP, team['scout'])
         options = [new_pilot(f"{world['seed']}-junior-{team_id}-{day}-{i}", p, rnd, junior=True, cap=cap, now=at)
                    for i, p in enumerate(people)]
-        team['juniors'].append(max(options, key=lambda p: sum(p['potential'].values())))
+        signed = max(options, key=lambda p: sum(p['potential'].values()))
+        team['juniors'].append(signed)
+        record('academy_sign', person=_activity_person(signed))
     year = D['AGE_YEAR_SECONDS']
     for pilot in list(team['juniors']):
         graduation = pilot['born_at'] + (17 - pilot['age']) * year
@@ -396,6 +482,7 @@ def _grow_bot(conn, d, world, team_id, team, at, day):
             pilot.update(age=17, born_at=graduation)
             team['senior'].append(pilot)
             team['juniors'].remove(pilot)
+            record('academy_graduate', person=_activity_person(pilot))
     if team.get('home') and team['juniors']:
         kart = D['kart']
         previous_day = world['started'] + world.get('day', 0) * DAY
@@ -404,6 +491,7 @@ def _grow_bot(conn, d, world, team_id, team, at, day):
         if starts and rnd.random() < .9:
             starts -= 1
             _bot_kart(team, rnd)
+            record('kart')
         team['kart_starts'] = starts
     for pilot in team['senior']:
         origin = pilot.get('age_origin', pilot['born_at'])
@@ -415,26 +503,38 @@ def _grow_bot(conn, d, world, team_id, team, at, day):
                 pilot['skills'][key] = max(25, pilot['skills'][key] - loss)
                 pilot['potential'][key] = max(25, pilot['potential'][key] - loss)
         pilot.update(age=int(age), age_origin=origin, age_checked=at)
-    for pilot in sorted(team['senior'], key=overall, reverse=True)[:2]:
+    trainees = sorted(team['senior'], key=overall, reverse=True)[:2]
+    for pilot in trainees:
         for key in rnd.sample(D['SKILLS'], k=3):
             value = pilot['skills'][key]
             pilot['skills'][key] = round(max(25, min(100, value + rnd.uniform(-.12, .85) + team['coach'] / 100)), 3)
+    if trainees:
+        record('training')
     if team['balance'] >= 250_000:
         car = rnd.choice(_garage(team))
         role = rnd.choice(('scout', 'coach', 'mechanic', 'crew', 'car', 'engine', 'repair'))
         if role in ('scout', 'coach', 'mechanic') and team[role] == 0:
             team[role] = rnd.randint(30, 55)
             team['balance'] -= 100_000
+            record('hire', role=role)
         elif role == 'car':
+            if car['level'] < 100:
+                record('upgrade')
             car['level'] = min(100, car['level'] + 1)
             team['balance'] -= 75000
         elif role == 'engine':
+            if car['engine'] < 20:
+                record('upgrade_part', part='engine')
             car['engine'] = min(20, car['engine'] + .25)
             team['balance'] -= 50000
         elif role == 'repair':
+            if car['wear'] > 0:
+                record('repair')
             team['balance'] -= int(car['wear'] * 380000)
             car['wear'] = 0
         else:
+            if team[role] < 100 and not trainees:
+                record('training')
             team[role] = min(100, team[role] + rnd.uniform(.1, .6))
 
 
@@ -446,9 +546,11 @@ def _bot_market(conn, d, world, team_id, team, at, day):
             surplus = min(available, key=overall)
             if overall(surplus) < 33 and rnd.random() < .20:
                 team['senior'].remove(surplus)
+                activity(conn, d, world, team_id, at, 'dismiss_pilot', person=_activity_person(surplus))
             else:
-                price = round(max(45_000, overall(surplus) ** 2 * 50) / INCREMENT) * INCREMENT
+                price = round(max(45_000, overall(surplus) ** 2 * 50) / PRICE_ROUNDING) * PRICE_ROUNDING
                 world['auctions'][surplus['id']] = auction(surplus['id'], surplus, team_id, price, at)
+                activity(conn, d, world, team_id, at, 'listed', person=_activity_person(surplus), amount=price)
     _bot_bid(conn, d, world, team_id, team, rnd, at)
 
 
@@ -517,17 +619,51 @@ def _promote(conn, d, world, week, weekend):
 
 def _calendar(world, d, week):
     block = 0 if week <= FORMATION else (week - FORMATION - 1) // SEASON + 1
-    if world.get('calendar_block') == block:
-        if d.get('own') and D['tracks'].OWN not in world['calendar']:
-            index = rng(world, 'late home', block).randrange(round_of(week) - 1, len(world['calendar']))
-            world['calendar'][index] = D['tracks'].OWN
-        return
-    venues = sorted(D['tracks'].official())
-    size = SEASON if block else FORMATION
-    calendar = rng(world, 'calendar', block).sample(venues, size)
-    if d.get('own'):
-        calendar[rng(world, 'home', block).randrange(size)] = D['tracks'].OWN
-    world.update(calendar_block=block, calendar=calendar)
+    new = world.get('calendar_block') != block
+    if new:
+        venues = sorted(D['tracks'].official())
+        size = SEASON if block else FORMATION
+        world.update(calendar_block=block, calendar=rng(world, 'calendar', block).sample(venues, size))
+        world.pop('relocated_rounds', None)
+
+    calendar = world['calendar']
+    tracks = D['tracks']
+    home = tracks.OWN
+    weekend = world.get('weekend')
+    first_unopened = round_of(week) - 1 + int(bool(weekend and weekend['week'] == week))
+    if not d.get('own'):
+        for index in range(first_unopened, len(calendar)):
+            if calendar[index] == home:
+                _replace_home(world, index)
+                new = True
+        return new
+
+    first_eligible = 0 if block else FIRST_ALL_DIVISIONS_WEEK - 1
+    if home in calendar[first_eligible:]:
+        return new
+
+    start = max(first_unopened, first_eligible)
+    if start >= len(calendar):
+        return new
+
+    index = rng(world, 'home', block).randrange(start, len(calendar))
+    if home in calendar[first_unopened:start]:
+        calendar[calendar.index(home, first_unopened, start)] = calendar[index]
+    calendar[index] = home
+    return True
+
+
+def _replace_home(world, index):
+    calendar = world['calendar']
+    available = sorted(set(D['tracks'].official()) - set(calendar))
+    track = rng(world, 'home replacement', world['calendar_block'], index).choice(available)
+    calendar[index] = track
+    world.setdefault('relocated_rounds', {})[str(index + 1)] = track
+
+
+def _relocated(world, weekend):
+    round_no = str(round_of(weekend['week']))
+    return world.get('relocated_rounds', {}).get(round_no) == weekend['track']
 
 
 def round_of(week):
@@ -603,8 +739,6 @@ def _open_weekend(conn, d, world, week):
             _move(world, team_id, LEVELS[0])
     _calendar(world, d, week)
     track = world['calendar'][round_of(week) - 1]
-    if track == D['tracks'].OWN and not d.get('own'):
-        track = sorted(D['tracks'].official())[0]
     circuit = D['track_of'](d, track)
     members = {str(level): _members(world, level) for level in LEVELS}
     world['weekend'] = dict(week=week, track=track, phase=0, members=members,
@@ -612,7 +746,27 @@ def _open_weekend(conn, d, world, week):
                             rosters={key: _roster(conn, d, world, value) for key, value in members.items()})
 
 
-def _end_phase(conn, d, world, phase):
+def home_circuit_locked(world):
+    weekend = world.get('weekend') if world else None
+    return bool(weekend and weekend['track'] == D['tracks'].OWN)
+
+
+def refresh_calendar(world, d):
+    return _calendar(world, d, world['event'] // 4 + 1)
+
+
+def _pay_relocated_trip(conn, d, world, weekend, rows):
+    if (weekend.get('human_race') or not _relocated(world, weekend)
+            or not any(row['owner'] == HUMAN for row in rows)):
+        return
+    stored = conn.execute('SELECT state FROM division_season WHERE player_id=?', (d['player_id'],)).fetchone()
+    state = json.loads(stored['state']) if stored else {}
+    if state.get('league_week') == weekend['week'] and state.get('trip_paid'):
+        return
+    _money(conn, d, world, HUMAN, -D['weekend_trip_fee'](d, weekend['track']), 'session')
+
+
+def _end_phase(conn, d, world, phase, at):
     weekend = world['weekend']
     week = weekend['week']
     key = PHASES[phase]
@@ -626,6 +780,9 @@ def _end_phase(conn, d, world, phase):
         field = weekend['fields'][str(level)]
         if key not in field:
             field[key] = _scores(world, weekend, level, key)
+        for owner in dict.fromkeys(row['owner'] for row in field[key] if row['owner']):
+            if owner != HUMAN or (key == 'race' and not weekend.get('human_race')):
+                activity(conn, d, world, owner, at, 'session', phase=key, track=weekend['track'])
 
         if phase == 0 and level == human_level:
             stored = conn.execute('SELECT state FROM division_season WHERE player_id=?', (d['player_id'],)).fetchone()
@@ -643,6 +800,8 @@ def _end_phase(conn, d, world, phase):
                     field[key].sort(key=lambda row: row['time'])
         if phase == 2:
             rows = field[key]
+            if level == human_level:
+                _pay_relocated_trip(conn, d, world, weekend, rows)
             roster = {p['id']: p for p in weekend['rosters'][str(level)]}
             for position, row in enumerate(rows):
                 points = row.get('points', D['season'].POINTS[position] if position < len(D['season'].POINTS) else 0)
@@ -709,7 +868,7 @@ def advance(conn, d, world, now):
     # Older careers completed all their bot actions together at the end of each day.
     turn = world.get('bot_turn', world.get('day', 0) * turns_per_day)
     scheduled_day = 0
-    changed = False
+    changed = refresh_calendar(world, d)
     while True:
         event = world['event']
         bot_at = float('inf')
@@ -746,7 +905,7 @@ def advance(conn, d, world, now):
             if event % 4 == 0:
                 _open_weekend(conn, d, world, event // 4 + 1)
             else:
-                _end_phase(conn, d, world, event % 4 - 1)
+                _end_phase(conn, d, world, event % 4 - 1, at)
             world['event'] += 1
         changed = True
     if any(not item['closed'] and item['ends'] <= now for item in world['auctions'].values()):
@@ -754,6 +913,7 @@ def advance(conn, d, world, now):
         changed = True
     if changed:
         save(conn, d['player_id'], world)
+    expire_activity(conn, d['player_id'], now)
     return world
 
 
@@ -770,6 +930,7 @@ def public_market(conn, d, world, now):
                              skills=pilot['skills'], character=pilot.get('character', {}),
                              minimum=minimum(a), ends=a['ends'],
                              mine=a['seller'] == HUMAN, leading=a['bidder'] == HUMAN,
+                             tracked=_human_bid(d, world, a),
                              leader=_team_name(d, world, a['bidder']) if a['bidder'] else None,
                              bids=_bid_history(d, world, a),
                              closed=a['closed'], bid=a['bid'], price=a['price']))
@@ -797,6 +958,7 @@ def public_league(d, world):
                 season=0 if week <= FORMATION else (week - FORMATION - 1) // SEASON + 1,
                 friday=_event_at(world, (week - 1) * 4), phase_until=_event_at(world, world['event']),
                 phase=PHASES[weekend['phase']] if weekend else None,
+                home_circuit_locked=home_circuit_locked(world),
                 division=world['teams'][HUMAN]['division'],
                 calendar=calendar, results=world['results'][-SEASON:],
                 drivers=sorted((p for p in world.get('driver_points', {}).values()
@@ -830,8 +992,10 @@ def session_state(conn, d, world, cached):
                   points={}, wins={}, grid=[], results=[], league_week=week)
              if new else cached)
     old_phase = state.get('league_phase')
+    calendar_changed = state.get('calendar') != calendar
+    state['calendar'] = calendar
     if new or old_phase != phase:
-        state.update(league_phase=phase, calendar=calendar, entered=bool(level and weekend),
+        state.update(league_phase=phase, entered=bool(level and weekend),
                      roster=[row for row in weekend['rosters'][str(level)] if row['owner'] != HUMAN]
                      if level and weekend else [])
         season._round_slots(state)
@@ -851,7 +1015,8 @@ def session_state(conn, d, world, cached):
             if phase == 2:
                 field = weekend['fields'][str(level)]['qualifying']
                 state['grid'] = [dict(row, id=aliases.get(row['id'], row['id'])) for row in field]
-        D['season'].save(conn, d['player_id'], state)
+    if new or old_phase != phase or calendar_changed:
+        season.save(conn, d['player_id'], state)
     return state
 
 

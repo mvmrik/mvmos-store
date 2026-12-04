@@ -41,6 +41,57 @@ function noise(ctx, w, h, base, amp, n, seed) {
   }
 }
 
+function pointSegmentDistance2(x, y, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const length2 = dx * dx + dy * dy;
+  const t = length2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length2)) : 0;
+  return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2;
+}
+
+function segmentsTooClose(ax, ay, bx, by, cx, cy, dx, dy, clearance2) {
+  const cross = (px, py, qx, qy, x, y) => (qx - px) * (y - py) - (qy - py) * (x - px);
+  const a = cross(ax, ay, bx, by, cx, cy), b = cross(ax, ay, bx, by, dx, dy);
+  const c = cross(cx, cy, dx, dy, ax, ay), d = cross(cx, cy, dx, dy, bx, by);
+  return (a * b < 0 && c * d < 0)
+    || pointSegmentDistance2(ax, ay, cx, cy, dx, dy) < clearance2
+    || pointSegmentDistance2(bx, by, cx, cy, dx, dy) < clearance2
+    || pointSegmentDistance2(cx, cy, ax, ay, bx, by) < clearance2
+    || pointSegmentDistance2(dx, dy, ax, ay, bx, by) < clearance2;
+}
+
+function roadClearance(track) {
+  // Index the complete centre lines so nearby parts of the same corner and other
+  // stretches are checked alike. The margins also keep the kerbs and walls apart.
+  const cells = new Map(), cellSize = 32;
+  const cell = value => Math.floor(value / cellSize);
+  const key = (x, y) => x + ',' + y;
+  const index = (line, start, end, clearance) => {
+    for (let i = start; i < end; i++) {
+      const a = i % track.N, b = (i + 1) % track.N;
+      const ax = line.x[a], ay = line.y[a], bx = line.x[b], by = line.y[b];
+      const segment = [ax, ay, bx, by, clearance * clearance];
+      for (let x = cell(Math.min(ax, bx) - clearance); x <= cell(Math.max(ax, bx) + clearance); x++) {
+        for (let y = cell(Math.min(ay, by) - clearance); y <= cell(Math.max(ay, by) + clearance); y++) {
+          const id = key(x, y);
+          if (!cells.has(id)) cells.set(id, []);
+          cells.get(id).push(segment);
+        }
+      }
+    }
+  };
+  index(track, 0, track.N, track.half + 1.5);
+  index(track.pit.line, track.pit.inA, track.N + track.pit.outB - 1, track.pit.halfWidth + 0.3);
+  return (ax, ay, bx, by) => {
+    for (let x = cell(Math.min(ax, bx)); x <= cell(Math.max(ax, bx)); x++) {
+      for (let y = cell(Math.min(ay, by)); y <= cell(Math.max(ay, by)); y++) {
+        const segments = cells.get(key(x, y));
+        if (segments?.some(s => segmentsTooClose(ax, ay, bx, by, ...s))) return false;
+      }
+    }
+    return true;
+  };
+}
+
 // Geometry is built once per view. Static surfaces are merged by material;
 // steering, tyre rotation and the driver remain separate articulated parts.
 function carFactory(THREE, low, kart = false) {
@@ -102,16 +153,28 @@ function carFactory(THREE, low, kart = false) {
     for (const [part, material] of Object.entries(colors)) material.userData = {paintZone:part, baseColor:material.color.getHex()};
     const metal = keep(new THREE.MeshStandardMaterial({color:0x434752, roughness:.38, metalness:.7}));
     const black = keep(new THREE.MeshStandardMaterial({color:0x15181c, roughness:.82}));
-    const visor = keep(new THREE.MeshStandardMaterial({color:0x1a292f, roughness:.24, metalness:.45}));
+    const visor = keep(new THREE.MeshStandardMaterial({color:0x253a48, roughness:.2, metalness:.35}));
+    const suit = keep(new THREE.MeshStandardMaterial({color:0x354968, roughness:.84}));
+    const sleeve = keep(new THREE.MeshStandardMaterial({color:0x677e99, roughness:.78}));
+    const trim = keep(new THREE.MeshStandardMaterial({color:0xd9e1eb, roughness:.6}));
     const shell = (geo, mat, x, y, z, parent = g) => {
       const mesh = new THREE.Mesh(keep(geo), mat);
       mesh.position.set(x,y,z); mesh.castShadow = !low; mesh.receiveShadow = true; parent.add(mesh);
       return mesh;
     };
-    const blob = (mat, x,y,z, a,b,c) => {
-      const mesh = shell(new THREE.SphereGeometry(1, radial, 10), mat, x,y,z);
+    const rounded = keep(new THREE.SphereGeometry(1, radial, 10));
+    const blob = (mat, x,y,z, a,b,c, parent = g) => {
+      const mesh = new THREE.Mesh(rounded, mat);
+      mesh.position.set(x,y,z); mesh.castShadow = !low; mesh.receiveShadow = true; parent.add(mesh);
       mesh.scale.set(a,b,c);
       return mesh;
+    };
+    const up = new THREE.Vector3(0, 1, 0);
+    const limb = (mat, start, end, depth, width) => {
+      const direction = end.clone().sub(start);
+      const mid = start.clone().lerp(end, .5);
+      const mesh = blob(mat, mid.x, mid.y, mid.z, depth, direction.length() / 2 + depth * .65, width);
+      mesh.quaternion.setFromUnitVectors(up, direction.normalize());
     };
     blob(black, 0,.145,0,1.26,.105,.48);
     blob(colors.body,.98,.275,0,.47,.16,.52);
@@ -122,14 +185,64 @@ function carFactory(THREE, low, kart = false) {
     }
     blob(black,-1.03,.22,0,.16,.09,.63);
     shell(new THREE.BoxGeometry(.37,.27,.25), metal,-.64,.34,.36);
-    blob(black,-.31,.38,0,.32,.28,.24);
-    blob(colors.accents,-.15,.52,0,.27,.32,.22);
+    // The driver's weight rests on the seat, with knees raised and feet in the pedal box.
+    blob(black,-.27,.28,0,.32,.09,.26);
+    blob(black,-.51,.44,0,.10,.27,.25).rotation.z = .34;
+    blob(suit,-.26,.34,0,.23,.11,.21);
+    blob(suit,-.34,.495,0,.135,.205,.226).rotation.z = .26;
+    blob(sleeve,-.36,.62,0,.126,.112,.235).rotation.z = .19;
+    blob(black,-.34,.691,0,.10,.065,.113);
+
+    const steering = new THREE.Group();
+    steering.position.set(.40,.575,0);
+    steering.rotation.z = .28;
+    g.add(steering);
+    const rim = new THREE.TorusGeometry(.164,.019,8,radial);
+    rim.rotateY(Math.PI / 2);
+    shell(rim,black,0,0,0,steering);
+    const hub = shell(new THREE.CylinderGeometry(.047,.048,.062,10),metal,0,0,0,steering);
+    hub.rotation.z = Math.PI / 2;
+    shell(new THREE.BoxGeometry(.027,.025,.291),metal,0,.014,0,steering);
+    shell(new THREE.BoxGeometry(.027,.13,.025),metal,0,-.076,0,steering);
+    const column = shell(new THREE.CylinderGeometry(.019,.024,.35,8),metal,.535,.462,0);
+    column.rotation.z = .84;
+
+    for (const side of [-1,1]) {
+      const hip = new THREE.Vector3(-.25,.331,side*.116);
+      const knee = new THREE.Vector3(.18,.413,side*.142);
+      const ankle = new THREE.Vector3(.635,.245,side*.146);
+      limb(suit,hip,knee,.085,.097);
+      limb(suit,knee,ankle,.062,.074);
+      blob(black,.704,.229,side*.146,.122,.058,.068).rotation.z = .18;
+
+      const shoulder = new THREE.Vector3(-.355,.613,side*.193);
+      const elbow = new THREE.Vector3(-.047,.475,side*.247);
+      const grip = new THREE.Vector3(0,.035,side*.16);
+      const hand = grip.clone().applyQuaternion(steering.quaternion).add(steering.position);
+      limb(sleeve,shoulder,elbow,.067,.071);
+      limb(suit,elbow,hand.clone().lerp(elbow,.11),.056,.058);
+      const cuff = hand.clone().lerp(elbow,.145);
+      blob(trim,cuff.x,cuff.y,cuff.z,.038,.049,.049).rotation.z = .2;
+      blob(black,grip.x,grip.y,grip.z,.041,.066,.044,steering).rotation.x = -side*.29;
+      blob(black,.027,grip.y+.024,side*.128,.024,.035,.027,steering);
+    }
+
+    // A shaped chin bar, visor seal and recessed wraparound visor form the helmet.
     const helmet = new THREE.Group();
-    helmet.add(blob(colors.helmet,-.085,.84,0,.185,.205,.168), blob(visor,.031,.86,0,.105,.079,.153));
+    helmet.position.set(-.315,.827,0);
+    helmet.rotation.z = -.12;
+    blob(colors.helmet,-.016,.005,0,.156,.174,.146,helmet);
+    blob(colors.helmet,.045,-.081,0,.127,.077,.124,helmet);
+    blob(black,-.012,-.127,0,.118,.026,.116,helmet);
+    const shield = (material, scale, sweep, top, height) => {
+      const lens = shell(new THREE.SphereGeometry(1,radial,8,Math.PI-sweep,2*sweep,top,height),material,-.016,.005,0,helmet);
+      lens.scale.set(.159*scale,.176*scale,.148*scale);
+    };
+    shield(black,1,1.30,1.19,.54);
+    shield(visor,1.012,1.23,1.225,.465);
+    for (const side of [-1,1]) blob(metal,.016,-.016,side*.143,.023,.023,.007,helmet);
     g.add(helmet);
     const halo = new THREE.Group(); g.add(halo);
-    const steering = shell(new THREE.TorusGeometry(.117,.023,8,24), black,.46,.575,0);
-    steering.rotation.y = Math.PI*.36;
     const axle = shell(new THREE.CylinderGeometry(.036,.036,1.22,10), metal,-.75,.221,0);
     axle.rotation.x = Math.PI / 2;
     for (const axleX of [.79,-.75]) for (const side of [-1,1]) {
@@ -545,39 +658,35 @@ export function createView(THREE, host, T, opts) {
     const w = Math.max(0, Math.min(1, Math.min(kk - a0, a1 - kk) / ramp));
     return 16 * (0.5 - 0.5 * Math.cos(Math.PI * w));
   };
-  // A wall must not stand on the tarmac of another stretch of the circuit, or across the pit lane: where
-  // it would, it is left out. wallOk[side][k] says whether the wall point beside index k may be built.
-  const wallOff = (k, sg) => hw + T.runoff + (sg < 0 ? pitStep(k) : 0);
-  const wallOk = {};
-  for (const sg of [-1, 1]) {
-    const ok = new Uint8Array(N).fill(1), PL = T.pit.line, ps = [];
-    for (let k = T.pit.inA; k < N + T.pit.outB; k++) ps.push(k % N);
-    for (let k = 0; k < N; k++) {
-      const o = wallOff(k, sg), x = T.x[k] + T.nx[k] * o * sg, y = T.y[k] + T.ny[k] * o * sg;
-      for (let j = 0; j < N && ok[k]; j += 2) {
-        const d = Math.abs(j - k), arc = Math.min(d, N - d) * T.ds;
-        if (arc >= 120 && Math.hypot(T.x[j] - x, T.y[j] - y) < hw + 1.5) ok[k] = 0;
-      }
-      for (let n = 0; n < ps.length && ok[k]; n += 2) {
-        const i = ps[n], d = Math.abs(i - k), arc = Math.min(d, N - d) * T.ds;
-        if (arc >= 60 && Math.hypot(PL.x[i] - x, PL.y[i] - y) < 6) ok[k] = 0;
-      }
-    }
-    wallOk[sg] = ok;
+  const isOffRoad = roadClearance(T);
+  const wallOff = (k, side) => hw + T.runoff + (side < 0 ? pitStep(k) : 0);
+  const barrier = new Map();
+  for (const side of [-1, 1]) {
+    const points = extra => Array.from({ length: N }, (_, k) => {
+      const offset = side * (wallOff(k, side) + extra);
+      return [T.x[k] + T.nx[k] * offset, T.y[k] + T.ny[k] * offset];
+    });
+    const wall = points(0), fence = points(.25);
+    const safe = wall.map((point, i) => isOffRoad(...point, ...wall[(i + 1) % N]));
+    barrier.set(side, { wall, fence, safe });
   }
   // walls at the end of the run-off
-  { const off = hw + T.runoff;
-    const wallTex = canvasTex(THREE, 128, 64, (c, w, h) => { c.fillStyle = '#e9e9e9'; c.fillRect(0, 0, w, h); c.fillStyle = '#c8202f'; c.fillRect(0, h * 0.35, w, h * 0.3); c.fillStyle = '#1b1b1b'; c.fillRect(0, h * 0.9, w, h * 0.1); });
+  { const wallTex = canvasTex(THREE, 128, 64, (c, w, h) => { c.fillStyle = '#e9e9e9'; c.fillRect(0, 0, w, h); c.fillStyle = '#c8202f'; c.fillRect(0, h * 0.35, w, h * 0.3); c.fillStyle = '#1b1b1b'; c.fillRect(0, h * 0.9, w, h * 0.1); });
     wallTex.repeat.set(1, 1);
     for (const sg of [-1, 1]) {
       const pos = [], uv = [], idx = [];
+      const { wall, safe } = barrier.get(sg);
       for (let i = 0; i <= N; i++) {
-        const k = i % N;
-        // on the pit side the wall steps back, smoothly, so the pit lane and the garages stand inside it
-        const o = wallOff(k, sg);
-        const x = T.x[k] + T.nx[k] * o * sg, z = -(T.y[k] + T.ny[k] * o * sg); pos.push(x, 0, z, x, 1.3, z); uv.push(i * T.ds / 12, 0, i * T.ds / 12, 1);
+        const [x, y] = wall[i % N];
+        pos.push(x, 0, -y, x, 1.3, -y);
+        uv.push(i * T.ds / 12, 0, i * T.ds / 12, 1);
       }
-      for (let i = 0; i < N; i++) { if (!wallOk[sg][i % N] || !wallOk[sg][(i + 1) % N]) continue; const o = i * 2; if (sg > 0) idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); else idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
+      for (let i = 0; i < N; i++) {
+        if (!safe[i]) continue;
+        const o = i * 2;
+        if (sg > 0) idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+        else idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
+      }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
       const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8, side: THREE.DoubleSide })); m.castShadow = !low; scene.add(m);
     } }
@@ -623,8 +732,11 @@ export function createView(THREE, host, T, opts) {
     const a0 = (P.inB - N) + 6, a1 = P.outA - 6;
     for (let k = a0; k <= a1; k += 2) {
       const i = ((k % N) + N) % N;
+      const x = T.x[i] - T.nx[i] * (hw + 1.9), y = T.y[i] - T.ny[i] * (hw + 1.9);
+      const dx = Math.cos(T.psi[i]) * 3.5, dy = Math.sin(T.psi[i]) * 3.5;
+      if (!isOffRoad(x - dx, y - dy, x + dx, y + dy)) continue;
       const w = new THREE.Mesh(new THREE.BoxGeometry(7, 1.0, 0.5), wallM);
-      w.position.set(T.x[i] + T.nx[i] * -(hw + 1.9), 0.5, -(T.y[i] + T.ny[i] * -(hw + 1.9))); w.rotation.y = T.psi[i]; scene.add(w);
+      w.position.set(x, 0.5, -y); w.rotation.y = T.psi[i]; scene.add(w);
     }
     const roofTrim=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xbac3cf,roughness:.5,metalness:.22}),20);
     const roofMatrix=new THREE.Matrix4();
@@ -803,13 +915,15 @@ export function createView(THREE, host, T, opts) {
   // Catch fencing and evenly spaced supports outside the concrete barriers.
   {
     const posts=[],wires=[];
-    for(const side of [-1,1]) for(let i=0;i<N;i+=5) {
-      if(!wallOk[side][i]||!wallOk[side][(i+5)%N])continue;
-      const off=(hw+T.runoff+.25+(side<0?pitStep(i):0))*side,x=T.x[i]+T.nx[i]*off,z=-(T.y[i]+T.ny[i]*off);
-      posts.push([x,z]);
-      const j=(i+5)%N,offJ=(hw+T.runoff+.25+(side<0?pitStep(j):0))*side,bx=T.x[j]+T.nx[j]*offJ,bz=-(T.y[j]+T.ny[j]*offJ);
-      for(const y of [1.6,2.1,2.6,3.1])wires.push(x,y,z,bx,y,bz);
-      wires.push(x,1.3,z,x,3.1,z);
+    for (const { fence, safe } of barrier.values()) for (let i = 0; i < N; i++) {
+      const a = fence[i], b = fence[(i + 1) % N];
+      if (!safe[i] || !isOffRoad(...a, ...b)) continue;
+      const [x, y] = a, [bx, by] = b;
+      for (const height of [1.6, 2.1, 2.6, 3.1]) wires.push(x, height, -y, bx, height, -by);
+      if (i % 5 === 0 || !safe[(i + N - 1) % N]) {
+        posts.push([x, -y]);
+        wires.push(x, 1.3, -y, x, 3.1, -y);
+      }
     }
     const mat=new THREE.MeshStandardMaterial({color:0x8d98a0,roughness:.6,metalness:.4});
     const mesh=new THREE.InstancedMesh(new THREE.CylinderGeometry(.045,.055,2.0,5),mat,posts.length),m=new THREE.Matrix4();

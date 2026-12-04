@@ -494,7 +494,7 @@ export class Run {
     const L0 = this.path;
     this.x = L0.x[i]; this.y = L0.y[i]; this.psi = L0.psi[i];
     this.u = 0; this.v = 0; this.r = 0; this.delta = 0;
-    this.thr = 0; this.brk = 0;
+    this.thr = this.driveDemand = 0; this.brk = 0;
     this.idx = i;                         // nearest racing-line index
     this.Tt = new Float64Array(4).fill(COMPOUNDS[o.compound].start);
     this.wear = new Float64Array(4);
@@ -700,7 +700,8 @@ export class Run {
     }
     // Warming the tyres calls for care in corners, not a speed limit on an
     // open straight that disappears at the timing line.
-    for (let i = 0; i < N; i++) if (!this._inCorner(i)) vlat[i] = Math.min(vTop, vlat[i] * Math.min(1, straightPace * 1.04));
+    const straightCap = Math.min(1, straightPace * 1.04);
+    for (let i = 0; i < N; i++) if (!this._inCorner(i)) vlat[i] = Math.min(vTop, vlat[i] * straightCap);
     const v = Float64Array.from(vlat);
     const ds = L.len / N;
     if (this.pitState) {
@@ -745,6 +746,7 @@ export class Run {
     }
     this.prof = v;
     this.profTop = vTop;
+    this.profStraight = vTop * straightCap;
     this.profAt = this.t;
     this.profMu = mu;
   }
@@ -855,7 +857,10 @@ export class Run {
       if (V > 12 && this.uSm > 1.12) this.feel = Math.max(0.75, this.feel - (this.uSm - 1.12) * 1.6 * gain * dt);
       else if (this.uSm < 1.12) this.feel = Math.min(1, this.feel + 0.1 * dt);
     }
-    let vt = lerp(this.prof[ja], this.prof[(ja + 1) % N], mix) * (1 - this.caution) * this.feel;
+    const plannedSpeed = lerp(this.prof[ja], this.prof[(ja + 1) % N], mix);
+    const gripConfidence = (1 - this.caution) * this.feel;
+    const unrestrictedSpeed = plannedSpeed * (1 - this.caution) * this.feel;
+    let vt = unrestrictedSpeed;
     const jb = (ja + 1) % N;
     const gradient = i => (this.prof[(i + 2) % N] ** 2 - this.prof[(i + N - 2) % N] ** 2) / (8 * lsi);
     let aff = lerp(gradient(ja), gradient(jb), mix);
@@ -916,7 +921,12 @@ export class Run {
     if (this.pitState === 'in' && !this.sub && this.pitPosition().p >= -1.5) { thr = 0; brk = 1; }
     if (pitLimit < .1) { thr = 0; brk = Math.max(brk, .7); }
     if (this.sub === 'dead') return [0, Math.max(brk, V > 10 ? 0.1 : 0.6), del];
-    return [thr, brk, del];
+    // On an unrestricted straight the pedal stays down. The longitudinal
+    // controller can still limit delivered torque near the speed envelope.
+    const openStraight = !startPhase && !this.pitState && brk === 0
+      && pitLimit >= unrestrictedSpeed && trafficCap >= unrestrictedSpeed && gripConfidence > .99
+      && plannedSpeed >= this.profStraight * .98 && Math.abs(L.kap[ja]) < 1 / 1200 && aff >= -.15;
+    return [thr, brk, del, openStraight ? 1 : thr];
   }
 
   _fDrive(V, thr, steady = false) {
@@ -970,14 +980,15 @@ export class Run {
     }
     const cmd = this.cmd || [0, 1, 0];
     // actuators with their own speed
-    const dthr = cmd[0] - this.thr; this.thr += clamp(dthr, -4 * dt, 2.5 * dt);
+    this.driveDemand += clamp(cmd[0] - this.driveDemand, -4 * dt, 2.5 * dt);
+    this.thr += clamp((cmd[3] ?? cmd[0]) - this.thr, -4 * dt, 2.5 * dt);
     const dbrk = cmd[1] - this.brk; this.brk += clamp(dbrk, -4 * dt, 6 * dt);
     const dstr = cmd[2] - this.delta; this.delta += clamp(dstr, -2.4 * dt, 2.4 * dt);
     if (this.state === 'grid') {
       if (this.t >= this.lightsOut && this.t < this.launchAt) { /* reacting */ }
       if (this.t >= this.launchAt) { this.state = 'going'; this.q.length = 0; this.cmd = [0.9, 0, 0]; }
     }
-    const thr = this.state === 'grid' ? 0 : this.thr;
+    const thr = this.state === 'grid' ? 0 : this.driveDemand;
     const brk = this.state === 'grid' ? 1 : this.brk;
 
     // ── aero
@@ -1233,7 +1244,7 @@ export class Run {
     this._timing(V);
     this.t += dt;
     this.recAcc += dt;
-    if (this.recAcc >= this.rec) { this.recAcc -= this.rec; this._record(V, thr, brk); }
+    if (this.recAcc >= this.rec) { this.recAcc -= this.rec; this._record(V, this.state === 'grid' ? 0 : this.thr, brk); }
   }
 
   _timing(V) {
@@ -1438,7 +1449,7 @@ export class Run {
     if (this.sub === 'towed') return;
     this.lapValid = false; this.sub = 'towed'; this.waiting = null;
     this.tow = { t:this.t,x:this.x,y:this.y,psi:this.psi,arrived:false };
-    this.u = 0; this.v = 0; this.r = 0; this.ax = 0; this.ay = 0; this.thr = 0; this.brk = 1;
+    this.u = 0; this.v = 0; this.r = 0; this.ax = 0; this.ay = 0; this.thr = this.driveDemand = 0; this.brk = 1;
     this.events.push({ t:this.t,type:'recovery',lap:this.lap });
   }
 
@@ -1471,12 +1482,12 @@ export class Run {
       const a=r.points[r.cursor],b=r.points[r.cursor+1],k=clamp((r.s-a.s)/Math.max(.001,b.s-a.s),0,1);
       this.x=a.x+(b.x-a.x)*k; this.y=a.y+(b.y-a.y)*k; this.psi=a.psi+wrap(b.psi-a.psi)*k;
       this.idx=a.idx; this.u=r.speed*r.direction; this.v=0; this.r=r.speed*a.curvature;
-      this.delta=clamp(Math.atan(CAR.L*a.curvature*r.direction),-.5,.5); this.thr=.15; this.brk=0;
+      this.delta=clamp(Math.atan(CAR.L*a.curvature*r.direction),-.5,.5); this.thr=this.driveDemand=.15; this.brk=0;
       this.lapValid=false; this.fuel=Math.max(0,this.fuel-.001*dt);
       this._timing(r.speed);
       if (r.s >= r.length-.01) {
         this.sub=null; this.spinT=0; this.stuck=0; this.q.length=0; this.cmd=[.3,0,0];
-        this.u=0; this.v=0; this.r=0; this.thr=0; this.brk=0;
+        this.u=0; this.v=0; this.r=0; this.thr=this.driveDemand=0; this.brk=0;
         this.events.push({t:this.t,type:'rejoined',lap:this.lap});
       }
     }
@@ -1499,7 +1510,7 @@ export class Run {
     this.q.length=0;this.cmd=[0,1,0];
     if(terminal){
       this.damage=Math.max(.85,this.damage);
-      this.u=0;this.v=0;this.r=0;this.thr=0;this.brk=1;this.ax=0;this.ay=0;this.sub='wreck';this._endRun('crash');return;
+      this.u=0;this.v=0;this.r=0;this.thr=this.driveDemand=0;this.brk=1;this.ax=0;this.ay=0;this.sub='wreck';this._endRun('crash');return;
     }
     // A race ends when outside assistance is necessary. Test and qualifying
     // sessions can recover a repairable car to the garage and send it out again.

@@ -11,6 +11,11 @@ export const SWAP_SECONDS={frontWing:4,rearWing:4,floor:10,suspension:10,brakes:
 export const serviceSeconds=service=>Object.keys(service||{}).reduce((a,p)=>a+(SWAP_SECONDS[p]??10),0);
 export function pitDuration(e,stops,tyres,wing,service){const table=e.pit_times,hasTable=table&&table.length;if(service&&Object.keys(service).length){if(!hasTable)return (tyres?2.8:.8)+serviceSeconds(service);const row=table[Math.min(stops,table.length-1)];return (tyres?row.tyre:.8)+serviceSeconds(service);}if(!hasTable)return (tyres?2.8:.8)+(wing?6:0);const row=table[Math.min(stops,table.length-1)];return tyres&&wing?row.both:tyres?row.tyre:row.repair;}
 const mod=(a,b)=>((a%b)+b)%b,round=(a,n=4)=>Math.round((a+Number.EPSILON)*10**n)/10**n;
+function profileSpeed(speeds, fraction, interpolate) {
+  const sample = fraction * speeds.length;
+  const i = Math.min(speeds.length - 1, Math.floor(sample));
+  return interpolate ? speeds[i] + (speeds[(i + 1) % speeds.length] - speeds[i]) * (sample - i) : speeds[i];
+}
 export function raceGap(leader,car,length){
   const distance=Math.max(0,leader.p-car.p);
   return {laps:Math.floor(distance/length+1e-9),seconds:distance/Math.max(20,leader.v)};
@@ -135,6 +140,7 @@ export class Race {
   constructor(cfg,commands=[]){
     this.cfg=cfg;this.commands=commands.slice();this.command_index=0;this.t=0;this.sc_until=0;this.safety_cars=[];this.triggered=new Set();this.done=false;this.events=[];this.contact_damage={};this.rolled=new Set();this.flag='green';this.sc_ref=0;this.red_at=0;this.leader=null;this.restart_p=0;this.tow_free_at=0;this.extra=0;this.red_flags=[];
     this.laps_by={};for(const e of cfg.entries)if(e.mine)this.laps_by[e.id]=[];this.player_laps=this.laps_by.player||[];this.length=cfg.profile.length;
+    this.profileTop = cfg.profile.speeds.reduce((top, speed) => Math.max(top, speed), 0);
     this.cars=cfg.entries.map(e=>({e,parts:{...(e.parts||{})},hold:null,clear_at:null,pen_due:0,stop_pen:0,stall_until:0,p:-8-e.grid*7,v:0,lane:e.grid%2===0?-1.4:1.4,pass_id:null,pass_lane:0,blue_for:null,yield_lane:0,defend_id:null,defend_lane:0,compound:e.compound,wear:e.wear0||0,request_set:null,request_tyres:true,request_wing:false,wing:e.front_wing_wear||0,wing_stops:[],fuel:e.fuel,pit:false,box:null,stop_until:0,serviced:false,request:null,stops:0,used:[e.compound],dnf:null,finish:null,penalty:0,lap_start:cfg.lights,sector_start:cfg.lights,sectors:[],lap_pit:false,laps:0}));
     this.by_id={};for(const c of this.cars)this.by_id[c.e.id]=c;
   }
@@ -257,7 +263,9 @@ export class Race {
     const modern=(this.cfg.traffic_version||0)>=2&&t>(this.cfg.traffic_from||0)+.00001;
     const boxes=!!this.cfg.pit_boxes,neutral=t<this.sc_until||this.flag!=='green',ordered=this.cars.slice().sort((a,b)=>(Math.round(b.p*1e6)-Math.round(a.p*1e6))||(a.e.grid-b.e.grid)),snapshot=new Map(this.cars.map(c=>[c.e.id,{id:c.e.id,blue_for:c.blue_for,yield_lane:c.yield_lane,p:c.p,v:c.v,kp:c.kp??1,lane:c.lane,pit:c.pit,dnf:c.dnf,finish:c.finish}]));
     for(const c of ordered){
-      const e=c.e,old=c.p;if(c.dnf||c.finish!==null||t<this.cfg.lights+e.reaction)continue;if(t<c.stall_until){c.v=0;continue;}   // spun and facing the wrong way for a few seconds
+      const e=c.e,old=c.p;
+      if(c.dnf||c.finish!==null||t<this.cfg.lights+e.reaction){c.pedal=0;continue;}
+      if(t<c.stall_until){c.v=0;c.pedal=0;continue;}
       
       const lap=Math.max(0,Math.trunc(old/L)),frac=mod(old,L)/L;
       if(!e.mine){
@@ -267,12 +275,13 @@ export class Race {
       }
       if(c.request&&!c.pit&&frac>=P.pitIn&&frac<P.pitIn+.025&&old>0){c.pit=true;c.box=Math.floor(old/L)*L+P.pitBox*L+(boxes?(e.box_off||0):0);c.serviced=!!c.request_pass;c.pass_through=!!c.request_pass;c.request_pass=false;if(c.pass_through)c.request=null;c.lap_pit=true;if(boxes){c.exit=(Math.floor(old/L)+1+P.pitOut)*L;c.ready_at=null;}}
       if(c.pit&&c.serviced&&old>=(c.exit!=null?c.exit:c.box+(1-P.pitBox+P.pitOut)*L)){c.pit=false;c.box=null;c.serviced=false;c.exit=null;c.ready_at=null;c.pass_through=false;}
-      const [grip,wear_rate]=TYRES[c.compound],base=P.speeds[Math.min(P.speeds.length-1,Math.trunc(frac*P.speeds.length))];
+      const [grip,wear_rate]=TYRES[c.compound],base=profileSpeed(P.speeds,frac,this.cfg.interpolate_speed);
       let target=base*65/e.target*grip*(1+.012*(1-Math.exp(-t/540))*Math.max(0,1-waterAt(this.cfg,t)/.5))*waterFactor(c.compound,waterAt(this.cfg,t))*(1-.08*c.wear**2-.27*c.wear**6)*(1-c.fuel*(this.cfg.fuel_k??.0007));
       const fatigue=1-Math.max(0,(e.energy??100)-(e.energy_cost??0)*Math.min(1,Math.max(0,old)/(this.cfg.laps*L)))/100;
       target*=(1+.08*((e.front_wing_wear||0)-c.wing));
-      const upcoming=P.speeds[Math.trunc(mod(frac+.012,1)*P.speeds.length)];
+      const upcoming=profileSpeed(P.speeds,mod(frac+.012,1),this.cfg.interpolate_speed);
       target*=skillSpeed(e,base,upcoming,waterAt(this.cfg,t),t,old,L,fatigue);
+      const freeTarget=target;
       if(neutral&&(this.flag==='green'||c.e.id===this.leader))target=Math.min(target,SC_SPEED);   // only the leader sets the pace; the others close up on the car ahead
       if(this.flag==='red'&&c.hold!==null)target=Math.min(target,22.22,Math.sqrt(2*9*Math.max(0,c.hold-old)));
       if(c.pit){target=Math.min(target,22.22);
@@ -307,7 +316,16 @@ export class Race {
       }
       const sk=e.driver_skills;
       if(sk&&ahead&&gap<30&&!neutral&&!c.pit)target*=1-.08*(1-sk.composure)-.05*(1-sk.reflexes);
-      const acc=target>c.v?(sk?7*(.7+.6*sk.traction):7):(sk?18*(.8+.4*sk.braking):18);c.v+=Math.max(-acc*DT,Math.min(acc*DT,target-c.v));
+      const accel=sk?7*(.7+.6*sk.traction):7, braking=sk?18*(.8+.4*sk.braking):18;
+      const demand=target-c.v;
+      const acc=demand>0?accel:braking;
+      const fullPower=!neutral&&!c.pit&&target>=freeTarget-.01&&base>=this.profileTop*.75&&upcoming>=base-.25&&demand>=-.18;
+      const pedal=fullPower?1:Math.max(-1,Math.min(1,demand/(acc*DT)));
+      // Pedal travel has a response time. Derive it from driver demand, not
+      // velocity changes caused by contact, following gaps or the pit limiter.
+      const previousPedal=c.pedal||0;
+      c.pedal=previousPedal+Math.max(-4*DT,Math.min(3*DT,pedal-previousPedal));
+      c.v+=Math.max(-acc*DT,Math.min(acc*DT,demand));
       let move=Math.max(0,c.v*DT);if(ahead&&((neutral&&!c.pit)||Math.abs(c.lane-ahead.lane)<(modern?2.2:1.9))){const advance=modern?Math.max(0,this.cars.find(o=>o.e.id===ahead.id).p-ahead.p):0;move=Math.min(move,Math.max(0,gap-(modern?5.8:6)+advance));}
       if(modern)c.v=move/DT;
       c.p+=move;c.fuel=Math.max(0,c.fuel-move*(this.cfg.fuel_rate??.00055));c.wear=Math.min(1,c.wear+move*wear_rate*(this.cfg.wear_scale??1)*(1.3-.5*e.care));if(c.fuel<=0){c.dnf='fuel';c.v=0;}

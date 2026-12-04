@@ -51,7 +51,7 @@ def _home_weather(d) -> dict:
 
 
 def garage(user) -> dict:
-    d = data.get_driver(user["id"], user.get("display_name", ""), user.get("language", "en"), user.get("timezone"))
+    d = data.get_driver(user["id"], user.get("display_name", ""), user.get("language", "en"), user.get("timezone"), include_activity=True)
     tracks = []
     prof = data.current_profile(d) if d["has_car"] else None
     for t in data.circuit_menu(d):
@@ -61,6 +61,7 @@ def garage(user) -> dict:
         "driver": data.public_driver(d),
         "team": data.public_team(d),
         "transfers": data.public_transfers(d),
+        "activity_unread": d["activity_unread"],
         "academy": data.public_academy(d["player_id"], user.get("language", "en")),
         "crew": data.public_crew(d),
         "specialists": data.public_specialists(d),
@@ -103,6 +104,16 @@ def state(request: Request):
     if not user:
         return JSONResponse({"error": "signin"}, status_code=401)
     return JSONResponse(garage(user))
+
+
+@router.post("/activity/read")
+def read_activity(request: Request):
+    user = _user(request)
+    if not user:
+        return JSONResponse({"error": "signin"}, status_code=401)
+    entries = data.read_career_activity(user["id"], user.get("display_name", ""),
+                                        user.get("language", "en"), user.get("timezone"))
+    return JSONResponse({"entries": entries})
 
 
 async def _body(request: Request) -> dict:
