@@ -139,7 +139,7 @@ export function skillSpeed(e,base,upcoming,water,t,distance,length,fatigue){
 export class Race {
   constructor(cfg,commands=[]){
     this.cfg=cfg;this.commands=commands.slice();this.command_index=0;this.t=0;this.sc_until=0;this.safety_cars=[];this.triggered=new Set();this.done=false;this.events=[];this.contact_damage={};this.rolled=new Set();this.flag='green';this.sc_ref=0;this.red_at=0;this.leader=null;this.restart_p=0;this.tow_free_at=0;this.extra=0;this.red_flags=[];
-    this.laps_by={};for(const e of cfg.entries)if(e.mine)this.laps_by[e.id]=[];this.player_laps=this.laps_by.player||[];this.length=cfg.profile.length;
+    this.laps_by={};this.bests={};this.bestAt={};for(const e of cfg.entries)if(e.mine)this.laps_by[e.id]=[];this.player_laps=this.laps_by.player||[];this.length=cfg.profile.length;
     this.profileTop = cfg.profile.speeds.reduce((top, speed) => Math.max(top, speed), 0);
     this.cars=cfg.entries.map(e=>({e,parts:{...(e.parts||{})},hold:null,clear_at:null,pen_due:0,stop_pen:0,stall_until:0,p:-8-e.grid*7,v:0,lane:e.grid%2===0?-1.4:1.4,pass_id:null,pass_lane:0,blue_for:null,yield_lane:0,defend_id:null,defend_lane:0,compound:e.compound,wear:e.wear0||0,request_set:null,request_tyres:true,request_wing:false,wing:e.front_wing_wear||0,wing_stops:[],fuel:e.fuel,pit:false,box:null,stop_until:0,serviced:false,request:null,stops:0,used:[e.compound],dnf:null,finish:null,penalty:0,lap_start:cfg.lights,sector_start:cfg.lights,sectors:[],lap_pit:false,laps:0}));
     this.by_id={};for(const c of this.cars)this.by_id[c.e.id]=c;
@@ -332,12 +332,30 @@ export class Race {
       for(let lap_index=Math.floor(Math.max(0,old)/L);lap_index<=Math.floor(Math.max(0,c.p)/L);lap_index++){
         [...P.sectors,1].forEach((cut,sector_index)=>{const boundary=(lap_index+cut)*L;if(!(old<boundary&&boundary<=c.p))return;
           c.sectors.push(round(t-c.sector_start,3));c.sector_start=t;
-          if(sector_index===2){c.laps=lap_index+1;if(e.mine)this.laps_by[e.id].push({time:round(t-c.lap_start,3),sectors:c.sectors.slice(-3),valid:!c.lap_pit,out:false,pit:c.lap_pit,pen:0});c.lap_start=t;c.lap_pit=c.pit;}
+          if(sector_index===2){
+            c.laps=lap_index+1;
+            const time=round(t-c.lap_start,3);
+            if(!c.lap_pit && time<(this.bests[e.id]??Infinity)){
+              this.bests[e.id]=time;
+              this.bestAt[e.id]=round(t-this.cfg.lights,3);
+            }
+            if(e.mine)this.laps_by[e.id].push({time,sectors:c.sectors.slice(-3),valid:!c.lap_pit,out:false,pit:c.lap_pit,pen:0});
+            c.lap_start=t;c.lap_pit=c.pit;
+          }
         });
       }
       if(c.p>=this.cfg.laps*L){c.finish=t-this.cfg.lights;c.v=0;c.penalty+=c.pen_due;c.pen_due=0;if(!this.cfg.kart&&!tyreRuleMet(c.used))c.dnf='dsq';}
     }
     if(this.cars.every(c=>c.dnf||c.finish!==null)||t>(this.cfg.max_time??3500)+this.extra)this.done=true;
   }
-  result(){return {classification:this.order().map((c,i)=>({id:c.e.id,name:c.e.name,position:i+1,time:c.finish!==null?round(c.finish+c.penalty,3):null,laps:c.laps,dnf:c.dnf||(c.finish===null?'recovery':null),stops:c.stops,pen_due:c.pen_due,penalty:c.penalty})),laps:this.player_laps,laps_by:this.laps_by,duration:round(this.t-this.cfg.lights,3),safety_cars:this.safety_cars,red_flags:this.red_flags,events:this.events,contact_damage:this.contact_damage,wing_replacements:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.wing_stops])),service_stops:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.service_stops||[]]))};}
+  fastestLap(){
+    let best=null;
+    for(const c of this.cars){
+      const id=c.e.id,time=this.bests[id],at=this.bestAt[id];
+      if(c.dnf==='dsq'||time===undefined)continue;
+      if(!best||time<best.time||time===best.time&&at<best.at)best={id,time,at};
+    }
+    return best;
+  }
+  result(){return {classification:this.order().map((c,i)=>({id:c.e.id,name:c.e.name,position:i+1,time:c.finish!==null?round(c.finish+c.penalty,3):null,laps:c.laps,dnf:c.dnf||(c.finish===null?'recovery':null),stops:c.stops,pen_due:c.pen_due,penalty:c.penalty})),laps:this.player_laps,laps_by:this.laps_by,rival_best_at:Object.fromEntries(Object.entries(this.bestAt).filter(([id])=>!this.by_id[id].e.mine)),rival_bests:Object.fromEntries(Object.entries(this.bests).filter(([id])=>!this.by_id[id].e.mine)),duration:round(this.t-this.cfg.lights,3),safety_cars:this.safety_cars,red_flags:this.red_flags,events:this.events,contact_damage:this.contact_damage,wing_replacements:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.wing_stops])),service_stops:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.service_stops||[]]))};}
 }

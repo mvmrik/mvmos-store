@@ -6,7 +6,7 @@ const { render, on } = window.RacelandiaUI;
 // simulator has driven it. Nothing here decides what is allowed: the page only draws what the server answers.
 
 // every circuit starts as a plain loop: there is always some track, and the player reshapes it by hand
-const START = [[0, 0], [250, 0], [450, 0], [560, 90], [560, 230], [450, 320], [250, 320], [0, 320], [-110, 230], [-110, 90]];
+const START = [[0, 0], [750, 0], [1350, 0], [1680, 270], [1680, 690], [1350, 960], [750, 960], [0, 960], [-330, 690], [-330, 270]];
 const MIN_POINTS = 4, MAX_POINTS = 40;
 const SEATS = ['seated', 'free', 'vip'];
 
@@ -54,13 +54,17 @@ export function openBuilder(o) {
   const rules = G.track_rules;
   const own = G.own;
   const rebuilding = true;     // the circuit and its stands are always edited together; what you already have is only credited
-  let ctrl = (own ? own.ctrl : START).map(p => p.slice()), width = own ? own.width : rules.widths[1];
+  let ctrl = (own ? own.ctrl : START).map(p => p.slice()), width = rules.widths.includes(own?.width) ? own.width : rules.widths[0];
   let stands = own && own.stands ? own.stands.map(s => ({ id: s.id, kind: s.kind, side: s.side, t0: s.t0, t1: s.t1, rows: rowsOk(s.kind, s.rows) })) : [];
-  let selected = null, mode = 'shape', sdrag = null, frame0 = null, vc = [300, 200], pan = null, detail = false, savedView = null, selPt = -1;
+  const centre = [0, 1].map(axis => {
+    const values = ctrl.map(point => point[axis]);
+    return (Math.min(...values) + Math.max(...values)) / 2;
+  });
+  let selected = null, mode = 'shape', sdrag = null, frame0 = null, vc = centre, pan = null, detail = false, savedView = null, selPt = -1;
   let name = own ? own.name : _t('ap_tb_name_def');
   let place = own ? { lat: own.lat, lon: own.lon, label: '' } : null;
   const snapshot = () => JSON.stringify([ctrl, width, stands, name, place && [place.lat, place.lon]]);
-  const start = snapshot();
+  const start = own && !rules.widths.includes(own.width) ? null : snapshot();
   let locked = false;
   let quote = null, drive = null, driveTimer = 0, driveSeq = 0, quoteTimer = 0, quoteSeq = 0, building = false, message = '', places = null, zoom = 1, drag = -1, destroyed = false;
   const fmtKm = m => (m / 1000).toFixed(2) + ' km';
@@ -431,7 +435,7 @@ export function openBuilder(o) {
         <p class="ap-hint">${esc(_t('ap_tb_limits', { min: (rules.min_length / 1000).toFixed(1), max: (rules.max_length / 1000).toFixed(0), r: rules.min_radius }))}</p></div>${placeRow}
       ${standCard()}
       <div class="ap-card">${stats}${msg}
-        ${h ? `<h3>${esc(_t('ap_tb_host_title'))}</h3><p class="ap-hint">${esc(_t('ap_tb_host_hint'))}</p>${checks(h)}<div class="ap-cond">${row(_t('ap_tb_income'), money(h.ok ? h.income.total : 0))}${row(_t('ap_tb_upkeep'), money((info && info.upkeep) || 0))}</div><p class="ap-hint"><b>${esc(_t(h.ok ? 'ap_tb_ready' : 'ap_tb_notyet'))}</b></p>` : ''}
+        ${h ? `<h3>${esc(_t('ap_tb_host_title'))}</h3><p class="ap-hint">${esc(_t('ap_tb_host_hint'))}</p>${checks(h)}<div class="ap-cond">${row(_t('ap_tb_upkeep'), money((info && info.upkeep) || 0))}</div><p class="ap-hint"><b>${esc(_t(h.ok ? 'ap_tb_ready' : 'ap_tb_notyet'))}</b></p>` : ''}
         <div class="ap-tb-actions"><button class="ap-btn" data-tb-build ${canBuild ? '' : 'disabled'}>${esc(_t(own ? 'ap_tb_save' : 'ap_tb_build'))}</button></div></div>`);
     bindSide();
     if (focus) { const el = side.querySelector(`[data-keep="${focus}"]`); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'text') try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) { /* number inputs */ } } }

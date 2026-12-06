@@ -21,7 +21,7 @@
     "drivers",
     "games"
   ],
-  "version": "2.1.0",
+  "version": "2.2.0",
   "min_core_version": "1.17.0",
   "description": "Buy and sell drivers through auctions, recruit juniors from your scout, train them in karting and compete in a solo league with three divisions.",
   "entry": "main.js",

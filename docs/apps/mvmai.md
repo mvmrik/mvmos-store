@@ -4,7 +4,7 @@ The start screen groups recent chats by project and has a **New chat** button fo
 
 ## Browser extension
 
-Download the Chrome or Firefox build from the mvmAI window in mvmOS. Open the extension and connect your Apps Hub profile. To share a tab, open the extension on that tab and choose Browser → Connect this tab. The Browser panel lists shared tabs and lets you disconnect them. Review requested browser actions in the extension.
+Download the Chrome or Firefox build from the mvmAI window in mvmOS. Open the extension and connect your Apps Hub profile. To share a tab, open the extension on that tab and choose Browser → Connect this tab. The Browser panel lists shared tabs, shows when sharing is paused and lets you disconnect a tab. Review requested browser actions in the extension. You can enable **Without confirmation** for a shared tab on its current site. That setting applies only to the site you shared.
 
 Pin a conversation to keep it first and prevent automatic archiving. Use right-click or long press for Pin, Unpin, Rename and Archive; on a phone, swipe left to reveal the action buttons. Unpin a chat before archiving it. Sending a new message moves its conversation to the top of the unpinned list. Opening an old conversation or receiving an answer does not change that order. Projects follow recent use, while automatic archiving follows the last sent message rather than merely viewing a conversation.
 

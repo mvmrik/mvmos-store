@@ -38,6 +38,7 @@ sponsors = _local_module('sponsors')
 name_source = _local_module('name_source')
 academy = _local_module('academy')
 kart = _local_module('kart')
+economy = _local_module('economy')
 career_world = _local_module('career_world')
 career_world.bind(globals())
 team.bind(globals())
@@ -107,7 +108,7 @@ SETUP_KEYS = [d[0] for d in SETUP_DEFS]
 DEFAULT_SETUP = {d[0]: d[5] for d in SETUP_DEFS}
 
 COMPOUNDS = ["S", "M", "H", "I", "W"]
-TYRE_COST = {"S": 28000, "M": 24000, "H": 20000, "I": 22000, "W": 22000}
+TYRE_COST = dict.fromkeys(COMPOUNDS, season.TYRE_SET_PRICE)
 
 SKILLS = ["reaction", "reflexes", "pace", "braking", "cornering", "traction", "consistency",
           "focus", "composure", "tyreCare", "wet", "fitness", "feedback"]
@@ -119,9 +120,8 @@ POTENTIAL = {"reaction": 93, "reflexes": 94, "pace": 97, "braking": 92, "corneri
 
 # ── Money ───────────────────────────────────────────────────────────────────
 START_BUDGET = 6_000_000
-SESSION_FEE = 25_000
-LAP_COST = 3_000
-FUEL_COST = 600            # per kg
+LAP_COST = 1_000
+FUEL_COST = 0
 TRAIN_COST = 0            # manual training uses energy and shared daily hall slots
 TRAIN_PASS = 0.4          # below this share of the best result a session makes the driver worse
 TRAIN_LOSS = 0.35         # the most a skill can lose in one session
@@ -272,7 +272,7 @@ def _connect():
     if "who" not in {r[1] for r in conn.execute("PRAGMA table_info(lap_log)")}:
         conn.execute("ALTER TABLE lap_log ADD COLUMN who TEXT")
     run_cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
-    for key in ("qualification", "pilot_id", "session_token", "weekend", "profile"):
+    for key in ("qualification", "pilot_id", "session_token", "weekend", "profile", "tickets"):
         if key not in run_cols:
             conn.execute(f"ALTER TABLE runs ADD COLUMN {key} TEXT")
     if "fuel_lap" not in run_cols:
@@ -291,7 +291,14 @@ def _connect():
         kind TEXT NOT NULL, payload TEXT NOT NULL, started REAL NOT NULL, status INTEGER NOT NULL DEFAULT 0
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_active_career_session ON career_session(player_id) WHERE status=0;
+    CREATE INDEX IF NOT EXISTS idx_career_session_history ON career_session(player_id, status, kind);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_run_session_token ON runs(session_token) WHERE session_token IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_run_track_pilot ON runs(track, pilot_id);
+    CREATE TABLE IF NOT EXISTS track_lap_record (
+        player_id TEXT NOT NULL, track TEXT NOT NULL, category TEXT NOT NULL,
+        pilot_id TEXT NOT NULL, time REAL NOT NULL, at REAL NOT NULL,
+        PRIMARY KEY(player_id, track, category, pilot_id)
+    );
     """)
     _home_preferences_schema(conn)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_training_hall ON training(player_id,started)")
@@ -540,7 +547,7 @@ def trip_km(d: dict, track: str) -> float:
 
 
 def practice_extra(d: dict, track: str) -> int:
-    """What taking part in a private practice costs beyond the run itself: the trip, and the circuit's rent."""
+    """The shared transport and circuit hire for a private practice."""
     if track == tracks.OWN:
         return 0
     return tracks.OFFICIAL_RENT_PRACTICE + tracks.travel_cost("practice", trip_km(d, track))
@@ -615,7 +622,7 @@ def forecast(date_ord: int) -> list:
             track = air + 0.4 * solar
         rubber = 0.955 + 0.022 * min(dry_hours, 6) / 6
         out.append({
-            "air": round(air, 1), "track": round(track, 1), "cloud": round(cloud, 2), "rain": round(rain[h], 2),
+            "air": round(air, 1), "track": round(track, 1), "cloud": round(cloud, 2), "rain": round(rain[h], 3),
             "water": round(water if water > 0.02 else 0.0, 2), "sun": round(sun, 2),
             "hum": round(40 + 40 * cloud + 20 * rain[h], 0), "rubber": round(rubber, 3),
         })
@@ -660,7 +667,7 @@ def min_lap(water: float, floor: float = None) -> float:
 # ── Costs ───────────────────────────────────────────────────────────────────
 
 def session_cost(setup: dict, compound: str, laps: int, kind: str = "practice", track: str = TRACK, tyres: bool = True, extra: int = 0) -> int:
-    return extra + (TYRE_COST.get(compound, 24000) if tyres else 0) + LAP_COST * (laps + 1) + FUEL_COST * int(setup["fuel"])
+    return extra + (TYRE_COST.get(compound, season.TYRE_SET_PRICE) if tyres else 0) + LAP_COST * (laps + 1)
 
 
 def energy_cost(kind: str, laps: int) -> int:
@@ -888,7 +895,7 @@ def buy_tyres_many(player_id: str, items) -> str | None:
                 n = max([w["tyre_seq"].get(compound, 0)] + used) + 1
                 w["tyre_seq"][compound] = n
                 w["tyres"].append({"id": f"{compound}{n}", "compound": compound, "wear": [0.0] * 4, "laps": 0, "runs": 0})
-            team.note(conn, player_id, "tyres", {'compound': compound, 'qty': count})
+        team.note(conn, player_id, "tyres", {'items': dict(order), 'qty': sum(n for _, n in order)})
         conn.execute("UPDATE driver SET budget=budget-? WHERE player_id=?", (cost, player_id))
         _save_warehouse(conn, player_id, w)
         career_world.human_activity(conn, player_id, time.time(), 'tyres', amount=cost)
@@ -1358,6 +1365,158 @@ def record_run(player_id, track, kind, compound, hour, cond, laps, rows, best, p
         if _conn is None: conn.close()
 
 
+def save_track_record(conn, player_id, track, category, pilot_id, lap_time, at):
+    conn.execute(
+        """INSERT INTO track_lap_record VALUES (?,?,?,?,?,?)
+           ON CONFLICT(player_id, track, category, pilot_id) DO UPDATE SET time=excluded.time, at=excluded.at
+           WHERE excluded.time < track_lap_record.time
+              OR (excluded.time = track_lap_record.time AND excluded.at < track_lap_record.at)""",
+        (player_id, track, category, pilot_id, lap_time, at),
+    )
+
+
+def session_track_records(conn, player_id, payload):
+    """Track record and personal records as they stand before this session."""
+    track = tkey(player_id, payload['track'])
+    kart_race = payload['kind'] == 'academy_race'
+    rivals = payload.get('timing_field') or payload.get('race_config', {}).get('entries', [])
+    entries = {entry['id']: entry['id'] for entry in rivals}
+    if not kart_race:
+        entries.update({
+            key: entry['pilot_id'] for key, entry in payload.get('entries', {}).items()
+            if entry.get('pilot_id')
+        })
+        other = payload.get('other')
+        if other:
+            entries[other['key']] = other.get('pilot_id')
+        key = payload.get('key') or ('player2' if (other or {}).get('key') == 'player' else 'player')
+        if payload.get('pilot_id') and key not in entries:
+            entries[key] = payload['pilot_id']
+
+    records = {}
+    fastest = None
+
+    def add(rows):
+        nonlocal fastest
+        for row in rows:
+            pilot, lap_time, at = row
+            if fastest is None or lap_time < fastest:
+                fastest = lap_time
+            if pilot not in records or (lap_time, at) < (records[pilot]['time'], records[pilot]['at']):
+                records[pilot] = dict(time=lap_time, at=at)
+
+    add(conn.execute('SELECT pilot_id,time,at FROM track_lap_record WHERE player_id=? AND track=? AND category=?',
+                     (player_id, track, 'kart' if kart_race else 'formula')))
+    if not kart_race:
+        add(conn.execute(
+            """SELECT r.pilot_id, l.lap_time, r.at FROM lap_log l JOIN runs r ON r.id=l.run_id
+               WHERE l.track=? AND l.valid=1 AND l.pit=0 AND l.pen=0 ORDER BY l.lap_time LIMIT 1""", (track,)
+        ))
+        if entries:
+            marks = ','.join('?' for _ in entries)
+            add(conn.execute(
+                f"""SELECT r.pilot_id, l.lap_time, r.at FROM runs r JOIN lap_log l ON l.run_id=r.id
+                    WHERE r.track=? AND r.pilot_id IN ({marks}) AND l.valid=1 AND l.pit=0 AND l.pen=0""",
+                (track, *entries.values()),
+            ))
+        # Completed practice and qualifying sessions already contain every rival's timed laps.
+        add(conn.execute(
+            """SELECT json_extract(rival.value,'$.id'), json_extract(lap.value,'$.time'), session.started
+               FROM career_session session, json_each(session.payload,'$.timing_field') rival,
+                    json_each(rival.value,'$.laps') lap
+               WHERE session.player_id=? AND session.status=1
+                 AND session.kind IN ('d5_fp1','d5_fp2','d5_fp3','d5_qualifying')
+                 AND json_extract(session.payload,'$.track')=?
+                 AND json_extract(lap.value,'$.valid')=1 AND json_extract(lap.value,'$.time')>0""",
+            (player_id, payload['track']),
+        ))
+    return dict(time=fastest, pilots={key: records[pilot] for key, pilot in entries.items() if pilot in records})
+
+
+def track_leaderboard(player_id, track):
+    """Best valid competitive lap per pilot, with rivals from this career only."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """WITH sessions AS (
+                   SELECT kind, payload, started FROM career_session
+                   WHERE player_id=:player AND status=1 AND json_extract(payload,'$.track')=:track
+               ), race_names AS (
+                   SELECT json_extract(entry.value,'$.id') AS pilot,
+                          json_extract(entry.value,'$.name') AS name,
+                          json_extract(entry.value,'$.name_identity') AS identity
+                   FROM sessions, json_each(sessions.payload,'$.race_config.entries') entry
+                   WHERE kind='d5_race' AND NOT json_extract(entry.value,'$.mine')
+                   GROUP BY pilot
+               ), laps AS (
+                   SELECT COALESCE(r.pilot_id, 'legacy:' || r.player_id || ':' || COALESCE(l.who,'')) AS pilot,
+                          COALESCE(NULLIF(l.who,''), json_extract(p.profile,'$.name')) AS name,
+                          json_extract(p.profile,'$.name_identity') AS identity, l.lap_time AS time, r.at
+                   FROM runs r JOIN lap_log l ON l.run_id=r.id
+                   LEFT JOIN team_pilot p ON p.id=r.pilot_id
+                   WHERE r.track=:key AND r.kind IN ('d5_fp1','d5_fp2','d5_fp3','d5_qualifying','d5_race','race')
+                     AND l.valid=1 AND l.pit=0 AND l.pen=0
+                   UNION ALL
+                   SELECT json_extract(rival.value,'$.id'), json_extract(rival.value,'$.name'),
+                          json_extract(rival.value,'$.name_identity'), json_extract(lap.value,'$.time'), sessions.started
+                   FROM sessions, json_each(sessions.payload,'$.timing_field') rival,
+                        json_each(rival.value,'$.laps') lap
+                   WHERE kind IN ('d5_fp1','d5_fp2','d5_fp3','d5_qualifying')
+                     AND json_extract(lap.value,'$.valid')=1
+                   UNION ALL
+                   SELECT r.pilot_id, n.name, n.identity, r.time, r.at
+                   FROM track_lap_record r LEFT JOIN race_names n ON n.pilot=r.pilot_id
+                   WHERE r.player_id=:player AND r.track=:key AND r.category='formula'
+               ), ranked AS (
+                   SELECT *, ROW_NUMBER() OVER (PARTITION BY pilot ORDER BY time,at,name IS NULL,name) AS choice
+                   FROM laps WHERE pilot IS NOT NULL AND time>0
+               )
+               SELECT name,identity,time,at FROM ranked WHERE choice=1 ORDER BY time,at,name,pilot""",
+            dict(player=player_id, track=track, key=tkey(player_id, track)),
+        )
+        return [dict(name=row['name'], name_identity=json.loads(row['identity']) if row['identity'] else None,
+                     time=row['time'], at=row['at']) for row in rows]
+    finally:
+        conn.close()
+
+
+def kart_lap_details(conn, pid, payload, laps_by, started):
+    track = tkey(pid, payload['track'])
+    previous = session_track_records(conn, pid, payload)['pilots']
+    for pilot, laps in laps_by.items():
+        elapsed = payload['race_config']['lights']
+        best = None
+        for lap in laps:
+            elapsed += lap['time']
+            if lap['valid'] and (best is None or lap['time'] < best[0]):
+                best = (lap['time'], started + elapsed)
+        if best:
+            save_track_record(conn, pid, track, 'kart', pilot, *best)
+    return {pilot: dict(record=previous.get(pilot), laps=laps) for pilot, laps in laps_by.items()}
+
+
+def recover_kart_records(conn, pid):
+    # Older outcomes contain the race configuration and classification, but did not save individual laps.
+    rows = conn.execute(
+        """SELECT id,payload,started FROM career_session WHERE player_id=? AND status=1 AND kind='academy_race'
+           AND json_type(payload,'$.outcome')='object' AND json_type(payload,'$.race_config')='object'
+           AND json_type(payload,'$.outcome.lap_details') IS NULL ORDER BY started,id""", (pid,),
+    ).fetchall()
+    for row in rows:
+        payload = json.loads(row['payload'])
+        race = race_engine.simulate_python(payload['race_config'], [])
+        conn.execute('BEGIN IMMEDIATE')
+        try:
+            current = conn.execute('SELECT payload FROM career_session WHERE id=? AND status=1', (row['id'],)).fetchone()
+            if current and 'lap_details' not in json.loads(current['payload'])['outcome']:
+                payload['outcome']['lap_details'] = kart_lap_details(conn, pid, payload, race['laps_by'], row['started'])
+                conn.execute('UPDATE career_session SET payload=? WHERE id=?', (json.dumps(payload), row['id']))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+
+
 def sector_bests(player_id: str, track: str = TRACK) -> dict:
     """Best sectors of the player and of everybody, from valid laps without a pit stop."""
     track = tkey(player_id, track)
@@ -1450,6 +1609,7 @@ def run_detail(player_id: str, run_id: int):
         d["weekend"] = json.loads(d["weekend"]) if d.get("weekend") else None
         d["setup"] = json.loads(d["setup"])
         d["final_setup"] = json.loads(d["final_setup"]) if d["final_setup"] else d["setup"]
+        d["tickets"] = json.loads(d["tickets"]) if d.get("tickets") else None
         d["laps_log"] = [dict(x) for x in conn.execute("SELECT n, lap_time, s1, s2, s3, valid, pen, pit FROM lap_log WHERE run_id=? ORDER BY n", (run_id,))]
         return d
     finally:
@@ -1770,8 +1930,21 @@ def public_career(d: dict) -> dict:
 
 def public_team(d):
     conn=_connect()
-    try:return team.roster(conn,d)
-    finally:conn.close()
+    try:
+        roster = team.roster(conn, d)
+        world = career_world.load(conn, d['player_id']) or {}
+        club = world.get('teams', {}).get(career_world.HUMAN, {})
+        return dict(roster, fan_club=dict(fans=club.get('fans', 0), last_growth=club.get('last_fan_growth', 0)))
+    finally:
+        conn.close()
+
+
+def public_practice(d):
+    conn = _connect()
+    try:
+        return dict(kart.public_allowance(conn, d['player_id'], time.time(), practice=True), laps=economy.PRACTICE_LAPS)
+    finally:
+        conn.close()
 
 
 def _academy_state(conn, pid, language, now):
@@ -1782,20 +1955,20 @@ def _academy_state(conn, pid, language, now):
     )
 
 
-def public_academy(pid, language):
+def public_academy(driver, language):
+    pid = driver['player_id']
     conn = _connect()
     try:
         conn.execute('BEGIN IMMEDIATE')
         now = time.time()
         state = _academy_state(conn, pid, language, now)
         conn.commit()
-        available, stamp = kart.allowance(conn, pid, now)
         view = academy.public(state, now, AGE_YEAR_SECONDS, RECRUIT_INTERVAL)
         world = career_world.load(conn, pid)
         for pilot in view['roster']:
             pilot['listed'] = bool(world and career_world.listed(world, pilot['id']))
-        return dict(view, starts=available, start_limit=kart.LIMIT, start_refill=kart.REFILL, server_time=now,
-                    next_start=stamp + kart.REFILL if available < kart.LIMIT else None)
+        return dict(view, can_sign=tracks.championship_ready(driver.get('own')),
+                    **kart.public_allowance(conn, pid, now))
     finally:
         conn.close()
 
@@ -1807,6 +1980,8 @@ def academy_action(pid, language, action, ident):
         conn.execute('BEGIN IMMEDIATE')
         now = time.time()
         d = _load_for_update(conn, pid)
+        if action == 'sign' and not tracks.championship_ready(d.get('own')):
+            return 'championship_circuit'
         state = _academy_state(conn, pid, language, now)
         candidates = state['offers'] if action == 'sign' else state['roster']
         person = next((p for p in candidates if p['id'] == ident), None)
@@ -1837,6 +2012,7 @@ def start_kart(pid, language):
     hour = real['now']
     conn = _connect()
     try:
+        recover_kart_records(conn, pid)
         conn.execute('BEGIN IMMEDIATE')
         d = _load_for_update(conn, pid)
         if _busy(conn, pid):
@@ -1859,14 +2035,19 @@ def start_kart(pid, language):
             dict(w0=forecast[hour]['water'], w1=forecast[(hour + 1) % 24]['water']),
         )
         token = uuid.uuid4().hex
+        ticket_sales = career_world.local_tickets(
+            d, career_world.load(conn, pid), roster, forecast[hour], 'kart',
+        )
         payload = dict(session=token, kind='academy_race', track=tracks.OWN, laps=kart.LAPS, hour=hour,
-                       forecast=forecast, race_config=config, compound='H', tyre_set=tyres, tyres=[tyres],
-                       venue=dict(grandstands=d['own'].get('grandstands', [])),
+                       forecast=forecast, race_config=config, compound=tyres['compound'], tyre_set=tyres, tyres=[tyres],
+                       tickets=ticket_sales, venue=dict(grandstands=d['own'].get('grandstands', []),
+                                                        occupancy=ticket_sales['occupancy']),
                        entries={p['id']: dict(name=p['name'], name_identity=p['name_identity'], tyre_set=tyres,
                                                tyres=[tyres]) for p in roster},
                        coach=specialists.coach_bonus(conn, pid))
         conn.execute('INSERT INTO career_session(id,player_id,pilot_id,kind,payload,started) VALUES(?,?,?,?,?,?)',
                      (token, pid, roster[0]['id'], 'academy_race', json.dumps(payload), now))
+        payload['track_records'] = session_track_records(conn, pid, payload)
         conn.commit()
         return payload, None
     finally:
@@ -1876,9 +2057,14 @@ def start_kart(pid, language):
 def kart_session(pid):
     conn = _connect()
     try:
+        recover_kart_records(conn, pid)
         row = conn.execute("SELECT payload FROM career_session WHERE player_id=? AND kind='academy_race' AND status=0",
                            (pid,)).fetchone()
-        return json.loads(row['payload']) if row else None
+        if not row:
+            return None
+        payload = json.loads(row['payload'])
+        payload['track_records'] = session_track_records(conn, pid, payload)
+        return payload
     finally:
         conn.close()
 
@@ -1910,7 +2096,14 @@ def finish_kart(pid, token, report, language):
         state = _academy_state(conn, pid, language, time.time())
         gains = {p['id']: kart.train(race, p, payload['coach'], training_rules)
                  for p in state['roster'] if p['id'] in race.by_id}
-        outcome = dict(classification=race.result()['classification'], gains=gains)
+        lap_details = kart_lap_details(conn, pid, payload, race.laps_by, session['started'])
+        classification = race.result()['classification']
+        for pilot in classification:
+            pilot['tyre_remaining'] = 100 - round(race.by_id[pilot['id']]['wear'] * 100)
+        ticket_sales = payload.get('tickets')
+        if ticket_sales:
+            career_world.pay_tickets(conn, _load_for_update(conn, pid), None, ticket_sales)
+        outcome = dict(classification=classification, gains=gains, lap_details=lap_details, tickets=ticket_sales)
         payload['outcome'] = outcome
         conn.execute('UPDATE academy SET roster=? WHERE player_id=?', (json.dumps(state['roster']), pid))
         conn.execute('UPDATE career_session SET status=1,payload=? WHERE id=?', (json.dumps(payload), token))
@@ -1928,7 +2121,7 @@ def public_transfers(d):
         if not world:
             return None
         now = time.time()
-        market = career_world.public_market(conn, d, world, now)
+        market = dict(career_world.public_market(conn, d, world, now), server_time=now)
         row = conn.execute('SELECT roster FROM academy WHERE player_id=?', (d['player_id'],)).fetchone()
         if row and world['initial_done']:
             market['owned'].extend(dict(id=p['id'], name=p['name'], name_identity=p['name_identity'])
@@ -2107,14 +2300,8 @@ def abandon_session(player_id: str):
         conn.close()
 
 
-def race_fuel_kg(meta: dict) -> float:
-    """The fuel loaded for a race: for a full distance it is the whole race, for a short one what the setup says."""
-    race_m = meta['laps'] * meta['profile']['length']
-    return race_m * .00033 * 1.03 + 1.5 if race_m > 60000 else meta.get('setup', {}).get('fuel', 30)
-
-
 def weekend_trip_fee(d: dict, track_id: str) -> int:
-    """Taking the whole team to a championship round: the trip and the entry fee. At home it costs nothing."""
+    """Transport and circuit hire for the whole team. Both are free at home."""
     if track_id == tracks.OWN or track_id not in tracks.official():
         return 0
     return tracks.OFFICIAL_RENT_RACE + tracks.travel_cost("race", trip_km(d, track_id))
@@ -2130,14 +2317,14 @@ def _entries(conn, d):
     return out
 
 
-def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps: int, hour: int, tyre_set=None, track=None, tyre_set2=None, both=False, setup2=None):
+def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps: int, hour: int, tyre_set=None, track=None, tyre_set2=None, both=False, setup2=None, *, private_practice=True):
     d=get_driver(player_id)
     competition=kind in tuple("d5_"+p for p in season.PHASES)
     if kind not in KINDS and not competition:return None,"future"
     track=track if valid_track(track) else TRACK
     if not competition and not can_practice(d,track):return None,"licence" if track!=tracks.OWN else "no_track"
     setup=clean_setup(setup)
-    laps=QUALIFY_LAPS if kind=="qualifying" else max(MIN_LAPS,min(MAX_LAPS,int(laps)))
+    laps=economy.PRACTICE_LAPS if kind=="practice" and private_practice else QUALIFY_LAPS if kind=="qualifying" else max(MIN_LAPS,min(MAX_LAPS,int(laps)))
     fc=qualifying_forecast() if kind=="qualifying" else forecast(today_ord())
     real=None if competition else weather_of(d,track)
     if real:fc=real["forecast"]
@@ -2146,8 +2333,9 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
     hour=12 if kind=="qualifying" else real["now"] if real and kind=="practice" else max(HOURS[0],min(HOURS[-1],int(hour)))
     compound=compound if compound in COMPOUNDS else "M"
     stocked=kind=="practice"   # practice runs on sets from the warehouse; the other sessions keep paying for their tyres
-    cost=session_cost(setup,compound,laps,kind,track=track,tyres=not stocked,extra=practice_extra(d,track))
-    if kind=="practice" and track==tracks.OWN:cost=0   # the team's own circuit costs nothing to go out on
+    cost=practice_extra(d,track) if stocked else 0
+    if not stocked and not competition:
+        cost=session_cost(setup,compound,laps,kind,track=track,extra=practice_extra(d,track))
     energy=training_rules.driving_energy(energy_cost(kind,laps),d["skills"]["fitness"])
     conn=_connect()
     try:
@@ -2181,7 +2369,7 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
                 # the other car runs with what its own garage has saved for this circuit (the open car's setup comes from the browser)
                 oview=team.slot_view(current,other)
                 other_setups[other["key"]]=clean_setup((oview.get("setups") or {}).get(tid) or oview.get("setup"))
-            meta,error=season.prepare(conn,current,kind,setup,key,mine,set_ids,other_setups=other_setups,real=real_weekend,race_laps=lambda tid:tracks.race_laps(track_of(current,tid) or {'length':3000}),trip=lambda tid:weekend_trip_fee(current,tid))
+            meta,error=season.prepare(conn,current,kind,setup,key,mine,set_ids,other_setups=other_setups,real=real_weekend,race_laps=lambda tid:tracks.race_laps(track_of(current,tid) or {'length':3000}))
             if error:return None,error
             meta['energy_base']=meta['energy']
             meta['energy']=training_rules.driving_energy(meta['energy_base'],current['skills']['fitness'])
@@ -2190,10 +2378,7 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
             if not circuit:return None,"no_track"
             meta['pace']=circuit['ref']['pace'];meta['profile']=circuit['profile']
             meta['time_factor']=grip_factor((meta['weather']['w0']+meta['weather']['w1'])/2)*meta['pace']
-            race=meta['phase']=='race'
-            cars=2
-            fuel_of=lambda st:race_fuel_kg(meta) if race else st['fuel']
-            cost=(35000 if race else 15000)*cars+meta['tyre_fee']+meta['trip_fee']+LAP_COST*(laps+int(not race))*cars+FUEL_COST*sum(fuel_of(e['setup']) for e in meta['entries'].values())
+            cost = 0
         pair=None
         if both is True and kind=="practice":
             # a private practice with both cars of the team: the second one has its own tyres and its own setup
@@ -2204,18 +2389,28 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
             if not chosen2 or tyre_set2==tyre_set or max(chosen2["wear"])>=TYRE_DEAD:return None,"tyre_set"
             oview=team.slot_view(current,pair)
             setup2=clean_setup(setup2) if isinstance(setup2,dict) else track_setup(oview,track)
-            cost2=0 if track==tracks.OWN else session_cost(setup2,chosen2["compound"],laps,kind,track=track,tyres=False,extra=practice_extra(d,track))
-            cost+=cost2
-        if current["budget"]<cost:return None,"budget"
+        if cost and current["budget"]<cost:return None,"budget"
+        if stocked and private_practice and not kart.consume(conn, player_id, time.time(), practice=True):
+            return None, 'practice_starts'
+        ticket_sales = None
+        if kind == 'd5_race':
+            world = career_world.load(conn, player_id)
+            level = world['teams'][career_world.HUMAN]['division'] if world else None
+            ticket_sales = career_world.league_tickets(current, world, level, fc[hour])
+        elif stocked or kind.startswith('d5_fp'):
+            other_pilot = pair or (other if competition else None)
+            roster = [current, other_pilot['pilot']] if other_pilot and track == tracks.OWN else []
+            ticket_sales = career_world.local_tickets(current if track == tracks.OWN else {}, career_world.load(conn, player_id),
+                                                       roster, fc[hour], 'practice')
         car=car_mods_of(current);current["car_mods"]=car
         crash,fail=plan_incidents(current["skills"],current["parts"],laps,kind,fc[hour]["water"],random.Random(),((track_of(current,track) or {}).get("length") or 3000)/1000.0/WEAR_KM)
         token=uuid.uuid4().hex
-        payload={"venue": {"grandstands":current["own"].get("grandstands",[]) if current.get("own") and track==tracks.OWN else [],"occupancy": tracks.race_income(current["own"])["occupancy"] if current.get("own") and track==tracks.OWN and kind=="d5_race" else 0},"livery":team.livery_of(conn,player_id,current["car_id"]),"session":token,"kind":kind,"setup":setup,"compound":compound,"laps":laps,"hour":hour,"hour_frac":real["now_frac"] if real and kind=="practice" else hour,"forecast":fc,
-                 "seed":random.getrandbits(31),"cost":cost,"energy":energy,"parts":current["parts"],"mods":car["sim"],"car_mods":car,"skills":current["skills"],
+        payload={"tickets":ticket_sales,"venue": {"grandstands":current["own"].get("grandstands",[]) if current.get("own") and track==tracks.OWN else [],"occupancy": (ticket_sales or {}).get("occupancy", 0)},"livery":team.livery_of(conn,player_id,current["car_id"]),"session":token,"kind":kind,"setup":setup,"compound":compound,"laps":laps,"hour":hour,"hour_frac":real["now_frac"] if real and kind=="practice" else hour,"forecast":fc,
+                 "seed":random.getrandbits(31),"cost":cost,"lap_cost":0 if stocked else LAP_COST,"energy":energy,"parts":current["parts"],"mods":car["sim"],"car_mods":car,"skills":current["skills"],
                  "crash":crash,"fail":fail,"track":track,"ref":(track_of(current,track) or {}).get("ref"),"pit_cost":0,"duration":QUALIFY_SECONDS if kind=="qualifying" else None,
                  "character":dict(current["character"]),"car_id":current["car_id"],"pilot_id":current["pilot_id"],"start_energy":current["energy"],"wing_cost":0}
         if meta:
-            payload.update(weekend={k:v for k,v in meta.items() if k not in ('forecast','tyres','profile','entries')},locked_setup=meta['phase'] in ('qualifying','race'),duration=meta['duration'],tyre_set=meta['tyre_set'],tyres=meta['tyres'],mounted=[])
+            payload.update(deferred_cost=True,weekend={k:v for k,v in meta.items() if k not in ('forecast','tyres','profile','entries')},locked_setup=meta['phase'] in ('qualifying','race'),duration=meta['duration'],tyre_set=meta['tyre_set'],tyres=meta['tyres'],mounted=[])
             if meta['phase']=='race':
                 cars_cfg=[]
                 for m in mine:
@@ -2243,16 +2438,18 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
                 ocrash,ofail=plan_incidents(oview["skills"],oview["parts"],laps,kind,fc[hour]["water"],random.Random(),((track_of(current,track) or {}).get("length") or 3000)/1000.0/WEAR_KM)
                 payload['other']=dict(livery=team.livery_of(conn,player_id,oview['car_id']),key=pair['key'],name=pair['name'],setup=setup2,compound=chosen2['compound'],tyre_set=chosen2,tyres=current["warehouse"]["tyres"],mounted=[],
                                       skills=oview['skills'],parts=oview['parts'],mods=oview['car_mods']['sim'],car_mods=oview['car_mods'],character=dict(oview['character']),car_id=oview['car_id'],
-                                      pilot_id=oview['pilot_id'],start_energy=oview['energy'],energy=training_rules.driving_energy(energy_cost(kind,laps),oview['skills']['fitness']),crash=ocrash,fail=ofail,seed=random.getrandbits(31),cost=cost2)
+                                      pilot_id=oview['pilot_id'],start_energy=oview['energy'],energy=training_rules.driving_energy(energy_cost(kind,laps),oview['skills']['fitness']),crash=ocrash,fail=ofail,seed=random.getrandbits(31),cost=0)
         conn.execute("INSERT INTO career_session(id,player_id,pilot_id,kind,payload,started) VALUES(?,?,?,?,?,?)",
                      (token,player_id,current["pilot_id"],kind,json.dumps(payload),time.time()))
-        team.note(conn,player_id,"session",{"name":current["name"],"track":track,"kind":kind,"car":current["car_id"]})
+        if cost:
+            team.note(conn,player_id,"session",{"name":current["name"],"track":track,"kind":kind,"car":current["car_id"]})
         conn.execute("UPDATE driver SET budget=budget-?,runs=runs+1 WHERE player_id=?",(cost,player_id))
         team.spend_energy(conn,current,current["pilot_id"],energy)
         if pair:team.spend_energy(conn,current,pair["pilot_id"],payload['other']['energy'])
         if meta:
             for m in mine:
                 if m["pilot_id"] and m["pilot_id"]!=current["pilot_id"]:team.spend_energy(conn,current,m["pilot_id"],training_rules.driving_energy(meta['energy_base'],m['pilot']['skills']['fitness']))
+        payload['track_records'] = session_track_records(conn, player_id, payload)
         conn.commit()
     except sqlite3.IntegrityError:
         conn.rollback();return None,"busy"
@@ -2262,7 +2459,7 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
 
 
 def charge_session_pit(player_id: str, token: str, compound=None, fuel=0, set_id=None, swap=None, car=None):
-    """Buy tyres and additional fuel and fit spare parts from the warehouse atomically, never refuel during a race.
+    """Buy tyres, refuel and fit spare parts atomically. Races prohibit refuelling.
     `swap` maps a part to the unit of the team's warehouse that goes on the car. Returns False, True, or (when parts
     were fitted) what the car is now: {"swap": {part: {unit, wear, design}}, "mods", "car_mods"}."""
     swap=swap or {}
@@ -2273,14 +2470,14 @@ def charge_session_pit(player_id: str, token: str, compound=None, fuel=0, set_id
     try:fuel=float(fuel)
     except (TypeError,ValueError,OverflowError):return False
     if not math.isfinite(fuel) or not 0<=fuel<=110:return False
-    cost=(0 if set_id else TYRE_COST.get(compound,0))+math.ceil(fuel*FUEL_COST)
-    if cost<=0 and not set_id and not swap:return False
+    cost=0 if set_id else TYRE_COST.get(compound,0)
+    if not (cost or fuel or set_id or swap):return False
     conn=_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
         row=conn.execute("SELECT payload,pilot_id,kind FROM career_session WHERE id=? AND player_id=? AND status=0",(token,player_id)).fetchone()
         d=conn.execute("SELECT budget,pilot_id FROM driver WHERE player_id=?",(player_id,)).fetchone()
-        if not row or not d or row['kind']=='d5_race' or row['pilot_id']!=d['pilot_id'] or d['budget']<cost:return False
+        if not row or not d or row['kind']=='d5_race' or row['pilot_id']!=d['pilot_id'] or (cost and d['budget']<cost):return False
         payload=json.loads(row['payload'])
         # the two cars of a weekend session have their own tyres and parts: `car` names the one that is being served
         other=bool(car and payload.get('other') and car==payload['other']['key'])
@@ -2316,8 +2513,9 @@ def charge_session_pit(player_id: str, token: str, compound=None, fuel=0, set_id
             fitted_now={'swap':{p:{'unit':u,'wear':units[u]['wear'],'design':units[u]['design']} for p,u in swap.items()},'mods':mods['sim'],'car_mods':mods}
         payload['pit_cost']+=cost
         payload['fuel_purchased']=payload.get('fuel_purchased',0)+fuel
-        team.note(conn,player_id,"pit")
-        conn.execute("UPDATE driver SET budget=budget-? WHERE player_id=?",(cost,player_id))
+        if cost:
+            team.note(conn,player_id,"pit")
+            conn.execute("UPDATE driver SET budget=budget-? WHERE player_id=?",(cost,player_id))
         conn.execute("UPDATE career_session SET payload=? WHERE id=?",(json.dumps(payload),token));conn.commit()
         return fitted_now or True
     finally:conn.close()
@@ -2366,16 +2564,42 @@ def settle_session(player_id: str, token: str, msg: dict):
             result=race_engine.check_result(run['race_config'],paid,msg.get('race_result'),time.time()-session['started'],min_lap(water,(run.get('ref') or {}).get('floor')))
             if result is None:return None
             run['race_result']=result
-            weekend_result=season.settle(conn,d,run,[],None,False,specialists.regen(conn,player_id))
             if run['weekend'].get('league_week'):
-                career_world.record_driven(conn, d, run, weekend_result)
+                level = world['teams'][career_world.HUMAN]['division']
+                run['weekend']['prize_level'] = career_world.prize_level(active['week'], level)
+                if run.get('tickets') is None:
+                    run['tickets'] = career_world.league_tickets(d, world, level, run['forecast'][run['hour']])
+            weekend_result=season.settle(conn,d,run,[],None,False,specialists.regen(conn,player_id))
             out=_settle_race(conn,player_id,token,session,run,d,msg,result,weekend_result)
+            if out is None:
+                return None
+            if run['weekend'].get('league_week'):
+                result_row = career_world.record_driven(conn, d, run, weekend_result, out['sponsor_bonus'])
+                if not result_row:
+                    return None
+                weekend_result['finance'] = result_row['finance']
+                conn.execute('UPDATE runs SET weekend=? WHERE session_token IN (?,?)',
+                             (json.dumps(weekend_result), token, token + ':2'))
+            for pilot, lap_time in result['rival_bests'].items():
+                save_track_record(conn, player_id, tkey(player_id, run['track']), 'formula', pilot, lap_time, time.time())
         elif run.get('other'):
             out=_settle_pair(conn,player_id,token,session,run,d,msg)
         else:
             out=_settle_car(conn,player_id,token,session["started"],run,d,msg)
         if out is None:return None
         kind = session['kind']
+        if kind != 'd5_race' and run.get('tickets'):
+            # Both cars share one audience. Credit that audience once for the whole session.
+            ticket_sales = run['tickets']
+            if out['cheat'] or (out.get('other') or {}).get('cheat'):
+                ticket_sales = economy.tickets(None, 0, 'practice', tracks.SEAT_PRICE)
+            career_world.pay_tickets(conn, d, None, ticket_sales)
+            out['tickets'] = ticket_sales
+        if out.get('tickets'):
+            conn.execute('UPDATE runs SET tickets=? WHERE session_token IN (?,?)',
+                         (json.dumps(out['tickets']), token, token + ':2'))
+        if kind != 'd5_race' and run.get('weekend', {}).get('league_week'):
+            career_world.record_timed_session(conn, d, run, out)
         phase = 'practice' if kind.startswith('d5_fp') else kind.removeprefix('d5_')
         career_world.human_activity(conn, player_id, time.time(), 'session', phase=phase, track=run['track'])
         conn.execute("UPDATE career_session SET status=1 WHERE id=?",(token,));conn.commit()
@@ -2427,8 +2651,18 @@ def _settle_race(conn,player_id,token,session,run,d,msg,result,weekend_result):
         d3=_row(conn.execute("SELECT * FROM driver WHERE player_id=?",(player_id,)).fetchone())
         team.switch(conn,d3,lead,first_entry['pilot_id'])
     first=dict(first,cars={k:{f:v.get(f) for f in ('key','reward','wear','damage','gains','dnf','position','car_points','best','sponsor_bonus','refund','cost')} for k,v in outs.items()},weekend=weekend_result,reward=sum(o['reward'] for o in outs.values()),
-               sponsor_bonus=sum(o['sponsor_bonus'] for o in outs.values()),hosting_income=sum(o['hosting_income'] for o in outs.values()),
+               sponsor_bonus=sum(o['sponsor_bonus'] for o in outs.values()),
                cost=sum(o['cost'] for o in outs.values()),refund=sum(o['refund'] for o in outs.values()))
+    team_prize = weekend_result.get('team_prize', 0)
+    fastest_prize = weekend_result.get('fastest_prize', 0)
+    if team_prize:
+        career_world._money(conn, d, None, career_world.HUMAN, team_prize, 'prize')
+    if fastest_prize:
+        winner = next(row for row in weekend_result['classification'] if row.get('fastest'))
+        career_world._money(conn, d, None, career_world.HUMAN, fastest_prize, 'fastest_prize', winner['name'])
+    career_world.pay_tickets(conn, d, None, run.get('tickets'))
+    first.update(reward=first['reward'] + team_prize + fastest_prize, tickets=run.get('tickets'),
+                 hosting_income=(run.get('tickets') or {}).get('fees', 0))
     return first
 
 
@@ -2541,10 +2775,9 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
         for k,v in {"suspension":.35,"floor":.4,"frontWing":.7,"rearWing":.35,"brakes":.1,"engine":.08}.items():
             before=parts[k];parts[k]=min(1,before+v*factor*run.get("car_mods",{}).get("crash",{}).get(k,1));damage[k]=round(parts[k]-before,3)
     gains={};sk=dict(d["skills"])      # driving does not change skills: they are trained only in the training games
-    licences=list(d["licences"]);licence_new=None;hosting_income=0
+    licences=list(d["licences"]);licence_new=None
     if kind=='d5_race':
         if trk in tracks.official() and trk not in licences:licences.append(trk);licence_new=trk
-        if trk==tracks.OWN and tracks.hosting_income_eligible(d["own"]) and record_token==token:hosting_income=tracks.race_income(d["own"])["total"]
     success=bool(q and q["medal"]);silver=bool(success and q["medal"] in ("silver","gold"))
     count=d["qualifications"]+int(success);silvers=d["silver_sessions"]+int(silver)
     licensed=d["license_unlocked"] or count>=3 and silvers>=1
@@ -2556,9 +2789,13 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
         sponsor_car = dict(min(finishers, key=lambda c:c['position'])) if finishers else dict(dnf=True, points=0, position=99)
         sponsor_car['points'] = sum(c.get('points',0) for c in finishers)
     bonus=sponsors.result(conn,d,token,kind,sponsor_car,q.get('medal') if q else None,cheat,time.time())
-    refund=LAP_COST*max(0,run["laps"]+1-len(rows)) if q or run.get("duration") else 0
-    cost=run["cost"]+run["pit_cost"]-refund
-    for category,amount in [('prize',reward),('sponsor_bonus',bonus),('refund',refund),('hosting',hosting_income)]:
+    if run.get("deferred_cost"):
+        refund = 0
+        cost = run["lap_cost"] * len(rows)
+    else:
+        refund = run.get("lap_cost", 3_000) * max(0, run["laps"] + 1 - len(rows)) if q or run.get("duration") else 0
+        cost = run["cost"] + run["pit_cost"] - refund
+    for category,amount in [('prize',reward),('sponsor_bonus',bonus),('refund',refund)]:
         if amount:
             team.note(conn,player_id,category,{'session':token,'car':d['car_id'],'pilot':d['pilot_id']})
             conn.execute('UPDATE driver SET budget=budget+? WHERE player_id=?',(amount,player_id))
@@ -2577,11 +2814,11 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
                    fuel_lap=_f(msg.get("fuel_lap"),0,110) or None)
     if weekend_result:conn.execute("UPDATE runs SET weekend=? WHERE id=?",(json.dumps(weekend_result),rid))
     return dict(run_id=rid,kind=kind,weekend=weekend_result,laps=rows,best=best,qualification=q,reward=reward,sponsor_bonus=bonus,refund=refund,
-                cost=cost,wear=wear,damage=damage,gains=gains,dnf=dnf,failed=failed,cheat=cheat,water=water,track=trk,licence_new=licence_new,hosting_income=hosting_income,
+                cost=cost,wear=wear,damage=damage,gains=gains,dnf=dnf,failed=failed,cheat=cheat,water=water,track=trk,licence_new=licence_new,
                 air=cond["air"],track_temp=cond["track"],spins=int(_f(msg.get("spins"),0,100)),pits=len(msg["pits"]) if isinstance(msg.get("pits"),list) else 0)
 
 
-CAREER_TABLES = ("runs", "lap_log", "laps", "training", "career_session", "team_car", "team_pilot", "team_offer", "finance_ledger", "crew_member", "crew_offer", "rival_field", "sponsor_contract", "sponsor_event", "training_hall_state", "staff_member", "staff_offer", "staff_retired", "academy", "academy_racing", "career_world", "career_activity", "career_activity_read")
+CAREER_TABLES = ("runs", "lap_log", "laps", "training", "career_session", "track_lap_record", "team_car", "team_pilot", "team_offer", "finance_ledger", "crew_member", "crew_offer", "rival_field", "sponsor_contract", "sponsor_event", "training_hall_state", "staff_member", "staff_offer", "staff_retired", "academy", "academy_racing", "practice_starts", "career_world", "career_activity", "career_activity_read")
 ARCHIVE_KEEP = 7 * 86400
 
 
@@ -2793,6 +3030,8 @@ def own_quote(d: dict, ctrl, width, stands) -> dict:
     if d.get("home_circuit_locked"):
         return {"ok": False, "error": "hosting_weekend"}
     q = tracks.quote(ctrl, width, stands)
+    if "cost" not in q:
+        return q
     q.pop("pieces", None)
     credit = tracks.value(d["own"]) if d.get("own") else 0   # the current circuit with its stands counts toward the new one; only the increase is paid
     q["credit"] = credit
@@ -2857,7 +3096,7 @@ def own_build(player_id: str, ctrl, width, stands, name, lat, lon):
         conn.execute("UPDATE driver SET budget=budget-?, own=?, setups=?, maint_at=? WHERE player_id=?",
                      (total, json.dumps(own), json.dumps(setups), now, player_id))
         row.update(own=own, setups=setups)
-        if world and career_world.refresh_calendar(world, row):
+        if world and career_world.prepare_schedule(conn, world, row, now):
             career_world.save(conn, player_id, world)
         career_world.human_activity(conn, player_id, now, 'circuit_update' if before else 'circuit')
         conn.commit()
@@ -2888,7 +3127,8 @@ def circuit_menu(d: dict) -> list:
         km = trip_km(d, tid)
         out.append({"id": tid, "own": False, "name": t["name"], "lat": t["lat"], "lon": t["lon"], "length": t["length"],
                     "usable": tid in d["licences"], "licensed": tid in d["licences"], "km": round(km),
-                    "practice_cost": practice_extra(d, tid), "race_trip": weekend_trip_fee(d, tid) if home_of(d) else tracks.OFFICIAL_RENT_RACE})
+                    "practice_cost": practice_extra(d, tid), "race_trip": weekend_trip_fee(d, tid) if home_of(d) else tracks.OFFICIAL_RENT_RACE,
+                    "weekend_cost_estimate": career_world.weekend_estimate(d, tid)})
     return out
 
 
@@ -3031,6 +3271,7 @@ def pending_session_payload(player_id):
         elif payload.get('weekend') and payload['kind']!='d5_race' and ('timing_field' not in payload or any('segments' not in r for r in payload['timing_field'])):
             payload['timing_field']=season.timing_field(payload['weekend'])
             conn.execute('UPDATE career_session SET payload=? WHERE id=?',(json.dumps(payload),row['id']))
+        payload['track_records'] = session_track_records(conn, player_id, payload)
         conn.commit();return payload
     finally:conn.close()
 

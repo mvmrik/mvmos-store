@@ -120,8 +120,8 @@
   const money = n => '$' + Math.round(n).toLocaleString((window.mvmOS && window.mvmOS.lang) || undefined);
   function lapStr(s) {
     if (s == null || !isFinite(s)) return '–:––.–––';
-    const m = Math.floor(s / 60), r = s - m * 60;
-    return m + ':' + (r < 10 ? '0' : '') + r.toFixed(3);
+    const ms = Math.round(s * 1000);
+    return Math.floor(ms / 60000) + ':' + (ms % 60000 / 1000).toFixed(3).padStart(6, '0');
   }
   const secStr = s => (s == null || !isFinite(s) ? '–.––' : s.toFixed(2));
   function hourStr(h) {
@@ -133,7 +133,15 @@
     catch (_) { return new Date(ts * 1000).toLocaleString(); }
   }
   const sky = c => (c.rain > 0.5 ? '🌧️' : c.rain > 0.02 ? '🌦️' : c.cloud > 0.72 ? '☁️' : c.cloud > 0.35 ? '⛅' : '☀️');
-  const trackName = id => { const t = G && G.tracks && G.tracks.find(x => x.id === id); if (t) return t.name; const k = 'ap_trk_' + id; const v = _t(k); return v === k ? id : v; };
+  const trackName = id => {
+    const teamName = G?.team?.team_name;
+    if (id === 'own' && teamName) return teamName;
+    const track = G?.tracks?.find(entry => entry.id === id);
+    if (track) return track.name;
+    const key = id === 'own' ? 'ap_tb_name_def' : 'ap_trk_' + id;
+    const name = _t(key);
+    return name === key ? id : name;
+  };
   const roundTrack = div => (div && div.calendar && div.calendar[div.round - 1] && div.calendar[div.round - 1].track) || 'zandvoort';
   const leagueDayReady = s => (
     (s.league.phase === 'practice' && s.stage < 3) ||
@@ -164,6 +172,11 @@
     return careerDates;
   }
 
+  async function recordDates() {
+    await prepareCareerDates();
+    return careerDate;
+  }
+
   async function api(path, body) {
     const r = await fetch('/pub/' + GAME_ID + path, {
       method: body ? 'POST' : 'GET',
@@ -175,6 +188,8 @@
     const d = displayNames(await r.json().catch(() => ({})));
     if(d.training_hall)d.training_hall.received_at=performance.now();
     if(d.academy)d.academy.received_at=performance.now();
+    if(d.practice)d.practice.received_at=performance.now();
+    if(d.transfers)d.transfers_received_at=performance.now();
     return { ok: r.ok, d };
   }
 
@@ -551,12 +566,7 @@
   }
   const isHost = () => { try { return mp.isHost(); } catch (_) { return true; } };
   const canChange = () => !multi || isHost();
-  const sessLaps = () => cfg.laps;
-  function costNow() {
-    const t = tinfo();
-    if (t.id === 'own') return 0;
-    return markedIds().reduce((sum, id) => sum + t.rent_practice + G.costs.lap * (sessLaps() + 1) + G.costs.fuel * Math.round(carSetupOf(id).fuel), 0);
-  }
+  const sessLaps = () => multi ? cfg.laps : G.practice?.laps ?? 8;
   // the cars of a practice: the ticked ones, in the order of the team; the setup each goes out with on this circuit
   const defaultSetup = () => Object.fromEntries(G.defs.map(x => [x.key, x.def]));
   const carSetupOf = id => id === teamRoster().active_car ? setup() : teamRoster().cars.find(c => c.id === id)?.setups?.[curTrack] || defaultSetup();
@@ -576,7 +586,9 @@
     if(!G)return;
     updateTrainingHall();
     updateKartStarts();
-    hallTimer=setInterval(() => { updateTrainingHall(); updateKartStarts(); },1000);
+    updatePracticeStarts();
+    updateTransferCountdowns();
+    hallTimer=setInterval(() => { updateTrainingHall(); updateKartStarts(); updatePracticeStarts(); updateTransferCountdowns(); },1000);
     if(screen==='track')return;
     const academyRecruitment = ({ limit, signed, roster, offers }) => JSON.stringify([limit, signed, roster, offers]);
     divisionTimer=setInterval(async()=>{
@@ -593,7 +605,7 @@
       const oldHall=G.training_hall?.remaining,oldDiv=JSON.stringify(G.division?.weekend||G.division?.round||0);
       const oldQuote = current === 'hall' ? hallQuote() : '';
       const oldWorld = JSON.stringify(G.division?.league || null), oldAcademy = academyRecruitment(G.academy);
-      const oldTransfers = JSON.stringify(G.transfers);
+      const oldTransfers = transferSignature(G.transfers);
       const keep=setups,sc=$('#ap-'+screen),top=sc?sc.scrollTop:0;adopt(response.d);setups=keep;paintStatus();
       updateHomeCircuitLock();
       if (screen === 'team') builder?.setLocked(homeCircuitLocked());
@@ -604,7 +616,7 @@
       else if(screen==='garage'&&gview==='setup'){}
       else if(screen==='driver'){
         if ((staffTab === 'academy' && oldAcademy !== academyRecruitment(G.academy)) ||
-            (staffTab === 'transfers' && oldTransfers !== JSON.stringify(G.transfers))) {
+            (staffTab === 'transfers' && oldTransfers !== transferSignature(G.transfers))) {
           paintDriver(); if(sc)sc.scrollTop=top; return;
         }
         if(oldHall!==G.training_hall?.remaining){paintDriver();if(sc)sc.scrollTop=top;return;}
@@ -629,8 +641,8 @@
   function paintActivity(entries, error = false) {
     const host = $('#ap-activity');
     const rows = entries?.map(entry => {
-      if (entry.unread) highlightedActivity.add(entry.id);
-      const unread = highlightedActivity.has(entry.id);
+      if (!entry.own && entry.unread) highlightedActivity.add(entry.id);
+      const unread = !entry.own && highlightedActivity.has(entry.id);
       const {person, amount, part, role, phase, track} = entry.details;
       const key = `ap_activity_${entry.kind}`;
       const values = {
@@ -641,7 +653,7 @@
         phase: phase ? _t('ap_' + phase) : '',
         track: track ? trackName(track) : '',
       };
-      return `<li data-id="${entry.id}" class="ap-activity-entry${unread ? ' ap-activity-new' : ''}">
+      return `<li data-id="${entry.id}" class="ap-activity-entry${entry.own ? ' ap-activity-own' : unread ? ' ap-activity-new' : ''}">
         <div><strong>${esc(entry.team || _t('ap_your_team'))}</strong>
         ${unread ? `<span class="ap-activity-unread">${esc(_t('ap_activity_unread'))}</span>` : ''}
         <p>${esc(_t(key, values))}</p></div>
@@ -678,11 +690,11 @@
 
   function careerError(code) {
     const academyErrors = {academy_week:'ap_academy_week', academy_full:'ap_academy_full', academy_age:'ap_academy_age',
-      academy_empty:'ap_academy_empty', academy_starts:'ap_kart_wait', transfer_bid:'ap_transfer_bad_bid',
+      academy_empty:'ap_academy_empty', academy_starts:'ap_kart_wait', transfer_bid:'ap_transfer_bad_bid', championship_circuit:'ap_no_track_hint',
       transfer_limit:'ap_transfer_limit', transfer_listed:'ap_transfer_listed'};
     if (Object.hasOwn(academyErrors, code)) return _t(academyErrors[code]);
     if (code === 'pilot_minimum') return _t('ap_pilot_minimum');
-    return _t(({training_limit:'ap_hall_limit',stock_quote:'ap_wh_sale_changed',tyre_set:'ap_tyre_set_error',tyre:'ap_tyre_set_error',warehouse_full:'ap_wh_full',designs_full:'ap_wh_full',research_busy:'ap_err_research_busy',queue_full:'ap_err_queue_full',unit:'ap_err_unit',car:'ap_need_car',driver:'ap_need_driver',busy:'ap_active_run_hint',no_archive:'ap_error',
+    return _t(({training_limit:'ap_hall_limit',practice_starts:'ap_practice_wait',stock_quote:'ap_wh_sale_changed',tyre_set:'ap_tyre_set_error',tyre:'ap_tyre_set_error',warehouse_full:'ap_wh_full',designs_full:'ap_wh_full',research_busy:'ap_err_research_busy',queue_full:'ap_err_queue_full',unit:'ap_err_unit',car:'ap_need_car',driver:'ap_need_driver',busy:'ap_active_run_hint',no_archive:'ap_error',
       assignment:'ap_assignment_required',offer:'ap_offer_expired',owned:'ap_car_owned',future:'ap_multiplayer_soon',division_requirements:'ap_division_requirements',weekend_order:'ap_weekend_order',parc_ferme:'ap_parc_ferme',second_car:'ap_both_need_driver',solo_only:'ap_solo_only',budget:'ap_no_budget',energy:'ap_no_energy_run',licence:'ap_err_licence',no_track:'ap_err_no_track',car_limit:'ap_err_car_limit',member:'ap_err_member',occupied:'ap_err_occupied',position:'ap_err_member',role:'ap_err_member'})[code] || 'ap_error');
   }
   function activeRunPanel(){
@@ -821,8 +833,11 @@
     const tracks = G.tracks.map(t => {
       const b = t.bests || {};
       return `<div class="ap-trackcard" data-track="${t.id}">
-        <div class="ap-bar"><h3>${esc(trackName(t.id))}${t.own ? ` <small class="ap-hint">· ${esc(_t('ap_own_badge'))}</small>` : ''}</h3>
-          <span><button class="ap-btn ap-sm" data-open="${t.id}" ${assignedPilot() && t.usable ? '' : 'disabled'}>${esc(_t('ap_open'))} ▸</button></span></div>
+        <h3 class="ap-circuit-title">${esc(trackName(t.id))}${t.own ? ` <small class="ap-hint">· ${esc(_t('ap_own_badge'))}</small>` : ''}</h3>
+        <div class="ap-circuit-actions">
+          <button type="button" class="ap-btn ap-sm" data-open="${esc(t.id)}" ${assignedPilot() && t.usable ? '' : 'disabled'}>${esc(_t('ap_open'))}</button>
+          <button type="button" class="ap-btn ap-sm ap-ghost" data-circuit-stats="${esc(t.id)}" aria-haspopup="dialog">${esc(_t('ap_tab_stats'))}</button>
+        </div>
         <div class="ap-circuit-map" data-circuit-map="${esc(t.id)}"></div>
         <div class="ap-tc-info">${t.usable ? '' : `<p class="ap-hint">🔒 ${esc(_t('ap_licence_needed'))}</p>`}
         <div class="ap-cond">
@@ -831,7 +846,7 @@
           <div><span>${esc(_t('ap_track_record'))}</span><b>${lapStr(b.record)}</b></div>` : ''}
           ${t.own ? '' : `<div><span>${esc(_t('ap_distance'))}</span><b>${esc(Math.round(t.km).toLocaleString())} km</b></div>
           <div><span>${esc(_t('ap_trip_practice'))}</span><b>${money(t.practice_cost)}</b></div>
-          <div><span>${esc(_t('ap_trip_race'))}</span><b>${money(t.race_trip)}</b></div>`}
+          <div><span>${esc(_t('ap_trip_race'))}</span><b>${esc(_t('ap_weekend_estimate',{cost:money(t.weekend_cost_estimate)}))}</b></div>`}
           ${t.usable ? `<div><span>${esc(_t('ap_runs_n'))}</span><b>${b.runs || 0} · 🏁 ${b.races || 0}</b></div>` : ''}
         </div></div></div>`;
     }).join('');
@@ -925,6 +940,21 @@
     const host=$('#ap-team');
     render(host, `${pageHeading('ap_tab_team', 'team')}<div class="ap-garage ap-lab-list"><div class="ap-col">${circuitsCard()}</div></div>`);
     bindCareer(host);paintCircuitMaps(host);
+    host.querySelectorAll('[data-circuit-stats]').forEach(button => on(button, 'click', async () => {
+      try {
+        const { showTrackLeaderboard } = await import(asset('/apps/' + GAME_ID + '/division.js'));
+        if (!button.isConnected || screen !== 'team') return;
+        const id = button.dataset.circuitStats;
+        await showTrackLeaderboard(button, {
+          name: trackName(id), t: _t, time: lapStr, dates: recordDates, personName,
+          load: async () => {
+            const result = await api('/tracks/' + encodeURIComponent(id) + '/leaderboard');
+            if (!result.ok) throw new Error(result.d.error);
+            return result.d.rows;
+          },
+        });
+      } catch (_) { notifyGame(_t('ap_error')); }
+    }));
     host.querySelectorAll('[data-open]').forEach(button => button.onclick = async () => {
       button.disabled = true;
       curTrack = button.dataset.open;
@@ -963,7 +993,7 @@
   }
   function homeCircuitCard(withOpen=true) {
     const own=G.own;
-    return `<div class="ap-card"><h2>${esc(_t('ap_tb_title'))}</h2>${own?`<div class="ap-trackcard"><div class="ap-circuit-map" data-circuit-map="own"></div><h3>${esc(own.name)}</h3><p class="ap-hint">${esc(_t('ap_tb_length'))}: ${(own.length/1000).toFixed(2)} km</p></div>`:`<p class="ap-hint">${esc(_t('ap_no_track_hint'))}</p>`}<div class="ap-card-actions"><button class="ap-btn" data-home-circuit aria-describedby="ap-home-circuit-lock">${esc(_t(own?'ap_edit_track':'ap_tb_open'))}</button>${own&&withOpen?`<button class="ap-btn ap-ghost" data-open="own" ${assignedPilot()?'':'disabled'}>${esc(_t('ap_open'))}</button>`:''}</div>
+    return `<div class="ap-card"><h2>${esc(_t('ap_tb_title'))}</h2>${own?`<div class="ap-trackcard"><div class="ap-circuit-map" data-circuit-map="own"></div><h3>${esc(trackName('own'))}</h3><p class="ap-hint">${esc(_t('ap_tb_length'))}: ${(own.length/1000).toFixed(2)} km</p></div>`:`<p class="ap-hint">${esc(_t('ap_no_track_hint'))}</p>`}<div class="ap-card-actions"><button class="ap-btn" data-home-circuit aria-describedby="ap-home-circuit-lock">${esc(_t(own?'ap_edit_track':'ap_tb_open'))}</button>${own&&withOpen?`<button class="ap-btn ap-ghost" data-open="own" ${assignedPilot()?'':'disabled'}>${esc(_t('ap_open'))}</button>`:''}</div>
       <p class="ap-hint" id="ap-home-circuit-lock" data-home-circuit-lock hidden>${esc(_t('ap_tb_err_hosting_weekend'))}</p></div>`;
   }
   function paintCarList(host) {
@@ -1043,15 +1073,27 @@
     host.querySelectorAll('[data-select-pilot]').forEach(b=>on(b, 'click',()=>selectRoster('pilot',b.dataset.selectPilot,b)));
   }
   let kartStarting = false;
-  function kartStartsView() {
-    const a = G.academy;
+  function startAllowance(a) {
     const now = a.server_time + Math.max(0, performance.now() - a.received_at) / 1000;
     const elapsed = a.next_start == null ? 0 : Math.max(0, 1 + Math.floor((now - a.next_start) / a.start_refill));
     const remaining = Math.min(a.start_limit, a.starts + elapsed);
     const wait = remaining === a.start_limit ? 0 : Math.max(0, a.next_start + elapsed * a.start_refill - now);
     return { limit: a.start_limit, remaining, value: `${remaining} / ${a.start_limit}`,
       fill: wait ? Math.max(0, 1 - wait / a.start_refill) : 0,
-      text: wait ? _t('ap_kart_recharge', { time: durationText(wait) }) : '' };
+      text: wait ? durationText(wait) : '' };
+  }
+  function practiceStarts() {
+    return !multi && G.practice ? startAllowance(G.practice) : null;
+  }
+  function updatePracticeStarts() {
+    const label = $('[data-practice-starts]');
+    const state = practiceStarts();
+    if (!label || !state) return;
+    const text = _t('ap_practice_starts', { n:state.remaining, max:state.limit }) +
+      (state.text ? ' · ' + _t('ap_kart_recharge', { time:state.text }) : '');
+    if (label.textContent !== text) label.textContent = text;
+    const button = $('#ap-send');
+    if (button) button.disabled = button.dataset.ready !== '1' || !state.remaining || busy || !!G.career.active_session;
   }
   function canStartKart(starts) {
     return starts > 0 && !!G.own && G.academy.roster.some(p => !p.ready) && !G.career.active_session && !multi && !kartStarting;
@@ -1060,16 +1102,18 @@
     if (screen !== 'driver' || staffTab !== 'academy' || !G?.academy) return;
     const panel = $('[data-kart-meter]');
     if (!panel) return;
-    const k = kartStartsView();
+    const k = startAllowance(G.academy);
     $('[data-kart-count]', panel).textContent = k.value;
-    $('[data-kart-status]', panel).textContent = k.text;
+    const timer = $('[data-kart-status]', panel);
+    timer.textContent = k.text;
+    timer.setAttribute('aria-label', k.text ? _t('ap_kart_recharge', { time:k.text }) : '');
     const slots = $('[data-kart-slots]', panel);
     slots.style.setProperty('--hall-capacity', k.limit);
     slots.innerHTML = rechargeSlots(k);
     $('[data-kart-start]').disabled = !canStartKart(k.remaining);
   }
   function paintAcademy(host) {
-    const a = G.academy, k = kartStartsView();
+    const a = G.academy, k = startAllowance(G.academy);
     const full = a.roster.length >= a.limit;
     const card = (p, action, disabled) => `<div class="ap-recruit-offer"><div><b>${esc(personName(p))}</b>
       <small>${esc(pilotAge(p))} · ${esc(_t('ap_overall'))} ${p.overall}${p.listed ? ' · '+esc(_t('ap_transfer_yours')) : ''}</small>
@@ -1080,7 +1124,7 @@
         <div class="ap-academy-start">
           <div class="ap-hall ap-kart-meter" data-kart-meter>
             <div class="ap-hall-main"><span class="ap-hall-icon" aria-hidden="true">🏁</span>
-              <span class="ap-hall-copy"><b>${esc(_t('ap_kart_available'))}</b><span data-kart-status>${esc(k.text)}</span></span>
+              <span class="ap-hall-copy"><b>${esc(_t('ap_kart_available'))}</b><span class="ap-kart-countdown" role="timer" data-kart-status aria-label="${esc(k.text ? _t('ap_kart_recharge', {time:k.text}) : '')}">${esc(k.text)}</span></span>
               <strong data-kart-count>${esc(k.value)}</strong>
             </div>
             <div class="ap-hall-slots" style="--hall-capacity:${k.limit}" data-kart-slots aria-hidden="true">${rechargeSlots(k)}</div>
@@ -1089,8 +1133,9 @@
           ${!G.own ? `<p class="ap-hint">${esc(_t('ap_kart_track'))}</p>` : ''}${activeRunPanel()}</div>
         ${a.roster.length ? `<div class="ap-recruit-offers">${a.roster.map(p => card(p, p.ready && !p.listed ? 'graduate' : '', !!G.career.active_session)).join('')}</div>` : `<p class="ap-hint">${esc(_t('ap_academy_empty'))}</p>`}</section>
       <section class="ap-card" data-academy-offers><h2>${esc(_t('ap_academy_offers'))}</h2><p class="ap-hint">${esc(_t('ap_academy_hint'))}</p>
+        ${!a.can_sign ? `<p class="ap-hint">${esc(_t('ap_no_track_hint'))}</p>` : ''}
         ${a.signed || full ? `<p class="ap-hint">${esc(_t(full ? 'ap_academy_full' : 'ap_academy_week'))}</p>` : ''}
-        ${!full && a.offers.length ? `<div class="ap-recruit-offers">${a.offers.map(p => card(p, 'sign', false)).join('')}</div>` : ''}</section></div>`);
+        ${!full && a.offers.length ? `<div class="ap-recruit-offers">${a.offers.map(p => card(p, 'sign', !a.can_sign)).join('')}</div>` : ''}</section></div>`);
     bindStaffNav(host); bindResume(host);
     on(host.querySelector('[data-kart-start]'),'click',async ()=>{
       kartStarting = true;
@@ -1117,6 +1162,21 @@
   }
   let transferSort = 'overall';
   let bidsOnly = false;
+  const transferSignature = market => market ? JSON.stringify({ ...market, server_time: undefined }) : '';
+  const transferNow = () => G.transfers.server_time != null
+    ? G.transfers.server_time + Math.max(0, performance.now() - G.transfers_received_at) / 1000
+    : Date.now() / 1000;
+  function updateTransferCountdowns() {
+    if (screen !== 'driver' || staffTab !== 'transfers' || !G?.transfers) return;
+    const now = transferNow();
+    root.querySelectorAll('[data-transfer-ends]').forEach(timer => {
+      const remaining = Number(timer.dataset.transferEnds) - now;
+      const text = remaining > 0 ? durationText(remaining) : _t('ap_transfer_closed');
+      if (timer.textContent !== text) timer.textContent = text;
+      const button = timer.closest('[data-listing]').querySelector('[data-transfer-bid] button');
+      if (button && remaining <= 0) button.disabled = true;
+    });
+  }
   function paintTransfers(host) {
     prepareCareerDates();
     const market = G.transfers;
@@ -1151,13 +1211,13 @@
       <div class="ap-transfer-price${a.bid ? ' ap-transfer-competing' : ''}">
         <small>${esc(bidStatus(a))}</small>
         <strong>${money(a.bid || a.price)}</strong>
-        <time datetime="${new Date(a.ends * 1000).toISOString()}">${esc(careerDate(a.ends))}</time>
+        ${a.closed ? '' : `<span class="ap-transfer-countdown" role="timer" aria-label="${esc(_t('ap_transfer_countdown'))}" data-transfer-ends="${a.ends}"></span>`}
       </div>
       <div class="ap-transfer-details">
         ${pilotOfferDetails(a)}
         ${bidHistory(a)}
       </div>
-      ${a.mine||a.leading||a.closed||(market.initial&&!market.starter_places)?'':`<form class="ap-transfer-form" data-transfer-bid="${esc(a.id)}">
+      ${!market.can_bid||a.mine||a.leading||a.closed||(market.initial&&!market.starter_places)?'':`<form class="ap-transfer-form" data-transfer-bid="${esc(a.id)}">
         <label>${esc(_t('ap_transfer_amount'))} <small>${esc(_t('ap_transfer_minimum', {amount:money(a.minimum)}))}</small>
           <input type="number" name="amount" required min="${a.minimum}" step="1" value="${a.minimum}"></label>
         <button class="ap-btn">${esc(_t('ap_transfer_bid'))}</button></form>`}</article>`).join('');
@@ -1171,7 +1231,7 @@
        <ul>${market.log.slice().reverse().map(x=>`<li>${esc(personName(x))} · ${esc(_t(x.bought?'ap_transfer_bought':'ap_transfer_sold'))} · <strong>${money(x.price)}</strong></li>`).join('')}</ul></details>` : '';
     render(host, `${pageHeading('ap_transfers', 'transfers')}${staffNav()}<div class="ap-transfers">
       <div class="ap-card ap-transfer-toolbar">
-        <p class="ap-hint">${esc(_t(market.initial ? (market.starter_places ? 'ap_transfer_initial' : 'ap_transfer_initial_wait') : 'ap_transfer_rule', {n:market.starter_places}))}</p>
+        <p class="ap-hint">${esc(_t(!market.can_bid ? 'ap_no_track_hint' : market.initial ? (market.starter_places ? 'ap_transfer_initial' : 'ap_transfer_initial_wait') : 'ap_transfer_rule', {n:market.starter_places}))}</p>
         <div class="ap-transfer-filters">
           <label>${esc(_t('ap_transfer_sort'))}<select data-transfer-sort>
             ${sortOptions.map(({key,label})=>`<option value="${esc(key)}"${key === transferSort ? ' selected' : ''}>${esc(_t(label))}</option>`).join('')}
@@ -1182,6 +1242,7 @@
       ${sale || history ? `<div class="ap-transfer-tools">${sale}${history}</div>` : ''}
       ${offers ? `<div class="ap-transfer-grid">${offers}</div>` : `<p class="ap-card ap-hint" role="status">${esc(_t('ap_transfer_empty'))}</p>`}</div>`);
     bindStaffNav(host);
+    updateTransferCountdowns();
     on(host.querySelector('[data-transfer-sort]'),'change',event=>{
       transferSort=event.target.value;
       paintTransfers(host);
@@ -1199,12 +1260,19 @@
         await crewAction('/transfers/'+action,{id:form.dataset.transferBid||form.elements.pilot.value,amount:form.elements.amount.valueAsNumber});
       } catch(_) {
         notifyGame(_t('ap_error'));
-      } finally { button.disabled=false; }
+      } finally { button.disabled=false; updateTransferCountdowns(); }
     });
   }
 
+  function fanClubCard() {
+    const club = teamRoster().fan_club || { fans:0, last_growth:0 };
+    return `<section class="ap-card"><h2>${esc(_t('ap_fan_club'))}</h2><div class="ap-cond">
+      <div><span>${esc(_t('ap_fans'))}</span><b>${club.fans.toLocaleString()}</b></div>
+      <div><span>${esc(_t('ap_fan_growth'))}</span><b>+${club.last_growth.toLocaleString()}</b></div>
+      </div><p class="ap-hint">${esc(_t('ap_fan_growth_hint'))}</p></section>`;
+  }
   function paintTeamTab(host) {
-    render(host, `${pageHeading('ap_staff', 'team')}${staffNav()}${trainingHall()}<div class="ap-garage ap-team-top"><div class="ap-col">${teamNameCard()}${homeCircuitCard(false)}</div><div class="ap-col">${careerCard()}</div></div>`);
+    render(host, `${pageHeading('ap_staff', 'team')}${staffNav()}${trainingHall()}<div class="ap-garage ap-team-top"><div class="ap-col">${teamNameCard()}${fanClubCard()}${homeCircuitCard(false)}</div><div class="ap-col">${careerCard()}</div></div>`);
     bindCareer(host);bindTeamName(host);bindStaffNav(host);paintCircuitMaps(host);
     updateHomeCircuitLock();
     host.querySelector('[data-home-circuit]').onclick=()=>{teamView='builder';editEntry=true;go('team');};
@@ -1538,27 +1606,29 @@
   function paintSession(light) {
     const box=$('#ap-sess');if(!box)return;
     const career=G.career,c=cond(cfg.hour);
-    const need=costNow(),en=energyNow(),rec=recShown(c),d=G.driver;
+    const need=tinfo().practice_cost,en=energyNow(),rec=recShown(c),d=G.driver;
     const okMoney=d.budget>=need;
     const worn=Object.keys(G.parts).filter(k=>d.parts[k]>=.7);
     const live=G.warehouse.tyres.filter(t=>Math.max(...t.wear)<.98);
     const ids=markedIds(),team=teamRoster();
     ensureCarSets(live,rec);
     const ready=ids.length>0&&ids.every(id=>team.cars.find(c=>c.id===id)?.pilot_id&&carSets[id]);
-    if(light){const cb=$('.ap-cost b',box);if(cb){cb.textContent=curTrack==='own'?_t('ap_free'):money(need);cb.className=okMoney?'':'ap-bad';}const send=$('#ap-send',box);if(send)send.disabled=!(ready&&okMoney&&d.has_car&&!career.active_session&&!G.division?.locked_setup&&!busy);const panel=$('[data-driver-energy]',box);if(panel)panel.outerHTML=driverEnergy(en);return;}
+    const canStart = ready && okMoney && d.has_car && !career.active_session && !G.division?.locked_setup && !busy;
+    const allowance = practiceStarts();
+    if(light){const cb=$('.ap-cost b',box);if(cb){cb.textContent=curTrack==='own'?_t('ap_free'):money(need);cb.className=okMoney?'':'ap-bad';}const send=$('#ap-send',box);if(send){send.dataset.ready=canStart?'1':'0';send.disabled=!canStart||allowance?.remaining===0;}const panel=$('[data-driver-energy]',box);if(panel)panel.outerHTML=driverEnergy(en);return;}
     const tyreHint=live.length?`<p class="ap-hint">${esc(_t('ap_wh_practice_hint'))}</p>`:`<p class="ap-warn">${esc(_t('ap_wh_practice_empty'))}</p>`;
     const hours=G.hours.length?Array.from({length:Math.max(1,24-cfg.hour)},(_,i)=>cfg.hour+i).map(h=>{const x=cond(h),half=wxH(),now=h===cfg.hour,rg=FX&&!now?FX.wxRange(rainPct(x),'h'+h,half):null;return `<div class="ap-hr${now?' on':''}"><b>${esc(now?_t('ap_now'):hourStr(h))}</b><span>${now||(rg&&rg.exact)?sky(x):rg?chanceIcon((rg.mid??rg.lo)/100):'·'}</span><small>${now||half!=null?Math.round(x.air)+'°':'·'}</small></div>`;}).join(''):'';
     const free=curTrack==='own';
     const outlook=simMod&&FX?`<h3 data-practice-weather>${esc(_t('ap_wx_next_hour'))}</h3>${FX.wxShortOn(wxH())?wxStepsHtml(wxOutlook(simMod,G.forecast,nowFrac()),nowFrac()):''}<p class="ap-hint">${esc(wxAheadText(simMod,G.forecast,nowFrac(),wxOutlook(simMod,G.forecast,nowFrac()),60))}</p>`:'';
     render(box, `<h2>🧪 ${esc(_t('ap_practice'))}</h2><p class="ap-hint">${esc(_t('ap_test_description'))}</p>
       ${carsOverviewHtml(live)}${trackSummaryHtml()}
-      <h3>${esc(_t('ap_laps'))}: <b id="ap-laps-v">${cfg.laps}</b></h3><input type="range" id="ap-laps" min="${G.laps.min}" max="${G.laps.max}" step="1" value="${cfg.laps}" ${canChange()?'':'disabled'}><div class="ap-hint">${esc(_t('ap_laps_hint'))}</div><h3>${esc(_t('ap_time'))}</h3><div class="ap-hours">${hours}</div>${outlook}<div class="ap-hint">${esc(G.live ? _t('ap_live_weather', { place: trackName(curTrack) }) : _t('ap_sim_weather'))} ${esc(_t('ap_test_now_hint'))}</div>
+      <h3 id="ap-laps-heading">${esc(_t('ap_laps'))} · <b id="ap-laps-v">${sessLaps()}</b></h3>${multi ? `<input type="range" id="ap-laps" aria-labelledby="ap-laps-heading" min="${G.laps.min}" max="${G.laps.max}" step="1" value="${cfg.laps}" ${canChange()?'':'disabled'}>` : '<p class="ap-hint" data-practice-starts></p>'}<h3>${esc(_t('ap_time'))}</h3><div class="ap-hours">${hours}</div>${outlook}<div class="ap-hint">${esc(G.live ? _t('ap_live_weather', { place: trackName(curTrack) }) : _t('ap_sim_weather'))} ${esc(_t('ap_test_now_hint'))}</div>
       <div class="ap-cond"><div><span>${esc(_t('ap_air'))}</span><b>${c.air.toFixed(0)}°C</b></div><div><span>${esc(_t('ap_asphalt'))}</span><b>${c.track.toFixed(0)}°C</b></div><div><span>${esc(_t('ap_water'))}</span><b>${c.water>.02?c.water.toFixed(1)+' mm':esc(_t('ap_dry'))}</b></div><div><span>${esc(_t('ap_rubber'))}</span><b>${(c.rubber*100).toFixed(1)}%</b></div></div>
       <div class="ap-tip">${esc(_t(tipKey(c)))}</div>
       ${tyreHint}<button class="ap-btn ap-sm ap-ghost" data-open-warehouse>${esc(_t('ap_wh_open'))}</button>
       ${worn.length?`<div class="ap-tip ap-tipwarn">⚠️ ${esc(_t('ap_worn_warn',{list:worn.map(k=>_t('ap_part_'+k)+' '+health(d.parts[k])+'%').join(', ')}))}</div>`:''}
       <div class="ap-cost"><span>${esc(_t('ap_cost'))}</span><b class="${okMoney?'':'ap-bad'}">${free?esc(_t('ap_free')):money(need)}</b></div>${driverEnergy(en)}
-      <button class="ap-btn ap-go" id="ap-send" ${ready&&okMoney&&d.has_car&&!career.active_session&&!G.division?.locked_setup&&!busy?'':'disabled'}>${esc(_t(ids.length>1?'ap_send_cars':'ap_send'))}</button>
+      <button class="ap-btn ap-go" id="ap-send" data-ready="${canStart?'1':'0'}" ${canStart&&allowance?.remaining!==0?'':'disabled'}>${esc(_t(ids.length>1?'ap_send_cars':'ap_send'))}</button>
       ${!d.has_driver?`<p class="ap-warn">${esc(_t('ap_need_driver'))}</p>`:''}${activeRunPanel()}
       ${!okMoney?`<p class="ap-warn">${esc(_t('ap_no_budget'))}</p>`:''}`);
     const openCarPage=async(id,page)=>{if(!markedCars)markedCars=markedIds();const host=$('#ap-garage');if(id!==teamRoster().active_car){const r=await openCar(id);if(!r)return;setups={};weekendSet=null;weekendSet2=null;adopt(r.d);paintStatus();}setupPage=page;statsCar=id;paintGarage();host.scrollTop=0;};
@@ -1568,7 +1638,7 @@
         const laps=$('#ap-laps',box);
     if(laps){on(laps, 'input',()=>{cfg.laps=+laps.value;$('#ap-laps-v').textContent=cfg.laps;paintSession(true);});on(laps, 'change',()=>{mp.send({type:'ap_cfg',laps:cfg.laps,hour:cfg.hour});paintSession();});}
     on(box.querySelector('[data-open-warehouse]'), 'click',()=>go('warehouse'));
-    on($('#ap-send',box), 'click',sendOut);bindResume(box);
+    on($('#ap-send',box), 'click',sendOut);bindResume(box);updatePracticeStarts();
   }
 
   function setupChips(s) {
@@ -1842,24 +1912,28 @@
     }).join('');
   }
 
-  function paintDivision(){
+  async function paintDivision(){
     if(!G)return;
     clearInterval(divisionTimer);divisionTimer=null;
-    const host=$('#ap-division'),d=G.driver,s=G.division;
+    const host = $('#ap-division');
+    let divisionUI = mods?.DIVISION;
+    if (!divisionUI) {
+      divisionUI = await import(asset('/apps/' + GAME_ID + '/division.js'));
+      if (screen !== 'division' || host !== $('#ap-division')) return;
+    }
+    const d = G.driver, s = G.division;
     if(!s){render(host, '');return;}
     const league=s.league;
     prepareCareerDates();
     const phases=['fp1','fp2','fp3','qualifying','race'],complete=s.raced;
     if (s.tyres && (!weekendSet || !s.tyres.some(t => t.id === weekendSet))) weekendSet = suggestedSet(s).id;
-    const chosenSet = s.tyres?.find(t => t.id === weekendSet), laps = s.phase === 'race' ? s.race_laps : Math.floor((s.durations?.[s.stage] || 1800) / 55) + 2;
-    const cars2=2,otherFee=s.slots?.find(x=>x.key!==s.slot)?.tyre_fee||0;
-    const cost=(s.phase==='race'?35000:15000)*cars2+(s.tyre_fee||0)+otherFee+(s.trip_fee||0)+G.costs.lap*(laps+(s.phase==='race'?0:1))*cars2+G.costs.fuel*setup().fuel*cars2;
+    const chosenSet = s.tyres?.find(t => t.id === weekendSet);
     const hasDrivers=s.slots.length===2&&s.slots.every(x=>x.pilot_id);
     const raceReady=hasDrivers&&s.slots.every(x=>x.stage===s.stage);
     const otherSlot=s.slots?.find(x=>x.key!==s.slot)||null;
     if(otherSlot&&(!weekendSet2||!otherSlot.tyres.some(t=>t.id===weekendSet2)))weekendSet2=suggestedSet({...s,tyres:otherSlot.tyres,stage:s.stage}).id;
     const dayReady=leagueDayReady(s);
-    const can=dayReady&&!!assignedPilot()&&s.entered&&!complete&&!G.career.active_session&&!busy&&!multi&&d.budget>=cost&&raceReady;
+    const can=dayReady&&!!assignedPilot()&&s.entered&&!complete&&!G.career.active_session&&!busy&&!multi&&raceReady;
     const teamCars=(s.slots||[]).map(x=>{const car=teamRoster().cars.find(c=>c.id===x.car_id),active=x.key===s.slot,ph=x.stage>=5?'—':_t('ap_phase_'+['fp1','fp2','fp3','qualifying','race'][x.stage]);
       return `<button class="ap-teamcar${active?' on':''}" data-pick-car="${esc(x.car_id)}" ${active||G.career.active_session?'disabled':''} title="${esc(_t('ap_watch_car'))}"><b>${esc(personName(x,_t('ap_no_assigned_driver')))}</b><span>${esc(_t('ap_car_number',{n:x.number}))}${car?' · '+esc(_t('ap_car_level',{n:car.level})):''}</span><small>${active?esc(_t('ap_selected'))+' · ':''}${esc(_t('ap_next_session'))}: ${esc(ph)}${x.times?.[['fp1','fp2','fp3','qualifying'][Math.max(0,x.stage-1)]]!=null&&x.stage>0&&x.stage<5?' · '+esc(lapStr(x.times[['fp1','fp2','fp3','qualifying'][x.stage-1]])):''}</small></button>`;}).join('');
     const teamLabel=(name,mine)=>name||(mine?_t('ap_your_team'):'—');
@@ -1871,11 +1945,13 @@
     const opponents=s.roster.map(r=>`<tr><td>${countryFlag(r.country)}${esc(r.name)}</td><td>${esc(r.team)}</td><td>${r.overall}</td><td>${Math.round(r.car)}</td><td>${r.pit!=null?r.pit.toFixed(1)+' s':'—'}</td><td>${r.character?esc(_t('ap_style_'+characterStyle(r.character))):'—'}</td></tr>`).join('');
     render(host, `${pageHeading('ap_divisions', 'championship', 'ap_paddock_division')}<div class="ap-garage ap-season-page"><div class="ap-col">
       <div class="ap-card" data-league-schedule><h2>${esc(_t(league.formation?'ap_league_formation':'ap_league_season',{n:league.season}))}</h2>
-        <p class="ap-hint">${esc(_t('ap_league_schedule'))}</p>
-        <p>${esc(_t('ap_league_week',{n:league.week,date:careerDate(league.friday,'date')}))}</p>
-        ${league.division==null?`<p class="ap-hint">${esc(_t('ap_league_waiting'))}</p>`:''}
+        ${league.friday == null ? `<p class="ap-hint">${esc(_t('ap_league_calendar_pending'))}</p>` : `
+          <p class="ap-hint">${esc(_t('ap_league_schedule'))}</p>
+          <p>${esc(_t('ap_league_week',{n:league.week,date:careerDate(league.friday,'date')}))}</p>
+          ${league.division==null?`<p class="ap-hint">${esc(_t('ap_league_waiting'))}</p>`:''}`}
         </div>${league.calendar.length?`<div class="ap-card"><h2>${esc(_t('ap_calendar'))}</h2><div class="ap-season-calendar">
-          ${league.calendar.map((entry,i)=>`<div class="${i+1===league.round?'ready':i+1<league.round?'complete':''}"><b>${esc(_t('ap_round',{n:i+1}))}</b><span>${esc(trackName(entry.track))}</span><small>${esc(careerDate(entry.friday,'date'))}</small></div>`).join('')}</div></div>`:''}
+          ${league.calendar.map((entry,i)=>`<div class="${i+1===league.round?'ready':i+1<league.round?'complete':''}"><b>${esc(_t('ap_round',{n:i+1}))}</b><span>${esc(trackName(entry.track))}</span><small>${esc(careerDate(entry.friday,'date'))}</small>
+            ${entry.settled_cost != null ? `<b>${esc(_t('ap_weekend_paid',{cost:money(entry.settled_cost)}))}</b>` : entry.cost_estimate != null ? `<b>${esc(_t('ap_weekend_estimate',{cost:money(entry.cost_estimate)}))}</b>` : ''}</div>`).join('')}</div></div>`:''}
       ${multi?`<p class="ap-warn">${esc(_t('ap_solo_only'))}</p>`:''}
       ${s.entered?`<div class="ap-card"><h2>${esc(_t('ap_team_cars'))}</h2><p class="ap-hint">${esc(_t('ap_team_cars_hint'))}</p><div class="ap-teamcars">${teamCars}</div></div>`:''}
       ${s.entered||complete?`<div class="ap-card"><h2>${esc(_t('ap_weekend'))} ${esc(_t('ap_round',{n:s.round}))}</h2>
@@ -1888,10 +1964,9 @@
           <h3>${esc(_t('ap_tyre_sets'))}${otherSlot?' · '+esc(s.slots.find(x=>x.key===s.slot)?.name||''):''}</h3><p class="ap-hint">${esc(_t('ap_tyre_sets_hint'))}</p>${tyreSetsHtml(s,weekendSet,'data-wset')}
           ${otherSlot?`<h3>${esc(_t('ap_tyre_sets'))} · ${esc(otherSlot.name||'')}</h3>${tyreSetsHtml({tyres:otherSlot.tyres},weekendSet2,'data-wset2')}`:''}
           ${!raceReady?`<p class="ap-warn">${esc(_t(hasDrivers?'ap_race_both_cars':'ap_division_requirements'))}</p>`:''}
-          ${s.tyre_fee+otherFee?`<p class="ap-hint">${esc(_t('ap_tyre_fee',{fee:money(s.tyre_fee+otherFee)}))}</p>`:''}
-          ${s.trip_fee?`<p class="ap-hint">${esc(_t('ap_trip_race'))} · ${money(s.trip_fee)}</p>`:''}
-          <p class="ap-hint">${esc(_t(s.phase==='race'?'ap_race_rules':'ap_solo_session_rule'))}</p>
-          <div class="ap-cost"><span>${esc(_t('ap_cost'))}</span><b>${money(cost)}</b></div>${driverEnergy(s.energy)}
+          <p class="ap-hint">${esc(_t(s.phase==='race'?'ap_race_rules':'ap_solo_session_rule',{n:s.race_laps}))}</p>
+          <div class="ap-cost"><span>${esc(_t('ap_session_lap_estimate'))}</span><b>${money(s.session_estimate)}</b></div>
+          <p class="ap-hint">${esc(_t('ap_weekend_pay_at_finish'))}</p>${driverEnergy(s.energy)}
           <button class="ap-btn ap-go" data-weekend-start ${can?'':'disabled'}>${esc(_t('ap_start_phase',{phase:_t('ap_phase_'+s.phase)}))}</button>
           ${activeRunPanel()}`:''}
         ${s.grid.length?`<h3>${esc(_t('ap_starting_grid'))}</h3><div class="ap-scroll"><table class="ap-table">${s.grid.map((r,i)=>`<tr class="${isMine(r.id)?'best':''}"><td>${i+1}</td><td>${esc(personName(r))}</td><td>${lapStr(r.time)}</td></tr>`).join('')}</table></div>`:''}</div>
@@ -1901,7 +1976,8 @@
         <div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_points'))}</th><th>${esc(_t('ap_wins'))}</th></tr>
           ${div.teams.map((team,i)=>`<tr class="${team.mine?'best':''}"><td>${i+1}</td><td>${esc(teamLabel(team.name,team.mine))}</td><td>${team.points}</td><td>${team.wins}</td></tr>`).join('')}</table></div></div>`).join('')}
       ${league.results.length?`<div class="ap-card"><h2>${esc(_t('ap_race_history'))}</h2>${league.results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.week}))} · ${esc(trackName(r.track))}${r.simulated?' · '+esc(_t('ap_league_simulated')):''}</summary>
-        <div class="ap-scroll"><table class="ap-table">${r.classification.map((c,i)=>`<tr class="${c.owner==='human'?'best':''}"><td>${c.position||i+1}</td><td>${esc(personName(c))}</td><td>${c.dnf?'DNF':lapStr(c.time)}</td><td>${c.points}</td></tr>`).join('')}</table></div></details>`).join('')}</div>`:''}
+        <div class="ap-scroll"><table class="ap-table">${r.classification.map((c,i)=>`<tr class="${c.owner==='human'?'best':''}"><td>${c.position||i+1}</td><td>${esc(personName(c))}${c.fastest?divisionUI.fastestMarker(_t,lapStr(c.best_lap)):''}</td><td>${c.dnf?'DNF':lapStr(c.time)}</td><td>${c.points}</td></tr>`).join('')}</table></div>${divisionUI.weekendFinance(r.finance,_t,money)}${divisionUI.prizeBreakdown(r,_t,money)}${divisionUI.ticketsHtml(r.tickets,_t,money)}</details>`).join('')}</div>`:''}
+      ${league.hosting_results?.length ? `<div class="ap-card"><h2>${esc(_t('ap_fin_hosting'))}</h2>${league.hosting_results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.week}))} · ${esc(_t('ap_division',{n:r.division}))}</summary>${divisionUI.ticketsHtml(r.tickets,_t,money)}</details>`).join('')}</div>` : ''}
       <div class="ap-card"><h2>${esc(_t('ap_championship_standings'))}</h2><div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_tab_driver'))}</th><th>${esc(_t('ap_points'))}</th><th>${esc(_t('ap_wins'))}</th></tr>${standing}</table></div></div>
       <div class="ap-card"><h2>${esc(_t('ap_division_field'))}</h2><div class="ap-scroll"><table class="ap-table"><tr><th>${esc(_t('ap_tab_driver'))}</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_overall'))}</th><th>${esc(_t('ap_car_level',{n:''}))}</th><th>${esc(_t('ap_stop_short'))}</th><th>${esc(_t('ap_character'))}</th></tr>${opponents}</table></div></div>
       ${s.results.length?`<div class="ap-card"><h2>${esc(_t('ap_race_history'))}</h2>${s.results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.round}))} · ${r.points} ${esc(_t('ap_points'))} · ${money(r.prize)}</summary><div class="ap-scroll"><table class="ap-table">${r.classification.map(c=>`<tr class="${isMine(c.id)?'best':''}"><td>${c.position}</td><td>${esc(personName(c))}</td><td>${c.dnf?'DNF':lapStr(c.time)}</td><td>${c.points}</td></tr>`).join('')}</table></div></details>`).join('')}</div>`:''}
@@ -2169,7 +2245,9 @@
     const r = await api('/run/' + id);
     if (!r.ok) return;
     const x = r.d, bs = tinfo().bests || {}, recS = bs.record_sectors || [];
-    if(x.weekend?.classification?.length)await loadMods();
+    const divisionUI = x.tickets || x.weekend?.classification?.length
+      ? await import(asset('/apps/' + GAME_ID + '/division.js')) : null;
+    if (!box?.isConnected) return;
     const best = [0, 1, 2].map(i => Math.min(...x.laps_log.filter(l => l.valid && l['s' + (i + 1)] != null).map(l => l['s' + (i + 1)]).concat([1e9])));
     const rows = x.laps_log.map(l => {
       const cells = [1, 2, 3].map(n => {
@@ -2182,7 +2260,8 @@
     render(box, `<div class="ap-card"><div class="ap-bar"><h3>${x.weekend?esc(_t('ap_round',{n:x.weekend.round}))+' · '+esc(_t('ap_phase_'+x.weekend.phase)):x.kind==='qualifying' ? '⏱' : x.kind === 'race' ? '🏁' : '🧪'} ${esc(dateStr(x.at))}</h3><button class="ap-btn ap-sm ap-ghost" id="ap-rd-x">✕</button></div>
       <div class="ap-chips ap-chips-l">${setupChips(x.setup)} ${x.final_setup && JSON.stringify(x.final_setup) !== JSON.stringify(x.setup) ? '→ ' + setupChips(x.final_setup) : ''}</div>
       <table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_time_h'))}</th><th>S1</th><th>S2</th><th>S3</th></tr>${rows}</table>
-      ${x.weekend?.classification?.length&&mods ? mods.DIVISION.classificationHtml(x.weekend.classification,_t,lapStr,personName) : ''}
+      ${x.weekend?.classification?.length ? divisionUI.classificationHtml(x.weekend.classification,_t,lapStr,personName) : ''}
+      ${x.tickets ? divisionUI.ticketsHtml(x.tickets,_t,money) : ''}
       ${x.kind === 'race' && x.position ? `<div class="ap-hint">${esc(_t('ap_position', { n: x.position, m: 11 }))} · ${lapStr(x.race_time)} · ${money(x.prize)}</div>` : ''}</div>`);
     on($('#ap-rd-x'), 'click', () => { render(box, ''); });
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -2190,7 +2269,7 @@
 
   // ── sending the car out ──
   async function sendOut() {
-    if (busy || pending) return;
+    if (busy || pending || practiceStarts()?.remaining === 0) return;
     const ids = markedIds(), team = teamRoster();
     if (!ids.length) return;
     ensureCarSets(G.warehouse.tyres.filter(t => Math.max(...t.wear) < .98), recShown(cond(cfg.hour)));   // no worn-out set and no set on two cars
@@ -2221,7 +2300,7 @@
       go('track');const host=$('#ap-track');render(host, `<div class="ap-load">${esc(_t('ap_preparing'))}</div>`);
       try{
         const M=await loadMods();track=useTrack(msg.track);if(!track)throw new Error('track');
-        divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist'))},t:_t,money,time:lapStr,personName,RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,enabled:sndOn,changed:value=>{sndOn=value;}},
+        divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist'))},t:_t,money,time:lapStr,personName,recordDates,recordTrackName:trackName(msg.track),RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,enabled:sndOn,changed:value=>{sndOn=value;}},
           sendPit:command=>new Promise(resolve=>{pitAck=resolve;send({type:'ap_pit',compound:command.compound,set:command.set,at:command.t,wing:command.wing===true,wing_unit:command.wing_unit,service:command.service,pass:command.pass===true,car:command.car||'player'});}),
           saveProgress:kart?null:value=>send({type:'ap_progress',session:msg.session,progress:{t:value,pbt:value,armed:false,inputs:[]}}),
           onFinish:async report=>{
@@ -2287,6 +2366,31 @@
   }
 
   // ── the track view ──
+  function sessionRecordEntries() {
+    const entries = cars.map(car => ({
+      id: car.key,
+      name: personName(car),
+      best: car.run.laps.reduce((best, lap) => lap.valid && !lap.out && !lap.pit && !lap.pen &&
+        lap.t0 + lap.time <= pb.t + 1e-6 ? Math.min(best ?? Infinity, lap.time) : best, null),
+    }));
+    const elapsed = pb.t - pb.lightsOut;
+    for (const rival of pb.msg.timing_field || []) {
+      const best = rival.laps.reduce((time, lap) => lap.valid && lap.at <= elapsed + 1e-6
+        ? Math.min(time ?? Infinity, lap.time) : time, null);
+      entries.push({ id: rival.id, name: personName(rival), best });
+    }
+    if (multi && pb.msg.track !== 'own') {
+      for (const row of board) {
+        const peer = peers[row.pid];
+        if (row.pid !== pb.msg.pid && row.running && peer?.track === pb.msg.track && peer.pilot) {
+          entries.push({ id: row.pid, name: personName(displayNames({ pilot: { ...peer.pilot } }).pilot),
+            best: peer.best, record: peer.pilot.record });
+        }
+      }
+    }
+    return entries;
+  }
+
   function paintTrack() {
     const host = $('#ap-track');
     if(divisionPlayback)return;
@@ -2310,7 +2414,7 @@
           <div class="ap-hud-t"><div id="h-lap" class="ap-laptxt"></div><div id="h-session-clock" class="ap-session-clock"></div><div id="h-time" class="ap-laptime">0:00.000</div>
             <div class="ap-sectors" id="h-secs"><div id="hs0"><small>S1</small><b>–</b><em></em></div><div id="hs1"><small>S2</small><b>–</b><em></em></div><div id="hs2"><small>S3</small><b>–</b><em></em></div></div>
             <div id="h-last" class="ap-hint"></div></div>
-          <div class="ap-hud-r"><canvas id="h-map" width="170" height="120"></canvas>
+          <div class="ap-hud-r"><canvas id="h-map" width="170" height="120"></canvas>${M.DIVISION.trackRecordButton(_t, lapStr, pb.msg.track_records?.time)}
             <div class="ap-gauges"><div title="${esc(_t('ap_hud_fuel'))}">⛽ <b id="h-fuel"></b></div><div title="${esc(_t('ap_hud_ers'))}">🔋 <b id="h-ers"></b></div><div id="h-wx"></div></div></div>
           <div class="ap-lights" id="h-lights" hidden></div>
           <div class="ap-banner" id="h-banner" hidden></div>
@@ -2324,6 +2428,9 @@
           <div class="ap-speeds" id="h-speeds"><button id="h-snd">${sndOn ? '🔊' : '🔇'}</button></div>
         </div>
       </div>`;
+    M.DIVISION.bindTrackRecords(host.querySelector('.ap-view'), {
+      t: _t, time: lapStr, name: trackName(pb.msg.track), trackRecords: pb.msg.track_records, entries: sessionRecordEntries, dates: recordDates,
+    });
     if (view) { view.destroy(); view = null; }
     view = M.VIEW.createView(M.THREE, $('#ap-3d'), track, { low: matchMedia('(pointer:coarse)').matches, compound: pb.msg.compound, livery: pb.msg.livery, venue: pb.msg.venue, site: siteOf(pb.msg.track) });
     view.setConditions(M.SIM.condAt(pb.msg.forecast, pb.msg.hour_frac ?? pb.msg.hour), pb.msg.hour_frac ?? pb.msg.hour);
@@ -2516,7 +2623,7 @@
     if (cars.length > 1) {
       const o = cars[1 - carIdx], r = o.run, n = r.frames.length / r.FRAME, a = Math.max(0, Math.min(n - 1, Math.floor(pb.t * 30))) * r.FRAME;
       if (finished(r)) view.removeGhost('mate');
-      else if (n > 1) view.ghost('mate', { x: r.frames[a + 1], y: r.frames[a + 2], psi: r.frames[a + 3], col: 0, livery: o.msg.livery, name: o.name });
+      else if (n > 1) view.ghost('mate', { x: r.frames[a + 1], y: r.frames[a + 2], psi: r.frames[a + 3], delta: r.frames[a + 7], col: 0, livery: o.msg.livery, name: o.name });
     }
     // start lights
     const lo = pb.lightsOut, lights = $('#h-lights');
@@ -2529,7 +2636,7 @@
     hudAcc += dt;
     if (hudAcc > 0.05) { hudAcc = 0; hud(S); paintBox(); if (++fitN % 6 === 0) mods.DIVISION.fitHud($('#ap-track .ap-view'), _t); }
     posAcc += dt;
-    if (posAcc > 0.125 && pb.playing && !pb.sent) { posAcc = 0; send({type:'ap_pos', x: S.x, y: S.y, psi: S.psi, v: Math.hypot(S.u, S.v), lap: S.lap, col: myCol, best: mods.TIMING.qualifyingTiming(run,S.t,S.lap,timingBase()).bestLap }); }
+    if (posAcc > 0.125 && pb.playing && !pb.sent) { posAcc = 0; send({type:'ap_pos', x: S.x, y: S.y, psi: S.psi, delta: S.delta, v: Math.hypot(S.u, S.v), lap: S.lap, col: myCol, best: mods.TIMING.qualifyingTiming(run,S.t,S.lap,timingBase()).bestLap }); }
     mods.DIVISION.updateDrivingMeters($('#ap-track'),S,_t);
     sndUpdate(S);view.paintSound?.();
     drawMap(S);
@@ -2949,12 +3056,12 @@
       const ch = collect(), wings = ['frontWing', 'rearWing'].filter(k => ch[k]!=null && +ch[k] !== run.setup[k]).length, tyres = choose();
       const bars = ['arbF', 'arbR'].filter(k => ch[k]!=null && +ch[k] !== run.setup[k]).length, dur = 0.5 + swapTime(ch.swap) + (tyres ? 2.0 : 0) + wings * 1.6 + bars * 0.8 + ch.fuel / 2;
       $('#ap-pit-info').textContent = _t('ap_pit_time', { n: dur.toFixed(1) });
-      const price = (tyres && !weekend ? G.tyre_cost[pc] : 0) + ch.fuel * G.costs.fuel;
+      const price = tyres && !weekend ? G.tyre_cost[pc] : 0;
       $('#ap-pit-cost').textContent = price ? money(price) : '';
       $('#ap-refuel-value').textContent = _t('ap_refuel_amount', { add: litres(ch.fuel), total: litres(run.fuel + ch.fuel) });
       const stillWrecked = projectedDamage(ch.swap) >= 0.85;
       $('#ap-pit-must-repair').hidden = !stillWrecked;
-      $('#ap-pit-go').disabled = run.fuel + ch.fuel <= 0 || G.driver.budget < price || stillWrecked;
+      $('#ap-pit-go').disabled = run.fuel + ch.fuel <= 0 || (price > 0 && G.driver.budget < price) || stillWrecked;
       $('#ap-pit-pr').hidden = !tyres;
     };
     ov.querySelectorAll('[data-ptab]').forEach(b => b.addEventListener('click', () => { ov.querySelectorAll('[data-ptab]').forEach(x => x.classList.toggle('on', x === b)); $('#ap-pit-an').hidden = b.dataset.ptab !== 'an'; $('#ap-pit-ch').hidden = b.dataset.ptab !== 'ch'; }));
@@ -3084,6 +3191,7 @@
       ${q ? `<p class="ap-hint">${esc(_t('ap_qual_result_hint'))}</p><p class="ap-hint">${esc(m.career?.licensed ? _t('ap_license_ready') : _t('ap_license_progress',{n:m.career?.qualifications || 0,s:m.career?.silver_sessions ? 1 : 0}))}</p>` : ''}
       ${m.cheat ? `<div class="ap-dnfbar">${esc(_t('ap_cheat'))}</div>` : ''}
       <div class="ap-sum-top">${top}<div class="ap-big"><small>${esc(_t('ap_spent_h'))}</small><b class="ap-bad">−${money(m.cost)}</b></div></div>
+      ${result.tickets ? mods?.DIVISION.ticketsHtml(result.tickets,_t,money) || '' : ''}
       ${result.other ? `<div class="ap-sum-cars">${[result, result.other].map((r, i) => `<button type="button" data-summary-car="${i}" class="${selected === i ? 'on' : ''}" aria-pressed="${selected === i}"><b>${esc(personName(cars[i] || (i ? result.other : result.driver || G.driver)))}</b><span>${r.best ? lapStr(r.best.time) : '–'}</span><small>${(r.laps || []).filter(l=>l.valid).length} ${esc(_t('ap_valid_laps'))}</small></button>`).join('')}</div>` : ''}
       <div class="ap-sum-grid">
         <div><table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_time_h'))}</th><th>${esc(_t('ap_sectors'))}</th><th>${race || q ? '' : esc(_t('ap_points'))}</th></tr>${rows}</table>
@@ -3156,7 +3264,10 @@
   mp.on('ap_err', async m => { clearTimeout(resumeTimer);resumeBusy=false;busy = false; notifyGame(careerError(m.code)); await load2();if(screen==='division')paintDivision();if(screen==='team')paintTeam(); if (screen === 'garage') paintGarage(); });
   mp.on('ap_pit_ok', m => { if (m.budget != null && G) { G.driver.budget = m.budget; paintStatus(); } if (pitAck) { pb.lastAck = m; pitAck(!!m.ok); pitAck = null; } });
   mp.on('ap_summary', m => { if (root) onSummary(displayNames(m)); });
-  mp.on('ap_pos', m => { peers[m.pid] = { x: m.x, y: m.y, best: m.best }; if (view && pb.msg?.kind!=='qualifying') view.ghost(m.pid, { x: m.x, y: m.y, psi: m.psi, col: m.col, livery: m.livery, name: m.name }); });
+  mp.on('ap_pos', m => {
+    peers[m.pid] = { x:m.x, y:m.y, best:m.best, track:m.track, pilot:m.pilot };
+    if (view && pb.msg?.kind !== 'qualifying') view.ghost(m.pid, { x:m.x, y:m.y, psi:m.psi, delta:m.delta, col:m.col, livery:m.livery, name:m.name });
+  });
   mp.on('ap_gone', m => { delete peers[m.pid]; if (view) view.removeGhost(m.pid); });
   mp.on('ap_over', m => { if (root) onOver(m); });
 

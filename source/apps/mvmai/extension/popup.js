@@ -89,6 +89,7 @@
           shell.postToFrame({type: 'mvmai-browser-current', proof: confirmedProof, tab: state.current});
         }
       }
+
       showJob(confirmedProof ? state.jobs[0] : null);
       if (!proof && Date.now() >= retryAfter && (!state.paired || mismatchedProof)) {
         const challenge = await shell.sendToBackground({type: 'begin-login'});
@@ -121,6 +122,7 @@
     if (!offeredProof || message.proof !== offeredProof) return;
     mismatchedProof = offeredProof;
     confirmedProof = '';
+
     showJob(null);
     request({type: 'status'});
   });

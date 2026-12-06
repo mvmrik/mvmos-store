@@ -33,6 +33,7 @@ def settle_starting_auction(data, driver):
     market = data.career_world
     with data._connect() as conn:
         world = market.load(conn, driver['player_id'])
+        world['market_started'] = world['started']
         for item in world['auctions'].values():
             item['ends'] = world['started']
         market.settle_auctions(conn, driver, world, world['started'])

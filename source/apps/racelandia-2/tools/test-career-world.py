@@ -1,6 +1,8 @@
 """Exercise the solo career calendar, market and junior race in a disposable database."""
+from copy import deepcopy
 import importlib.util
 import json
+import random
 import sqlite3
 import tempfile
 import time
@@ -14,19 +16,35 @@ d = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(d)
 d.name_source.country_for_language=catalogue.country_for_language
 d.weather_of = lambda *_: dict(now=12, forecast=d.qualifying_forecast())
+economy = d.economy
+assert economy.demand(1000, 35, {'air': 0, 'rain': 0}) == 150
+assert economy.demand(1000, 35, {'air': 0, 'rain': .001}) == 140
+assert economy.demand(1000, 35, {'air': 20, 'rain': 0}, 5000) == 175
+assert economy.ranked_prize(1, 1) == 10_000_000
+assert economy.ranked_prize(2, 1, individual=True) == 4_500_000
+assert economy.ranked_prize(10, 2) == 500_000
+assert economy.ranked_prize(11, 3) == 0
+assert economy.fan_growth((8, 10), [(17, 20)], (1, 10), [(2, 20)]) > economy.fan_growth(
+    (8, 10), [(17, 20)], (8, 10), [(17, 20)])
+sales = economy.tickets({'seats': {'seated': 25, 'free': 12, 'vip': 3}}, 100, 'practice', d.tracks.SEAT_PRICE)
+assert sales['spectators'] == 40 and sales['seats']['seated']['price'] == 65
+assert sales['income'] == sum(row['income'] for row in sales['seats'].values())
+
 with tempfile.TemporaryDirectory() as tmp:
     d._DB=tmp+'/test.db'
     market = d.career_world
-    own = dict(d.tracks.official()['zandvoort'], id=d.tracks.OWN, grandstands=[], stands=[], cost=0, seats_cost=0)
+    own = dict(d.tracks.official()['silverstone'], id=d.tracks.OWN, grandstands=[], stands=[], cost=0, seats_cost=0)
     assert not d.tracks.hosting_income_eligible(own)
     driver = d.get_driver('simulation', 'Manager', 'bg', 'Europe/Sofia')
+    d._update('simulation', own=own)
+    driver = d.get_driver('simulation')
     with d._connect() as online, sqlite3.connect(':memory:') as offline:
         online.backup(offline)
         offline.row_factory = sqlite3.Row
         live = market.load(online, driver['player_id'])
         replay = market.load(offline, driver['player_id'])
         bots = [ident for ident in live['teams'] if ident != market.HUMAN]
-        start = live['started']
+        start = live['market_started']
         market.advance(online, driver.copy(), live, start + 120)
         assert any(p['bid'] for p in live['auctions'].values())
         assert any(live['teams'][ident].get('home') for ident in bots)
@@ -38,14 +56,18 @@ with tempfile.TemporaryDirectory() as tmp:
         now = start + 2 * market.DAY - 1
         first_view = market.read_activity(online, driver['player_id'], now)
         replay_view = market.read_activity(offline, driver['player_id'], now)
-        assert first_view == replay_view and all(e['unread'] for e in first_view)
+        assert first_view == replay_view and all(e['unread'] == (not e['own']) for e in first_view)
         assert {'bid', 'circuit', 'sponsor'} <= {e['kind'] for e in first_view}
         assert not market.unread_activity(online, driver['player_id'], now)
         assert not any(e['unread'] for e in market.read_activity(online, driver['player_id'], now))
         market.human_activity(online, driver['player_id'], now - 60, 'rename')
+        assert not market.unread_activity(online, driver['player_id'], now)
+        market.activity(online, driver, live, bots[0], now - 90, 'bid', amount=123)
         assert market.unread_activity(online, driver['player_id'], now) == 1
         assert not market.unread_activity(online, 'different-player', now)
-        assert [e['kind'] for e in market.read_activity(online, driver['player_id'], now) if e['unread']] == ['rename']
+        entries = market.read_activity(online, driver['player_id'], now)
+        assert [e['kind'] for e in entries if e['unread']] == ['bid']
+        assert any(e['kind'] == 'rename' and e['own'] and not e['unread'] for e in entries)
         market.expire_activity(online, driver['player_id'], now + 8 * market.DAY)
         assert online.execute('SELECT COUNT(*) FROM career_activity').fetchone()[0] == 0
         market.advance(online, driver.copy(), live, start + 2 * market.DAY - 1)
@@ -61,13 +83,32 @@ with tempfile.TemporaryDirectory() as tmp:
 
     h=d.get_driver('world','Manager','bg','Europe/Sofia')
     assert h['budget']==5700000
+    absent = d.get_driver('idle', 'Manager', 'bg', 'Europe/Sofia')
+    with d._connect() as conn:
+        idle = market.load(conn, 'idle')
+        market.advance(conn, absent, idle, idle['started'] + 30 * market.DAY)
+        assert idle['event'] == 0 and not idle['initial_done'] and idle['friday'] is None
+        assert not market.public_market(conn, absent, idle, time.time())['auctions']
+        assert not market.human_roster(conn, absent)
+    assert not d.public_division(absent)['league']['calendar']
+    ctrl = [[0, 0], [750, 0], [1350, 0], [1680, 270], [1680, 690], [1350, 960], [750, 960], [0, 960], [-330, 690], [-330, 270]]
+    short = [[x / 3, y / 3] for x, y in ctrl]
+    assert d.transfer_action('world', 'bid', 'missing', 150000) == 'championship_circuit'
+    assert d.own_build('world', short, 12, [], 'Home', 42.7, 23.3) == 'short'
+    assert d.own_build('world', ctrl, 10, [], 'Home', 42.7, 23.3) == 'width'
+    assert not d.own_build('world', ctrl, 12, [], 'Home', 42.7, 23.3)
+    h = d.get_driver('world')
+    assert h['own']['length'] >= 5000 and h['own']['width'] == 12
+    assert not d.public_division(h)['league']['friday']
+    assert d.own_build('world', short, 12, [], 'Home', 42.7, 23.3) == 'short'
+    assert d.own_build('world', ctrl, 10, [], 'Home', 42.7, 23.3) == 'width'
     c=d._connect()
     with c:
         w=d.career_world.load(c,'world')
         assert len(w['teams'])==30 and len(w['auctions'])==60 and w['human_country']=='BG'
         listing=next(iter(w['auctions'].values()))
         assert d.career_world.bid(c,h,w,'human',listing,155000,listing['ends']-120) is None
-        assert listing['ends']==w['started']+3*86400+480
+        assert listing['ends']==w['market_started']+3*86400+480
         # A save from before bid history can recover its leading offer, without guessing its time.
         listing.pop('bids')
         assert market._bid_history(h,w,listing)==[dict(team=h['team_name'],amount=155000,at=None)]
@@ -87,13 +128,63 @@ with tempfile.TemporaryDirectory() as tmp:
         ]
         assert market.bid(c,h,w,'human',listing,165000,bid_at+1)=='transfer_bid'
         assert len(listing['bids'])==2
-        assert h['budget']==5700000
-        d.career_world.advance(c,h,w,w['started']+4*86400)
+        assert h['budget'] == 5700000 - h['own']['cost']
+        assert not w['calendar'] and w['friday'] is None
+        d.career_world.advance(c,h,w,w['market_started']+4*86400)
         assert w['initial_done'] and len(d.career_world.human_roster(c,h))==2
         assert all(len(t['senior'])==2 for k,t in w['teams'].items() if k!='human')
         assert listing['id'] not in w['auctions']
-        print('PASS 60 starter allocations, anti-sniping and escrow refund',flush=True)
+        assert w['friday'] == market.first_friday(w['log'][0]['at'], 'Europe/Sofia')
+        home_round = w['calendar'].index(d.tracks.OWN) + 1
+        assert 7 <= home_round <= 10 and len(set(w['calendar'])) == 10
+        print('PASS track requirements, paused start, 60 starter allocations and deferred calendar',flush=True)
+        bot_world = deepcopy(w)
+        bot = bot_world['teams']['1']
+        bot.update(home=True, fans=2000, balance=1_000_000)
+        for field in ('seats', 'kart_starts', 'kart_stamp', 'practice_starts', 'practice_stamp'):
+            bot.pop(field, None)
+        bot['cars'] = [dict(level=20, engine=0, wear=0) for _ in range(2)]
+        senior = market._senior(c, h, bot_world, '1')
+        bot['juniors'] = [deepcopy(senior[0])]
+        day = next(day for day in range(1, 100) if market.rng(bot_world, 'home practice', '1', day).random() < .8)
+        now = bot_world['started'] + day * market.DAY
+        conditions = dict(air=20, rain=0, water=0)
+        forecast = d.forecast
+        c.execute('SAVEPOINT bot_sessions')
+        try:
+            d.forecast = lambda _: [conditions] * 24
+            market._bot_home_sessions(c, h, bot_world, '1', bot, senior, now, day, random.Random(1))
+            sales = [json.loads(row[0]) for row in c.execute(
+                "SELECT details FROM career_activity WHERE player_id=? AND at=? AND kind IN ('kart','training') ORDER BY id",
+                (h['player_id'], now),
+            )]
+            assert len(sales) == 2 and all(row['tickets']['spectators'] > 0 for row in sales)
+            assert sales[1]['laps'] == economy.PRACTICE_LAPS
+            assert bot['practice_starts'] == bot['kart_starts'] == d.kart.LIMIT - 1
+            assert all(car['wear'] > 0 and car['practice_tyres']['M'] > 0 for car in bot['cars'])
+            assert sum(bot['seats'].values()) == 100
+            assert bot['balance'] == (1_000_000 - d.tracks.seats_cost(bot['seats']) - 2 * d.TYRE_COST['M']
+                                      + sum(row['tickets']['income'] for row in sales))
+            bot.update(practice_starts=0, practice_stamp=now, kart_starts=0, kart_stamp=now)
+            deadline = now + d.kart.REFILL
+            market._bot_home_sessions(c, h, bot_world, '1', bot, senior, deadline - 1, day, random.Random(1))
+            assert bot['practice_starts'] == bot['kart_starts'] == 0
+            conditions.update(rain=.15, water=1)
+            market._bot_home_sessions(c, h, bot_world, '1', bot, senior, deadline, day, random.Random(1))
+            wet = [json.loads(row[0]) for row in c.execute(
+                "SELECT details FROM career_activity WHERE player_id=? AND at=? AND kind IN ('kart','training') ORDER BY id",
+                (h['player_id'], deadline),
+            )]
+            assert len(wet) == 2 and all(row['tickets']['income'] == 0 for row in wet)
+            assert all(car['practice_tyres']['W'] > 0 for car in bot['cars'])
+        finally:
+            d.forecast = forecast
+            c.execute('ROLLBACK TO bot_sessions')
+            c.execute('RELEASE bot_sessions')
+        print('PASS bot ticket sales, funded grandstands, wet tyres, practice wear and independent 24-hour allowances', flush=True)
         started=time.perf_counter()
+        h['own'] = dict(h['own'], seats={'seated': 2000, 'free': 300, 'vip': 20})
+        assert w['teams']['human'].get('fans', 0) == 0
         for n in range(1, 11):
             finish = market._event_at(w, n * 4 - 1)
             if w['calendar'][n - 1] == d.tracks.OWN:
@@ -103,30 +194,40 @@ with tempfile.TemporaryDirectory() as tmp:
                 home_weekend = w['weekend']
                 assert home_weekend['track'] == d.tracks.OWN
                 assert all(len(members) >= 2 for members in home_weekend['members'].values())
+                preview = deepcopy(w)
+                weekend = preview['weekend']
+                level = 3
+                rows = market._scores(preview, weekend, level, 'race')
+                weekend['fields'][str(level)]['race'] = rows
+                awards = economy.race_awards(rows, market.prize_level(n, level))
+                owner = next(owner for owner in awards['teams'] if owner != market.HUMAN)
+                entries = [row for row in rows if row['owner'] == owner]
+                expected = awards['teams'][owner] + sum(awards['drivers'].get(row['id'], 0) for row in entries)
+                expected += economy.FASTEST_PRIZE if awards['fastest']['owner'] == owner else 0
+                expected -= (sum(row['laps'] for row in entries) * d.LAP_COST
+                             + weekend['lap_expenses'][owner] + 2 * d.season.TYRE_FEE)
+                bot = preview['teams'][owner]
+                origin = economy.COUNTRY_CENTRES[bot['country']]
+                distance = d.tracks.distance_km(origin, (h['own']['lat'], h['own']['lon']))
+                expected -= d.tracks.travel_cost('race', distance) + d.tracks.ENTRY_FEE
+                balance = preview['teams'][owner]['balance']
+                c.execute('SAVEPOINT bot_entry_fee')
+                try:
+                    market._settle_league_race(c, h.copy(), preview, level)
+                    assert preview['teams'][owner]['balance'] == balance + expected
+                finally:
+                    c.execute('ROLLBACK TO bot_entry_fee')
+                    c.execute('RELEASE bot_entry_fee')
             market.advance(c, h, w, finish)
             sizes=[len(d.career_world._members(w,i)) for i in d.career_world.LEVELS]
             assert sizes==[10,min(10,n*2),max(0,(n-5)*2)]
-            if n == 1:
-                previous = market.public_league(h, w)['calendar']
-                cached = d.season.ensure(c, h)
-                market.advance(c, h, w, finish)
-                assert market.public_league(h, w)['calendar'] == previous
-                h['own'] = own
-                market.advance(c, h, w, finish)
-                calendar = market.public_league(h, w)['calendar']
-                home_round = next(i for i, entry in enumerate(calendar, 1) if entry['track'] == d.tracks.OWN)
-                assert 7 <= home_round <= 10
-                assert calendar[:6] == previous[:6]
-                updated = d.season.ensure(c, h)
-                assert updated['league_phase'] == cached['league_phase'] and updated['slots'] == cached['slots']
-                assert updated['calendar'][home_round - 1]['track'] == d.tracks.OWN
-                assert len(set(w['calendar'])) == 10
-                h['own'] = dict(own, width=10)
-                market.advance(c, h, w, finish)
-                assert market.public_league(h, w)['calendar'] == calendar
             if n == home_round:
                 assert all(field['race'] for field in home_weekend['fields'].values())
                 assert not market.public_league(h, w)['home_circuit_locked']
+                assert home_weekend['tickets']
+                assert c.execute("SELECT COUNT(*) FROM finance_ledger WHERE player_id=? AND category='hosting'",
+                                 (h['player_id'],)).fetchone()[0] == 3
+        assert any(t.get('fans', 0) > 0 for t in w['teams'].values())
         assert all(t['points']==0 for t in w['teams'].values())
         print('PASS three divisions form in 10 weeks and reset points; daily catch-up seconds',round(time.perf_counter()-started,2),flush=True)
         start=d.career_world._event_at(w,40)
@@ -144,17 +245,56 @@ with tempfile.TemporaryDirectory() as tmp:
         opens_at = market._event_at(w, (home_week - 1) * 4)
         market.advance(c, h, w, opens_at)
         weekend = w['weekend']
+        level = str(w['teams']['human']['division'])
         assert weekend['track'] == replacement and not market.home_circuit_locked(w)
         assert weekend['laps'] == d.tracks.race_laps(d.tracks.official()[replacement])
         travel = d.weekend_trip_fee(h, replacement)
         assert travel > 0
-        assert d.season.public(c, h)['trip_fee'] == travel
+        estimate = market.public_league(h, w)['calendar'][home_index]['cost_estimate']
+        assert estimate == travel + 100_000 + 2_000 * (157 + weekend['laps'])
+        c.execute('SAVEPOINT mixed_weekend')
+        try:
+            mixed_world, mixed_driver = deepcopy(w), h.copy()
+            c.execute("INSERT INTO career_session VALUES ('paid-fp1', ?, '', 'd5_fp1', '{}', ?, 2)",
+                      (h['player_id'], opens_at + 1))
+            c.execute("INSERT INTO career_session VALUES ('driven-fp2', ?, '', 'd5_fp2', ?, ?, 1)",
+                      (h['player_id'], json.dumps({'deferred_cost': True}), opens_at + 2))
+            market.save(c, h['player_id'], mixed_world)
+            run = {'deferred_cost': True, 'lap_cost': 1000}
+            outcome = {'laps': [None] * 8, 'other': {'laps': [None] * 7}, 'sponsor_bonus': 0}
+            market.record_timed_session(c, mixed_driver, run, outcome)
+            mixed_world = market.load(c, h['player_id'])
+            practice = market._scores(mixed_world, mixed_world['weekend'], int(level), 'practice')
+            market._track_session_costs(c, mixed_driver, mixed_world, practice, 'practice')
+            duration = d.season.PRACTICE_SECONDS
+            laps = [min(d.season.session_laps(duration) + 1, 1 + int(duration / row['time']))
+                    for row in practice if row['owner'] == 'human']
+            assert mixed_driver['budget'] == h['budget']
+            assert mixed_world['weekend']['lap_expenses']['human'] == (15 + sum(laps)) * d.LAP_COST
+        finally:
+            c.execute('ROLLBACK TO mixed_weekend')
+            c.execute('RELEASE mixed_weekend')
         ledger_id = c.execute('SELECT MAX(id) FROM finance_ledger').fetchone()[0]
+        market.advance(c, h, w, market._event_at(w, (home_week - 1) * 4 + 2))
+        assert not c.execute(
+            "SELECT 1 FROM finance_ledger WHERE id>? AND player_id=? AND category='session'",
+            (ledger_id, h['player_id'])).fetchone()
         market.advance(c, h, w, market._event_at(w, home_week * 4 - 1))
         assert w['results'][-1]['track'] == replacement
-        assert [row['amount'] for row in c.execute(
-            "SELECT amount FROM finance_ledger WHERE id>? AND player_id=? AND category='session' AND detail='{}'",
-            (ledger_id, h['player_id']))] == [-travel]
+        fields = weekend['fields'][level]
+        timed_laps = sum(count * sum(min(d.season.session_laps(duration) + 1, 1 + int(duration / row['time']))
+                                    for row in fields[phase] if row['owner'] == 'human')
+                         for phase, duration, count in [('practice', d.season.PRACTICE_SECONDS, 3),
+                                                         ('qualifying', d.season.QUALIFY_SECONDS, 1)])
+        race_laps = sum(row['laps'] for row in fields['race'] if row['owner'] == 'human')
+        actual_cost = travel + 100_000 + (timed_laps + race_laps) * d.LAP_COST
+        charges = [row['amount'] for row in c.execute(
+            "SELECT amount FROM finance_ledger WHERE id>? AND player_id=? AND category='session' ORDER BY id",
+            (ledger_id, h['player_id']))]
+        assert charges == [-actual_cost]
+        finance = w['results'][-1]['finance']
+        assert finance['total_expenses'] == actual_cost <= estimate
+        assert finance['net'] == finance['total_income'] - actual_cost
         assert not c.execute(
             "SELECT 1 FROM finance_ledger WHERE id>? AND player_id=? AND category='hosting'",
             (ledger_id, h['player_id'])).fetchone()
@@ -162,6 +302,8 @@ with tempfile.TemporaryDirectory() as tmp:
         d.career_world.advance(c,h,w,d.career_world._event_at(w,119))
         assert all(t['points']==0 for t in w['teams'].values())
         assert d.career_world.public_league(h,w)['season']==2
+        assert c.execute("SELECT COUNT(*) FROM finance_ledger WHERE player_id=? AND category='championship_prize'",
+                         (h['player_id'],)).fetchone()[0] >= 1
         assert w['calendar'].count(d.tracks.OWN) == 1
         print('PASS relocated race weekend, travel charge and 20-round season reset',flush=True)
         export = d.career_world.human_roster(c,h)[0]
@@ -200,15 +342,23 @@ with tempfile.TemporaryDirectory() as tmp:
         print('PASS a graduate can transfer directly from the academy', flush=True)
     c.close()
     h=d.get_driver('kart','Manager','bg')
-    state=d.public_academy('kart','bg')
+    state=d.public_academy(h,'bg')
     selected=state['offers'][0]
-    assert d.academy_action('kart','bg','sign',selected['id']) is None
+    assert d.academy_action('kart','bg','sign',selected['id']) == 'championship_circuit'
     assert d.start_kart('kart','bg')[1]=='no_track'
-    d._update('kart',own=own)
+    d._update('kart',own=dict(own, width=10))
+    assert d.academy_action('kart','bg','sign',selected['id']) == 'championship_circuit'
+    d._update('kart',own=dict(own, seats={'seated': 300, 'free': 75, 'vip': 10}))
+    assert d.academy_action('kart','bg','sign',selected['id']) is None
+    with d._connect() as conn:
+        world = market.load(conn, 'kart')
+        world['teams']['human']['fans'] = 2500
+        market.save(conn, 'kart', world)
+    conn.close()
     payload,error=d.start_kart('kart','bg')
     assert not error, error
     assert payload['laps']==5 and len(payload['race_config']['entries'])==1
-    assert d.public_academy('kart','bg')['starts']==4
+    assert d.public_academy(d.get_driver('kart'),'bg')['starts']==4
     c=d._connect()
     with c:
         c.execute('UPDATE career_session SET started=started-10000 WHERE id=?',(payload['session'],))
@@ -222,11 +372,20 @@ with tempfile.TemporaryDirectory() as tmp:
     output,error=d.finish_kart('kart',payload['session'],result,'bg')
     assert not error, error
     assert output['gains'][selected['id']]
+    assert output['tickets'] == payload['tickets'] and output['tickets']['income'] > 0
+    assert output['tickets']['seats']['seated']['price'] == 35
     assert d.finish_kart('kart',payload['session'],result,'bg')[0]==output
-    assert d.public_academy('kart','bg')['starts']==4
+    assert d.public_academy(d.get_driver('kart'),'bg')['starts']==4
     c = d._connect()
     with c:
-        _, stamp = d.kart.allowance(c, 'kart', time.time())
+        paid = c.execute("SELECT amount FROM finance_ledger WHERE player_id='kart' AND category='tickets'").fetchall()
+        assert [row['amount'] for row in paid] == [output['tickets']['income']]
+        assert d.public_practice(d.get_driver('kart'))['starts'] == 5
+        now = time.time()
+        assert all(d.kart.consume(c, 'kart', now, practice=True) for _ in range(5))
+        assert not d.kart.consume(c, 'kart', now, practice=True)
+        assert d.kart.allowance(c, 'kart', now + d.kart.REFILL, practice=True)[0] == 1
+        _, stamp = d.kart.allowance(c, 'kart', now)
         assert d.kart.allowance(c, 'kart', stamp + d.kart.REFILL - 1)[0] == 4
         assert d.kart.allowance(c, 'kart', stamp + d.kart.REFILL)[0] == 5
     c.close()
@@ -274,6 +433,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert d.public_transfers(restored)['starter_places'] == 0
     assert len(d.public_division(restored)['league']['divisions']) == 3
 
+    legacy = d.get_driver('legacy-with-short-circuit')
+    settle_starting_auction(d, legacy)
+    legacy['own'] = dict(own, length=2000)
+    with d._connect() as conn:
+        world = market.load(conn, legacy['player_id'])
+        world['friday'] = market.first_friday(world['started'], world['timezone'])
+        market._calendar(world, legacy, 1)
+        now = world['started'] + 30 * market.DAY
+        market.advance(conn, legacy, world, now)
+        assert world['initial_done'] and world['event'] == 0 and not world['calendar']
+        assert market.bid(conn, legacy, world, market.HUMAN, None, market.START_PRICE, now) == 'championship_circuit'
+        legacy['own'] = own
+        market.prepare_schedule(conn, world, legacy, now)
+        assert world['friday'] == market.first_friday(now, world['timezone'])
+        assert len(world['calendar']) == 10 and d.tracks.OWN in world['calendar']
+
     pid = 'upgraded-one-driver'
     saved = d.get_driver(pid)
     drivers = settle_starting_auction(d, saved)
@@ -289,7 +464,13 @@ with tempfile.TemporaryDirectory() as tmp:
         migrated = market.load(c, pid)
         assert migrated['human_starter_places'] == 1 and len(migrated['auctions']) == 59
         market.advance(c, upgraded, migrated, migrated['started'] + 4 * market.DAY)
+        assert not migrated['initial_done'] and not migrated['calendar']
+        assert len(market.human_roster(c, upgraded)) == 1
+        upgraded['own'] = own
+        market.advance(c, upgraded, migrated, migrated['started'] + 14 * market.DAY)
+        market.advance(c, upgraded, migrated, migrated['market_started'] + 4 * market.DAY)
         assert {p['id'] for p in market.human_roster(c, upgraded)} >= {drivers[0]['id']}
         assert len(market.human_roster(c, upgraded)) == 2
+        assert d.tracks.OWN in migrated['calendar']
     c.close()
     print('PASS previous careers and archives join the league, retain assets, refund pending races, and fill only available seats')

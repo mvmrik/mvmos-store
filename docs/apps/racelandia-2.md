@@ -14,7 +14,11 @@ Your team and 29 computer teams compete across three divisions. Practice runs on
 
 Run each session during its scheduled day to watch and manage it. The game simulates missed sessions and computer-team activity in chronological order.
 
-Your own circuit can host a round in every division. The calendar updates after you build it, and circuit editing is locked for the whole weekend it hosts. To earn hosting income, the circuit needs to be at least 5 km long and 12 m wide, with 2,000 seated places and 20 VIP places.
+The schedule and circuit cards show the same weekend estimate, including transport, circuit hire, the tyre allocation and estimated lap charges. Actual charges are settled after the race. The weekend report shows expenses, ticket income and prizes. Team and driver results grow your fan club.
+
+Your own circuit can host a round in every division. Build a home circuit at least 5 km long and 12 m wide to get the league calendar once the opening auction is complete and all teams have two drivers. Circuit editing is locked for the whole weekend it hosts. To earn hosting income, the circuit also needs 2,000 seated places and 20 VIP places.
+
+Private tests have their own start allowance. The test screen shows how many are available. One start returns every 24 hours.
 
 ## Career notifications
 

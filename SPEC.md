@@ -296,3 +296,7 @@ Desktop Apps Hub app windows show a profile menu containing account, optional ap
 Desktop widgets using `--pub-*` colours inherit the active desktop theme through Core aliases. Live activities now appear inside the activity panel beside recent actions, in both the public header and desktop taskbar. Apps still provide the same generic `get_live_activity` contract.
 
 For direct browser uploads to a connected shared folder, use the owner-scoped `shared_upload_ticket` helper and `X-Upload-Ticket` on the source upload routes. Tickets name exactly one path and maximum file size, expire and obey the source grant’s current permissions and recipient origin. Both servers need Core 1.26.0; guard the helper and provide an ordinary upload fallback if earlier Core versions remain supported. See the developer guide for the request sequence.
+
+## Core 1.36.0 interfaces
+
+Companion extensions can declare browser match patterns in `optional_host_permissions` in `extension.json`. Core includes the list in the generated browser manifest. The extension requests those permissions through the browser when the user needs the feature.

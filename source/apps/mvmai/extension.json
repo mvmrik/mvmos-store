@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "enabled": true,
-  "version": "1.5.0",
+  "version": "1.6.1",
   "description": "Open mvmAI and share selected browser tabs with your chats.",
   "icon": "public/extension-icon.png",
   "targets": ["chrome", "firefox"],

@@ -80,6 +80,7 @@ export function run(game, box, tr, done, opts = {}) {
     if (flash > 0) {
       u.rect(0, 52, W, H - 52, '#0d1622c0');
       u.text(flashLabel || Math.round(flashValue * 100) + '%', 200, 150, 52, flashLabel ? '#ff5a5a' : flashValue > .66 ? '#4fd18b' : flashValue > .33 ? '#f2c230' : '#ff5a5a');
+      G.feedback?.(s, u);
     }
     if (!started) { u.rect(0, 52, W, H - 52, '#111c2abf'); u.text(tr('ap_tr_' + game), 200, 140, 18, '#ecf2fc'); }
     raf = requestAnimationFrame(frame);
@@ -178,25 +179,62 @@ function engineer() {
 }
 function u_hit(p, x, y, w, h) { return p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h; }
 
-// Strategist: the wear of a tyre is plotted for a few laps; click the lap where it will reach the cliff line.
+// Strategist: estimate when the measured wear will reach the cliff.
 function strategist() {
-  const X0 = 30, DX = 8.6, Y0 = 250, SC = 190;
+  const X0 = 28, X1 = 372, Y0 = 218, TOP = 64, MAX_LAP = 60, CLIFF = .72, MAX_WEAR = .9;
+  const WINDOW_LAPS = 6, CHOICES = 4, BUTTON_Y = 248, BUTTON_HEIGHT = 42, BUTTON_GAP = 6;
+  const BUTTON_WIDTH = (X1 - X0 - (CHOICES - 1) * BUTTON_GAP) / CHOICES;
+  const lapX = lap => X0 + lap / MAX_LAP * (X1 - X0);
+  const wearY = wear => Y0 - clamp(wear, 0, MAX_WEAR) / MAX_WEAR * (Y0 - TOP);
+  const buttonX = i => X0 + i * (BUTTON_WIDTH + BUTTON_GAP);
+  const label = window => `${window * WINDOW_LAPS + 1}–${(window + 1) * WINDOW_LAPS}`;
+  const score = (s, choice) => {
+    s.selected = choice;
+    return Math.max(0, 1 - Math.abs(choice - s.answer) / 2);
+  };
   return {
-    limit: 10,
+    limit: 15,
     init(d) {
-      const rate = rnd(.012, .03), cliff = .72, lap = Math.round(cliff / rate), shown = Math.max(4, Math.round(lap * rnd(.35, .5)));
-      return { rate, lap, shown, tol: 5 / (1 + .8 * d), noise: .012 * (1 + .5 * d), dots: Array.from({ length: shown }, (_, i) => (i + 1) * rate + gauss() * .012 * (1 + .5 * d)), wait: 2 };
+      const rate = rnd(.012, .03), lap = Math.round(CLIFF / rate), shown = Math.round(lap * rnd(.35, .5));
+      const noise = .012 * (1 + .5 * d);
+      const dots = Array.from({ length: shown }, (_, i) => Math.max(0, (i + 1) * rate + gauss() * noise));
+      // Fit the visible measurements from zero wear, with no access to the true rate.
+      const trend = dots.reduce((sum, wear, i) => sum + (i + 1) * wear, 0) / (shown * (shown + 1) * (2 * shown + 1) / 6);
+      const correct = Math.floor((lap - 1) / WINDOW_LAPS);
+      const first = clamp(correct - Math.floor(rnd(0, CHOICES)), 0, MAX_LAP / WINDOW_LAPS - CHOICES);
+      return { lap, shown, dots, trend, first, answer: correct - first, selected: null };
     },
-    click(s, p) { if (s.t < s.wait || p.y < 60) return; const lap = Math.round((p.x - X0) / DX); s.guess = lap; return 1 - Math.abs(lap - s.lap) / s.tol; },
+    click(s, p, u) {
+      for (let i = 0; i < CHOICES; i++) {
+        if (u.hit(p, buttonX(i), BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return score(s, i);
+      }
+    },
+    key(s, code) {
+      const choice = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(code);
+      if (choice < 0) return false;
+      s.done = score(s, choice);
+      return true;
+    },
     end() { return 0; },
     draw(g, s, u) {
-      u.rect(X0, Y0 - SC, 342, SC, '#16263a');
-      u.line([[X0, Y0 - .72 * SC], [X0 + 342, Y0 - .72 * SC]], '#ff5a5a', 1.5);
-      u.text(u.tr('ap_stg_cliff'), X0 + 4, Y0 - .72 * SC - 8, 11, '#ff5a5a', 'left');
-      s.dots.forEach((v, i) => u.circle(X0 + (i + 1) * DX, Y0 - clamp(v, 0, 1) * SC, 3.5, '#5cbdff'));
-      u.text(u.tr('ap_stg_lap'), 200, 270, 11, '#7f97b8');
-      for (let l = 10; l <= 40; l += 10) u.text(l, X0 + l * DX, 261, 10, '#7f97b8');
-      u.text(u.tr(s.t < s.wait ? 'ap_stg_analysing' : 'ap_stg_strat_hint'), 200, 56, 12, '#9fb2cc');
+      u.rect(X0, TOP, X1 - X0, Y0 - TOP, '#16263a');
+      for (let lap = 0; lap <= MAX_LAP; lap += 10) {
+        const x = lapX(lap);
+        u.line([[x, TOP], [x, Y0]], '#34465d', 1);
+        u.text(lap, x, 231, 12, '#bdcce0');
+      }
+      u.line([[X0, wearY(CLIFF)], [X1, wearY(CLIFF)]], '#ff8585', 1.5);
+      u.text(u.tr('ap_stg_cliff') + ' · 72%', X0 + 6, wearY(CLIFF) - 9, 12, '#ffaaaa', 'left');
+      const measured = [lapX(s.shown), wearY(s.trend * s.shown)];
+      u.line([[X0, Y0], measured], '#5cbdff', 2);
+      s.dots.forEach((wear, i) => u.circle(lapX(i + 1), wearY(wear), 2.8, '#5cbdff'));
+      for (let i = 0; i < CHOICES; i++) {
+        u.button(buttonX(i), BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, label(s.first + i), i === s.selected);
+      }
+      u.text(u.tr('ap_stg_strat_hint'), 200, 53, 12, '#bdcce0');
+    },
+    feedback(s, u) {
+      u.text(u.tr('ap_stg_strat_answer', { n: s.lap }) + ' (' + label(s.first + s.answer) + ')', 200, 198, 16, '#ecf2fc');
     },
   };
 }

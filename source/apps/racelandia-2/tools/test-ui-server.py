@@ -18,6 +18,9 @@ for d in [api.data,mp.data]:
 api._user=lambda r:user
 d = api.data
 driver = d.get_driver(pid, 'Test Manager')
+own = dict(d.tracks.official()['silverstone'], id=d.tracks.OWN, grandstands=[], stands=[], cost=0, seats_cost=0)
+d._update(pid, own=own)
+driver = d.get_driver(pid)
 pilots = settle_starting_auction(d, driver)
 d._update(pid, budget=50000000, licences=sorted(d.tracks.official()), license_unlocked=1)
 for car, pilot in zip(d.public_team(d.get_driver(pid))['cars'], pilots, strict=True):

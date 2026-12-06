@@ -303,7 +303,7 @@ def finances(conn,d,before=None,category=None):
                 categories=FINANCE_CATEGORIES)
 
 
-FINANCE_CATEGORIES=['opening','sponsor','track_maintenance','driver_salary','crew_salary','staff_salary','car_purchase','driver_recruitment','driver_sale','crew_recruitment','specialist_salary','specialist_recruitment','tyres','tyre_sale','part_sale','research','production','repair','session','pit','prize','sponsor_bonus','refund','hosting','track_build','grandstands','hall_upgrade','adjustment']
+FINANCE_CATEGORIES=['opening','sponsor','track_maintenance','driver_salary','crew_salary','staff_salary','car_purchase','driver_recruitment','driver_sale','crew_recruitment','specialist_salary','specialist_recruitment','tyres','tyre_sale','part_sale','research','production','repair','session','pit','prize','fastest_prize','championship_prize','tickets','sponsor_bonus','refund','hosting','track_build','grandstands','hall_upgrade','adjustment']
 
 
 LIVERY_PARTS = frozenset(('body', 'nose', 'engineCover', 'sidepods', 'accents', 'frontWing',

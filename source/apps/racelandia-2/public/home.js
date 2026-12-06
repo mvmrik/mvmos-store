@@ -108,7 +108,7 @@ function reports(c) {
     const fresh = usable.filter(x => !(x.bests?.runs)).sort((a, b) => (a.own ? -1 : 0) - (b.own ? -1 : 0))[0];
     const gap = usable.filter(x => x.bests?.best != null && x.bests?.record != null).map(x => [x, x.bests.best - x.bests.record]).sort((a, b) => b[1] - a[1])[0];
     const circuits = go('ap_circuits', c.openCircuits);
-    const practice = track => go('ap_practice', () => c.openTrack(track.id, '#ap-laps'));
+    const practice = track => go('ap_practice', () => c.openTrack(track.id, '#ap-laps-heading'));
     say('engineer', 0, '📐', t('ap_hm_test_count', { n: usable.filter(x => x.bests?.runs).length, m: usable.length }), circuits);
     if (fresh) say('engineer', 1, '📐', t('ap_hm_test_new', { track: c.trackName(fresh.id) }), practice(fresh));
     else if (gap && gap[1] > .05) say('engineer', 1, '📐', t('ap_hm_test_gap', { track: c.trackName(gap[0].id), gap: gap[1].toFixed(1) }), practice(gap[0]));
@@ -142,7 +142,11 @@ function reports(c) {
     const count = t('ap_hm_transfer_open', { n: offers.length, leading });
     const summary = initial ? t('ap_hm_transfer_start', { summary: count }) : count;
     const end = soonest < Infinity ? ' · ' + t('ap_hm_transfer_deadline', { date: c.careerDate(soonest) }) : '';
-    career('transfers', initial && places ? 2 : !initial && offers.length ? 1 : 0, '🏁', summary + end, staff('ap_transfers', 'transfers', '[data-transfer-sort]'));
+    if (G.transfers.can_bid) {
+      career('transfers', initial && places ? 2 : !initial && offers.length ? 1 : 0, '🏁', summary + end, staff('ap_transfers', 'transfers', '[data-transfer-sort]'));
+    } else {
+      career('transfers', 2, '🏁', t('ap_no_track_hint'), go(G.own ? 'ap_edit_track' : 'ap_tb_open', c.openOwnCircuit));
+    }
   }
 
   const a = G.academy;
@@ -152,7 +156,7 @@ function reports(c) {
     const offers = staff('ap_academy', 'academy', '[data-academy-offers]');
     if (ready && !G.career.active_session) {
       career('academy', 1, '🔭', t('ap_hm_academy_ready', { n: ready }), staff('ap_academy', 'academy', '[data-academy-action="graduate"]'));
-    } else if (!full && !a.signed && a.offers.length) {
+    } else if (a.can_sign && !full && !a.signed && a.offers.length) {
       career('academy', 1, '🔭', t('ap_hm_academy_offers', { n: a.offers.length }), offers);
     } else if (full || a.signed) {
       career('academy', 0, '🔭', t(full ? 'ap_academy_full' : 'ap_academy_week'), offers);
@@ -176,7 +180,7 @@ function reports(c) {
   }
 
   const division = G.division, league = division?.league;
-  if (league) {
+  if (league?.friday != null) {
     const weekend = t('ap_league_week', { n: league.week, date: c.careerDate(league.friday, 'date') });
     const today = division.entered && c.leagueDayReady;
     const status = today

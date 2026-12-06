@@ -29,8 +29,14 @@ def session_laps(seconds): return int(seconds/55)+2
 
 # The tyres of a weekend: a fixed allocation for all five sessions, paid once.
 SETS = (('S',6),('M',4),('H',3),('I',4),('W',3))
-TYRE_FEE = 120000
+TYRE_SET_PRICE = 2_500
+TYRE_FEE = TYRE_SET_PRICE * sum(count for _, count in SETS)
 HOURS = (10,14,11,15,14)
+
+
+def billed_lap_limit(stage, race_laps):
+    duration = DURATIONS[stage]
+    return session_laps(duration) + 1 if duration is not None else race_laps
 
 
 def allocation():
@@ -41,7 +47,7 @@ def allocation():
 
 
 def new_slot():
-    return dict(stage=0,locked_setup=None,locked_pilot=None,tyres=allocation(),tyre_notes={},tyre_paid=False,times={})
+    return dict(stage=0,locked_setup=None,locked_pilot=None,tyres=allocation(),tyre_notes={},times={})
 
 
 def is_mine(ident):
@@ -51,7 +57,7 @@ def is_mine(ident):
 def _round_slots(state):
     """A new round brings a new allocation of tyres to each car; returns True when the state changed."""
     if state.get('slot_round')==state['round'] and 'slots' in state:return False
-    state['slots']={k:new_slot() for k in KEYS};state['slot_round']=state['round'];state['trip_paid']=False;state['ai_grid']=[]
+    state['slots']={k:new_slot() for k in KEYS};state['slot_round']=state['round'];state.pop('trip_paid',None);state['ai_grid']=[]
     return True
 
 
@@ -65,11 +71,12 @@ def driver_character(identity):
     return {key:15+int.from_bytes(digest[i*2:i*2+2],'big')%71 for i,key in enumerate(('aggression','defence','patience'))}
 
 
-def ensure(conn, driver):
+def ensure(conn, driver, world=None):
     pid = driver['player_id']
     row = conn.execute('SELECT state FROM division_season WHERE player_id=?', (pid,)).fetchone()
     state = json.loads(row[0]) if row else None
-    world = D['career_world'].load(conn, pid)
+    if world is None:
+        world = D['career_world'].load(conn, pid)
     if state and not state.get('league_week'):
         if state.get('results'):
             world['previous_results'] = state['results']
@@ -165,18 +172,19 @@ def public(conn,d,real=None,laps_of=None,mine=(),key=None):
     slots = [dict(**D['name_source'].public(entry), key=entry['key'], car_id=entry['car_id'],
                   number=entry['number'], pilot_id=entry['pilot_id'], name=entry['name'],
                   stage=car['stage'], phase=PHASES[car['stage']], locked_setup=bool(car['locked_setup']),
-                  times=car['times'], tyres=car['tyres'], tyre_fee=0 if car['tyre_paid'] else TYRE_FEE)
+                  times=car['times'], tyres=car['tyres'])
              for entry in mine for car in [s['slots'][entry['key']]]]
     league = D['career_world'].public_league(d, D['career_world'].load(conn, d['player_id']))
     rivals = [dict(r, overall=round(sum(r['skills'].values()) / len(r['skills']), 1), pit=None) for r in s['roster']]
-    track = s['calendar'][s['round'] - 1]['track']
+    track = s['calendar'][s['round'] - 1]['track'] if s['calendar'] else None
+    race_laps = laps_of(track) if laps_of and track else RACE_LAPS
     return dict(league=league, entered=s['entered'], raced=s.get('league_raced', False), round=s['round'],
                 stage=stage, team_stage=team_stage(s), phase=PHASES[stage], remaining=0,
                 slot=key, slots=slots, calendar=s['calendar'], roster=rivals, results=s['results'],
-                grid=s['grid'], locked_setup=slot['locked_setup'], race_laps=laps_of(track) if laps_of else RACE_LAPS,
-                trip_fee=D['weekend_trip_fee'](d, track) if s['entered'] and not s['trip_paid'] else 0,
+                grid=s['grid'], locked_setup=slot['locked_setup'], race_laps=race_laps,
+                session_estimate=billed_lap_limit(stage, race_laps) * len(KEYS) * D['LAP_COST'],
                 energy=D['training_rules'].driving_energy(ENERGY[stage], d['skills']['fitness']),
-                tyres=slot['tyres'], tyre_notes=slot['tyre_notes'], tyre_fee=0 if slot['tyre_paid'] else TYRE_FEE,
+                tyres=slot['tyres'], tyre_notes=slot['tyre_notes'],
                 forecast=forecast(dict(s,stage=stage),real), durations=DURATIONS, regen_hour=15, recovery_multiplier=1)
 
 
@@ -186,7 +194,7 @@ def _usable_set(slot,set_id):
     return chosen
 
 
-def prepare(conn,d,kind,setup,key,mine,set_ids=None,trip=None,real=None,race_laps=None,other_setups=None):
+def prepare(conn,d,kind,setup,key,mine,set_ids=None,real=None,race_laps=None,other_setups=None):
     """A session of the weekend. Both cars of the team take part together: `set_ids` names the tyre set of each and
     `other_setups` the setup of the car that is not the open one."""
     s=ensure(conn,d)
@@ -206,17 +214,12 @@ def prepare(conn,d,kind,setup,key,mine,set_ids=None,trip=None,real=None,race_lap
         if m['key']!=key:setups[m['key']]=dict(s['slots'][m['key']]['locked_setup'] or (other_setups or {}).get(m['key']) or setup)
     chosen={m['key']:_usable_set(s['slots'][m['key']],(set_ids or {}).get(m['key'])) for m in mine}
     if any(not v for v in chosen.values()):return None,'tyre_set'
-    fee=0
-    for k in chosen:
-        if not s['slots'][k].get('tyre_paid'):fee+=TYRE_FEE;s['slots'][k]['tyre_paid']=True
-    trip_fee=0
-    if not s.get('trip_paid'):trip_fee=trip(tid) if trip else 0;s['trip_paid']=True
     if stage==3:
         for m in mine:
             s['slots'][m['key']]['locked_setup']=dict(setups[m['key']]);s['slots'][m['key']]['locked_pilot']=m['pilot_id']
     save(conn,d['player_id'],s)
     fc,w=real_state(real,stage,stage) if real else weather_state(s,stage)
-    meta=dict(forecast=fc,hour=w['hour'],weather=dict(w0=w['water0'],w1=w['water1'],rain0=w['rain0'],rain1=w['rain1']),tyre_set=chosen[key],tyres=slot['tyres'],tyre_fee=fee,track=tid,trip_fee=trip_fee,round=s['round'],phase=PHASES[stage],stage=stage,energy=ENERGY[stage],
+    meta=dict(forecast=fc,hour=w['hour'],weather=dict(w0=w['water0'],w1=w['water1'],rain0=w['rain0'],rain1=w['rain1']),tyre_set=chosen[key],tyres=slot['tyres'],track=tid,round=s['round'],phase=PHASES[stage],stage=stage,energy=ENERGY[stage],
               setup=setups[key],laps=((race_laps(tid) if race_laps else RACE_LAPS) if race else session_laps(DURATIONS[stage])),duration=DURATIONS[stage],roster=s['roster'],grid=s['grid'],seed=s['seed']+s['round']*997,key=key,
               mine=[dict(**D['name_source'].public(m),key=m['key'],name=m['name'],team=m.get('team',''),car_id=m['car_id'],pilot_id=m['pilot_id']) for m in mine])
     meta['league_week']=s['league_week']
@@ -272,16 +275,32 @@ def settle(conn,d,run,rows,dnf,cheat,energy_regen):
         out['classification']=grid
     if phase=='race':
         classification=run['race_result']['classification']
-        cars={};team_of={r['id']:r.get('team','') for r in s['roster']};team_of.update({m['key']:m.get('team','') for m in mine})
+        cars = {}
+        team_of = {r['id']: r.get('team', '') for r in s['roster']}
+        team_of.update({m['key']: m.get('team', '') for m in mine})
+        owners = {r['id']: r.get('owner') or r['id'] for r in s['roster']}
+        owners.update({m['key']: 'human' for m in mine})
         for i,r in enumerate(classification):
             r['team']=team_of.get(r['id'],'')
             score=POINTS[i] if i<len(POINTS) and not r['dnf'] and r['laps']>=meta.get('laps',RACE_LAPS)*.9 else 0
             r['points']=score;s['points'][r['id']]=s['points'].get(r['id'],0)+score
             if i==0 and not r['dnf']:s['wins'][r['id']]=s['wins'].get(r['id'],0)+1
+        economy = D['economy']
+        rows = [dict(r, owner=owners[r['id']]) for r in classification]
+        awards = economy.race_awards(rows, meta.get('prize_level', 3))
+        fastest = awards['fastest']
+        for r in classification:
+            if fastest and r['id'] == fastest['id']:
+                r['fastest'] = True
             if is_mine(r['id']):
-                prize=0 if r['dnf'] or cheat else max(100000,420000-(r['position']-1)*16000)
-                cars[r['id']]=dict(position=r['position'],points=score,prize=prize,dnf=r['dnf'],time=r['time'])
-        out.update(classification=classification,points=sum(c['points'] for c in cars.values()),prize=sum(c['prize'] for c in cars.values()),cars=cars,safety_cars=run['race_result']['safety_cars'])
+                prize = 0 if cheat else awards['drivers'].get(r['id'], 0)
+                cars[r['id']] = dict(position=r['position'], points=r['points'], prize=prize, dnf=r['dnf'], time=r['time'])
+        team_prize = 0 if cheat else awards['teams'].get('human', 0)
+        fastest_prize = economy.FASTEST_PRIZE if not cheat and fastest and fastest['owner'] == 'human' else 0
+        out.update(classification=classification, points=sum(c['points'] for c in cars.values()),
+                   prize=team_prize + fastest_prize + sum(c['prize'] for c in cars.values()),
+                   team_prize=team_prize, fastest_prize=fastest_prize, cars=cars,
+                   safety_cars=run['race_result']['safety_cars'])
         s['results'].append(out)
         best=min(cars.values(),key=lambda c:c['position'])
         s['calendar'][s['round']-1].update(status='complete',position=best['position'],points=out['points'],prize=out['prize'],positions=[cars[m['key']]['position'] for m in mine if m['key'] in cars])
@@ -338,5 +357,5 @@ def timing_field(meta):
             segment('in',at+base*rnd.uniform(1.06,1.14),compound)
             segment('pit',at+rnd.uniform(30,85),compound)  # garage/setup work, not a synchronized pit wave
             stint+=1
-        out.append(dict(id=r['id'],name=r['name'],laps=laps,segments=segments))
+        out.append(dict(id=r['id'],name=r['name'],name_identity=r.get('name_identity'),laps=laps,segments=segments))
     return out

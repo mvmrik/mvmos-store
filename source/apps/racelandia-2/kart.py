@@ -5,20 +5,28 @@ import statistics
 LIMIT = 5
 REFILL = 86400
 LAPS = 5
+TYRE_WEAR_DISTANCE = 22000  # Soft tyres should show meaningful wear over five laps on any circuit.
+WET_TYRE_WATER = .4  # Around this water depth, wets offer more grip than slicks.
 
 
 def schema(conn):
-    conn.execute(
-        'CREATE TABLE IF NOT EXISTS academy_racing '
-        '(player_id TEXT PRIMARY KEY, remaining INTEGER NOT NULL, stamp REAL NOT NULL)'
-    )
+    for table in ('academy_racing', 'practice_starts'):
+        conn.execute(f'CREATE TABLE IF NOT EXISTS {table} '
+                     '(player_id TEXT PRIMARY KEY, remaining INTEGER NOT NULL, stamp REAL NOT NULL)')
 
 
-def allowance(conn, pid, now):
-    row = conn.execute('SELECT remaining,stamp FROM academy_racing WHERE player_id=?', (pid,)).fetchone()
+def allowance(conn, pid, now, *, practice=False):
+    table = 'practice_starts' if practice else 'academy_racing'
+    row = conn.execute(f'SELECT remaining,stamp FROM {table} WHERE player_id=?', (pid,)).fetchone()
     if not row:
         return LIMIT, now
     return refill(row['remaining'], row['stamp'], now)
+
+
+def public_allowance(conn, pid, now, *, practice=False):
+    remaining, stamp = allowance(conn, pid, now, practice=practice)
+    return dict(starts=remaining, start_limit=LIMIT, start_refill=REFILL, server_time=now,
+                next_start=stamp + REFILL if remaining < LIMIT else None)
 
 
 def refill(remaining, stamp, now):
@@ -27,11 +35,12 @@ def refill(remaining, stamp, now):
     return remaining, now if remaining == LIMIT else stamp + ticks * REFILL
 
 
-def consume(conn, pid, now):
-    remaining, stamp = allowance(conn, pid, now)
+def consume(conn, pid, now, *, practice=False):
+    table = 'practice_starts' if practice else 'academy_racing'
+    remaining, stamp = allowance(conn, pid, now, practice=practice)
     if not remaining:
         return False
-    conn.execute('INSERT INTO academy_racing VALUES (?,?,?) '
+    conn.execute(f'INSERT INTO {table} VALUES (?,?,?) '
                  'ON CONFLICT(player_id) DO UPDATE SET remaining=excluded.remaining,stamp=excluded.stamp',
                  (pid, remaining - 1, stamp))
     return True
@@ -44,17 +53,23 @@ def configuration(data, roster, profile, circuit, seed, weather):
                                          + p['skills']['focus'] * .2 + rnd.gauss(0, 3)))
     positions = {p['id']: index for index, p in enumerate(grid)}
     distance = LAPS * circuit['length']
-    tyres = dict(id='kart', compound='H', wear=[0, 0, 0, 0], runs=0)
+    start_water = weather['w0']
+    forecast_water = (start_water + weather['w1']) / 2
+    compound = 'W' if max(start_water, forecast_water) >= WET_TYRE_WATER else 'S'
+    tyres = dict(id='kart', compound=compound, wear=[0, 0, 0, 0], runs=0)
     cars = []
     for p in roster:
         cars.append(dict(
             key=p['id'], view=dict(p, car_level=20, energy=100, parts=dict.fromkeys(data['PARTS'], 0)),
-            setup=data['DEFAULT_SETUP'], tyre_set=tyres, tyres=[tyres], compound='H', livery=p['livery'], crew={},
+            setup=data['DEFAULT_SETUP'], tyre_set=tyres, tyres=[tyres], compound=compound, livery=p['livery'], crew={},
         ))
-    cfg = data['race_engine'].config(cars, dict(seed=seed, weather=weather, laps=LAPS, profile=profile,
-                                               pace=circuit['ref']['pace'], roster=[],
-                                               grid=[dict(id=p['id']) for p in grid]), data['_DIR'])
-    cfg.update(kart=True, fuel_rate=0, fuel_k=0, wear_scale=min(1, 16500 / distance),
+    race_engine = data['race_engine']
+    cfg = race_engine.config(cars, dict(seed=seed, weather=weather, laps=LAPS, profile=profile,
+                                       pace=circuit['ref']['pace'], roster=[],
+                                       grid=[dict(id=p['id']) for p in grid]), data['_DIR'])
+    # Keep tyre care equally visible over five laps with either compound.
+    wear_scale = TYRE_WEAR_DISTANCE * race_engine.TYRES['S'][1] / (distance * race_engine.TYRES[compound][1])
+    cfg.update(kart=True, fuel_rate=0, fuel_k=0, wear_scale=wear_scale,
                max_time=round(cfg['max_time'] * 1.5), wear_rates={k: v['rate'] for k, v in data['PARTS'].items()},
                wear_km=data['WEAR_KM'])
     for entry in cfg['entries']:

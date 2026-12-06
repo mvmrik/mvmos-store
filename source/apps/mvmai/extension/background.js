@@ -2,12 +2,15 @@
 const api = globalThis.browser || globalThis.chrome;
 const config = globalThis.MVM_EXTENSION_CONFIG;
 const jobs = new Map();
+const runningJobs = new Set();
 const linkedTabs = new Map();
 let connection;
 let activeTabId;
 let focusVersion = 0;
 let activation = 0;
 let stateVersion = 0;
+let reconnectDelay = 500;
+let reconnectTimer;
 
 function originOf(url) {
   try {
@@ -36,9 +39,11 @@ function send(conn, value) {
 function reportTabs(conn = connection) {
   if (!conn?.tabStateReady) return;
   const active = linkedTabs.get(activeTabId);
-  const tabs = [...linkedTabs.values()].map(({shareId, origin, title}) => ({id: shareId, origin, title}));
-  send(conn, {type: 'tabs', tabs, active_tab: active?.shareId || '', scope: conn.scope});
-  send(conn, {type: 'tab', origin: active?.origin || '', scope: conn.scope});
+  const tabs = [...linkedTabs.values()].map(({shareId, origin, title, automatic, available}) => ({
+    id: shareId, origin, title, automatic: !!automatic, available: available !== false
+  }));
+  send(conn, {type: 'tabs', tabs, active_tab: active?.shareId || '', scope: conn.scope, review_notifications: true, site_automatic: true});
+  send(conn, {type: 'tab', origin: active?.available !== false ? active?.origin || '' : '', scope: conn.scope});
 }
 
 async function activeBrowserTab() {
@@ -59,14 +64,18 @@ function saveTabs() {
 }
 
 function tabBadge(tabId, shared) {
-  if (shared) api.action.setBadgeBackgroundColor({tabId, color: '#137443'}).catch(() => {});
+  if (shared) {
+    api.action.setBadgeBackgroundColor({tabId, color: shared.automatic ? '#137443' : '#8b5a00'}).catch(() => {});
+  }
   const text = shared ? (jobs.size ? '✓!' : '✓') : null;
   api.action.setBadgeText({tabId, text}).catch(() => {});
 }
 
 function updateBadge() {
   api.action.setBadgeText({text: jobs.size ? '!' : ''}).catch(() => {});
-  for (const {id} of linkedTabs.values()) tabBadge(id, !!connection?.scope);
+  for (const tab of linkedTabs.values()) {
+    tabBadge(tab.id, connection?.tabStateReady && connection.scope === tab.scope && tab.available ? tab : null);
+  }
 }
 
 async function connect(grant) {
@@ -79,10 +88,15 @@ async function connect(grant) {
   connection = conn;
   conn.ready = new Promise((resolve, reject) => {
     const timeout = setTimeout(() => { reject(new Error('offline')); socket.close(); }, 6000);
-    const ping = setInterval(() => send(conn, {type: 'ping'}), 15000);
+    let lastSeen = Date.now();
+    const ping = setInterval(() => {
+      if (Date.now() - lastSeen > 45000) socket.close();
+      else send(conn, {type: 'ping'});
+    }, 15000);
     socket.onopen = () => send(conn, grant ? {type: 'grant', ...grant} : {type: 'auth', token: device.token});
     socket.onmessage = async (event) => {
       if (conn !== connection) return;
+      lastSeen = Date.now();
       const data = JSON.parse(event.data);
       if (data.type === 'ready') {
         const scope = conn.scope = data.scope;
@@ -97,24 +111,28 @@ async function connect(grant) {
         const stillReady = () => conn === connection && conn.scope === scope && version === stateVersion;
         if (!stillReady()) return;
         const saved = browserTabs ?? (browserTab ? [{...browserTab, shareId: newShareId()}] : []);
-        linkedTabs.clear();
+        const restored = [];
         for (const target of saved) {
-          if (!stillReady()) return;
           if (target.scope !== scope || target.server !== server) {
             tabBadge(target.id, false);
             stopMonitoring(target);
             continue;
           }
-          linkedTabs.set(target.id, target);
+          target.homeOrigin ||= target.origin;
+          // Old shares could give another origin automatic access in the same tab.
+          target.automatic = target.automatic === true && target.origin === target.homeOrigin;
           try {
-            const tab = await checkedTab(target);
-            await inject(tab.id, watchConsole, [target.key], 'MAIN');
-            target.title = tab.title?.slice(0, 250) || '';
+            await api.tabs.get(target.id);
           } catch (_) {
-            if (linkedTabs.get(target.id) === target) linkedTabs.delete(target.id);
             tabBadge(target.id, false);
+            continue;
           }
+          if (!stillReady()) return;
+          restored.push(target);
         }
+        linkedTabs.clear();
+        restored.forEach(target => linkedTabs.set(target.id, target));
+        await Promise.all([...linkedTabs.values()].map(target => syncTab(target, false)));
         if (!stillReady()) return;
         await saveTabs();
         if (!stillReady()) return;
@@ -122,7 +140,9 @@ async function connect(grant) {
         await refreshActiveTab();
         updateBadge();
         clearTimeout(timeout);
+        reconnectDelay = 500;
         resolve(conn);
+        for (const target of linkedTabs.values()) syncTab(target).catch(() => {});
       } else if (data.type === 'error') {
         reject(new Error(data.error));
         if (data.error === 'device') {
@@ -139,8 +159,12 @@ async function connect(grant) {
         if (target) await detach(target);
         reportTabs(conn);
         send(conn, {type: 'detached', tab_id: data.tab_id, scope: data.scope});
+      } else if (data.type === 'set-automatic' && conn.scope && data.scope === conn.scope) {
+        const updated = await setAutomatic(conn, data).catch(() => false);
+        send(conn, {type: 'automatic-updated', tab_id: data.tab_id, request: data.request, scope: data.scope, updated});
       } else if (data.type === 'cancel') {
         jobs.delete(data.job);
+        runningJobs.delete(data.job);
         updateBadge();
       } else if (data.type === 'call' && conn.scope && data.scope === conn.scope) {
         handleCall(conn, data);
@@ -158,6 +182,9 @@ async function connect(grant) {
         await detach();
       }
       updateBadge();
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => connect().catch(() => {}), reconnectDelay);
+      reconnectDelay = Math.min(reconnectDelay * 2, 15000);
     };
   });
   return conn.ready;
@@ -194,23 +221,51 @@ function sharedTab(shareId) {
   return [...linkedTabs.values()].find(tab => tab.shareId === shareId);
 }
 
-async function checkedTab(expected) {
+function permittedOrigin(target, tab) {
+  const origin = originOf(tab.url);
+  return origin === target.homeOrigin ? origin : '';
+}
+
+async function checkedTab(expected, waitForLoad = false) {
   if (!expected || linkedTabs.get(expected.id) !== expected) throw new Error('tab_required');
-  const tab = await api.tabs.get(expected.id);
-  if (!tab.url || originOf(tab.url) !== expected.origin || linkedTabs.get(expected.id) !== expected) {
-    throw new Error('tab_changed');
-  }
+  const deadline = Date.now() + 5000;
+  let tab;
+  do {
+    tab = await api.tabs.get(expected.id);
+    if (linkedTabs.get(expected.id) !== expected) throw new Error('tab_changed');
+    if (!waitForLoad || (!tab.pendingUrl && tab.status !== 'loading') || Date.now() >= deadline) break;
+    await new Promise(resolve => setTimeout(resolve, 125));
+  } while (true);
+  if (!permittedOrigin(expected, tab)) throw new Error('tab_unavailable');
   return tab;
 }
 
-async function inject(tabId, func, args = [], world = 'ISOLATED', documentId) {
+async function inject(tabId, func, args = [], world = 'ISOLATED', documentId, injectImmediately = false) {
   const target = documentId ? {tabId, documentIds: [documentId]} : {tabId};
-  const [entry] = await api.scripting.executeScript({target, func, args, world});
-  if (!entry) throw new Error('tab_required');
+  const [entry] = await api.scripting.executeScript({target, func, args, world, injectImmediately});
+  if (!entry || entry.error) throw new Error('tab_unavailable');
   return entry;
 }
 
-function watchConsole(secret) {
+async function syncTab(target, monitor = true) {
+  const tab = await api.tabs.get(target.id).catch(() => null);
+  if (!tab || linkedTabs.get(target.id) !== target) return;
+  const origin = permittedOrigin(target, tab);
+  const title = origin ? tab.title?.slice(0, 250) || '' : target.title;
+  if (target.available !== !!origin || (origin && target.origin !== origin) || target.title !== title) {
+    Object.assign(target, {available: !!origin, origin: origin || target.origin, title});
+    reportTabs();
+    updateBadge();
+    await saveTabs();
+  }
+  if (monitor && origin && linkedTabs.get(tab.id) === target && permittedOrigin(target, tab) === origin) {
+    // A redirect or a protected page can reject injection. Keep the share and try on the next document.
+    await inject(tab.id, watchConsole, [target.key, origin], 'MAIN', undefined, true).catch(() => {});
+  }
+}
+
+function watchConsole(secret, origin) {
+  if (location.origin !== origin) return;
   if (Object.hasOwn(window, secret)) return;
   const items = [];
   const cleanups = [];
@@ -247,7 +302,8 @@ function watchConsole(secret) {
   cleanups.push(() => window.removeEventListener('unhandledrejection', onRejection));
 }
 
-function pageSnapshot() {
+function pageSnapshot(origin) {
+  if (location.origin !== origin) return {error: 'tab_changed'};
   function selector(el) {
     const chain = [];
     while (el && chain.length < 20) {
@@ -278,7 +334,8 @@ function pageSnapshot() {
     text: (document.body?.innerText || '').slice(0, 13000), controls};
 }
 
-function pageAction(action, selector, text, approved) {
+function pageAction(action, selector, text, origin, approved) {
+  if (location.origin !== origin) return {error: 'tab_changed'};
   let matches;
   try { matches = document.querySelectorAll(selector); } catch (_) { return {error: 'selector'}; }
   if (matches.length !== 1) return {error: 'selector'};
@@ -297,7 +354,7 @@ function pageAction(action, selector, text, approved) {
   const reference = {label: label.trim().slice(0, 240), url: targetUrl.slice(0, 2048),
     tag: el.localName, origin: location.origin, documentStart: performance.timeOrigin};
   if (!approved) return {reference};
-  if (Object.keys(reference).some(key => approved[key] !== reference[key])) return {error: 'target'};
+  if (approved !== true && Object.keys(reference).some(key => approved[key] !== reference[key])) return {error: 'target'};
   if (!filling) el.click();
   else {
     el.focus();
@@ -315,48 +372,73 @@ async function handleCall(conn, data) {
   const {job, call} = data;
   function result(value) { send(conn, {type: 'result', job, result: value}); }
   const version = stateVersion;
+  runningJobs.add(job);
+  const isCurrent = () => runningJobs.has(job) && version === stateVersion &&
+    conn === connection && data.scope === conn.scope;
   try {
+    const active = (call.active_only || call.tab_id === undefined) ? await activeBrowserTab() : null;
+    const target = call.tab_id === undefined ? linkedTabs.get(active?.id) : sharedTab(call.tab_id);
+    if (target && call.active_only && target.id !== active?.id) return result({error: 'tab_changed'});
+    if (!isCurrent()) return result({error: 'tab_changed'});
     if (call.action === 'open_tab') {
       const url = new URL(call.url);
       if (!originOf(url.href) || url.username || url.password) return result({error: 'url'});
+      if (target?.automatic && url.origin === target.homeOrigin) {
+        await checkedTab(target);
+        if (!isCurrent()) return result({error: 'tab_changed'});
+        if (target.automatic && url.origin === target.homeOrigin) {
+          await api.tabs.create({url: url.href});
+          return result({ok: true, url: url.href});
+        }
+      }
       jobs.set(job, {conn, call, reference: {url: url.href}, expires: Date.now() + 85000});
     } else {
-      const active = (call.active_only || call.tab_id === undefined) ? await activeBrowserTab() : null;
-      const target = call.tab_id === undefined ? linkedTabs.get(active?.id) : sharedTab(call.tab_id);
-      if (call.active_only && target?.id !== active?.id) return result({error: 'tab_changed'});
-      const tab = await checkedTab(target);
+      const tab = await checkedTab(target, true);
+      if (!isCurrent()) return result({error: 'tab_changed'});
+      const origin = originOf(tab.url);
       if (call.action === 'read') {
-        const entry = await inject(tab.id, pageSnapshot);
-        await checkedTab(target);
+        const entry = await inject(tab.id, pageSnapshot, [origin]);
+        if (originOf((await checkedTab(target)).url) !== origin) return result({error: 'tab_changed'});
         return result({...entry.result, tab_id: target.shareId});
       }
       if (call.action === 'console') {
-        const entry = await inject(tab.id, key => Array.from(window[key]?.items || []).slice(-50), [target.key], 'MAIN');
-        await checkedTab(target);
-        return result({entries: entry.result, origin: target.origin, tab_id: target.shareId});
+        await inject(tab.id, watchConsole, [target.key, origin], 'MAIN', undefined, true);
+        const entry = await inject(tab.id, (key, site) => location.origin === site ?
+          Array.from(window[key]?.items || []).slice(-50) : null, [target.key, origin], 'MAIN');
+        if (!entry.result || originOf((await checkedTab(target)).url) !== origin) return result({error: 'tab_changed'});
+        return result({entries: entry.result, origin, tab_id: target.shareId});
       }
       if (call.action === 'screenshot') {
         if (!tab.active) return result({error: 'tab_not_visible'});
         const before = activation;
         const image = await api.tabs.captureVisibleTab(tab.windowId, {format: 'jpeg', quality: 65});
-        if (!(await checkedTab(target)).active || activation !== before || image.length > 2_500_000) {
+        const current = await checkedTab(target);
+        if (!current.active || current.url !== tab.url || activation !== before || image.length > 2_500_000) {
           return result({error: 'screenshot_unavailable'});
         }
-        return result({image, origin: target.origin, tab_id: target.shareId});
+        return result({image, origin, tab_id: target.shareId});
       }
-      const entry = await inject(tab.id, pageAction, [call.action, call.selector, call.text, null]);
+      const automatic = target.automatic;
+      if (call.origin && call.origin !== origin) return result({error: 'tab_changed'});
+      const entry = await inject(tab.id, pageAction, [call.action, call.selector, call.text, origin, automatic],
+        'ISOLATED', undefined, true);
+      if (automatic) return result(entry.result);
       await checkedTab(target);
       if (!entry.result.reference) return result(entry.result);
       jobs.set(job, {conn, call, target, documentId: entry.documentId,
         reference: entry.result.reference, expires: Date.now() + 85000});
     }
-    if (version !== stateVersion || conn !== connection || data.scope !== conn.scope) {
+    if (!isCurrent()) {
       jobs.delete(job);
       return result({error: 'tab_changed'});
     }
     updateBadge();
+    send(conn, {type: 'review', job, scope: data.scope});
   } catch (error) {
-    result({error: ['tab_required', 'tab_changed'].includes(error.message) ? error.message : 'browser_operation_failed'});
+    result({error: ['tab_required', 'tab_changed', 'tab_unavailable'].includes(error.message) ?
+      error.message : 'browser_operation_failed'});
+  } finally {
+    runningJobs.delete(job);
   }
 }
 
@@ -374,7 +456,8 @@ async function review(job, approved) {
         result = {ok: true, url: reference.url};
       } else {
         const tab = await checkedTab(target);
-        const entry = await inject(tab.id, pageAction, [call.action, call.selector, call.text, reference], 'ISOLATED', documentId);
+        const entry = await inject(tab.id, pageAction, [call.action, call.selector, call.text, reference.origin, reference],
+          'ISOLATED', documentId, true);
         result = entry.result;
       }
     } catch (_) {
@@ -409,6 +492,19 @@ async function detach(target) {
   await Promise.all(removed.map(stopMonitoring));
 }
 
+async function setAutomatic(conn, {tab_id, origin, enabled, scope}) {
+  const target = sharedTab(tab_id);
+  if (!target || target.homeOrigin !== origin || typeof enabled !== 'boolean') return false;
+  if (enabled) await checkedTab(target);
+  if (conn !== connection || conn.scope !== scope || linkedTabs.get(target.id) !== target ||
+      target.scope !== scope || target.homeOrigin !== origin) return false;
+  target.automatic = enabled;
+  await saveTabs();
+  reportTabs(conn);
+  updateBadge();
+  return true;
+}
+
 async function handlePopup(message) {
   if (message.type === 'status') {
     await connect().catch(() => null);
@@ -425,18 +521,18 @@ async function handlePopup(message) {
     if (!tab?.id || !originOf(tab.url)) throw new Error('tab_required');
     const origin = originOf(tab.url);
     const existing = linkedTabs.get(tab.id);
-    if (existing?.origin !== origin) {
-      if (existing) await detach(existing);
-      const target = {id: tab.id, origin, scope, server: conn.server,
-        shareId: newShareId(), key: '__mvmai_' + newShareId(), title: ''};
+    if (!existing || !permittedOrigin(existing, tab)) {
+      const target = existing || {id: tab.id, scope, server: conn.server,
+        shareId: newShareId(), key: '__mvmai_' + newShareId()};
       try {
-        await inject(tab.id, watchConsole, [target.key], 'MAIN');
+        await inject(tab.id, watchConsole, [target.key, origin], 'MAIN', undefined, true);
         const current = await activeBrowserTab();
         if (conn !== connection || conn.scope !== scope || version !== stateVersion ||
-            current?.id !== tab.id || originOf(current.url) !== origin || linkedTabs.has(tab.id)) {
+            current?.id !== tab.id || originOf(current.url) !== origin || linkedTabs.get(tab.id) !== existing) {
           throw new Error('tab_changed');
         }
-        target.title = current.title?.slice(0, 250) || '';
+        Object.assign(target, {origin, homeOrigin: origin, available: true, automatic: false,
+          title: current.title?.slice(0, 250) || ''});
         linkedTabs.set(tab.id, target);
       } catch (error) {
         await stopMonitoring(target);
@@ -461,6 +557,8 @@ async function handlePopup(message) {
   const {device} = await settings();
   const active = await activeBrowserTab();
   const origin = originOf(active?.url);
+  const shared = linkedTabs.get(active?.id);
+  if (message.type === 'status' && shared?.available === false) await syncTab(shared, false);
   return {paired: !!device, proof: connection?.popupProof || '',
     current: origin ? {origin, title: active.title?.slice(0, 250) || ''} : null,
     jobs: [...jobs].filter(([, value]) => value.expires > Date.now()).map(([id, value]) => ({
@@ -483,24 +581,21 @@ api.tabs.onRemoved.addListener(tabId => {
   const target = linkedTabs.get(tabId);
   if (target) detach(target).catch(() => {});
 });
-api.tabs.onUpdated.addListener(async (tabId, change) => {
+api.tabs.onReplaced?.addListener((addedId, removedId) => {
+  const target = linkedTabs.get(removedId);
+  if (!target) return;
+  // Prerendered navigation may replace the browser's tab ID without closing the visible tab.
+  linkedTabs.delete(removedId);
+  const replacement = {...target, id: addedId};
+  linkedTabs.set(addedId, replacement);
+  if (activeTabId === removedId) activeTabId = addedId;
+  updateBadge();
+  saveTabs().then(() => syncTab(replacement)).then(() => refreshActiveTab()).catch(() => {});
+});
+api.tabs.onUpdated.addListener((tabId, change) => {
   const target = linkedTabs.get(tabId);
   if (!target || !(change.url || change.status || change.title !== undefined)) return;
-  try {
-    if (change.url && originOf(change.url) !== target.origin) throw new Error('tab_changed');
-    const tab = await checkedTab(target);
-    if (change.status) await inject(tabId, watchConsole, [target.key], 'MAIN');
-    if (linkedTabs.get(tabId) === target) {
-      const title = tab.title?.slice(0, 250) || '';
-      if (title !== target.title) {
-        target.title = title;
-        reportTabs();
-        await saveTabs();
-      }
-    }
-  } catch (_) {
-    if (change.url || change.status === 'complete') await detach(target);
-  }
+  syncTab(target, !!(change.url || change.status)).catch(() => {});
 });
 
 api.storage.onChanged.addListener((changes, area) => {

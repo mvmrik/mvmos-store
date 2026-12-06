@@ -29,16 +29,18 @@ AI_SCALE = 1.10
 FLOOR_RATIO, FAST_RATIO, SLOW_RATIO = 51.0 / 55.8167, 55.0 / 55.8167, 70.0 / 55.8167
 
 # Travel money, per kilometre as the crow flies, charged to the team's budget.
-RACE_TRAVEL_BASE, RACE_TRAVEL_KM = 25_000, 250       # the whole team, both cars' worth of equipment, crew and driver
-PRACTICE_TRAVEL_BASE, PRACTICE_TRAVEL_KM = 8_000, 70  # the car, the driver and a small crew
+RACE_TRAVEL_BASE = 25_000     # the whole team and its equipment
+PRACTICE_TRAVEL_BASE = 8_000  # the cars, drivers and a small crew
+TRAVEL_PER_KM = 50
+PRACTICE_TRAVEL_SHARE = 0.5  # shared transport for the cars and a small crew
 OFFICIAL_RENT_PRACTICE, OFFICIAL_RENT_RACE = 25_000, 60_000
 
 # A championship race is at least this far (the distance of a Formula 1 race); a circuit's lap count follows from it.
 RACE_MIN_KM = 305.0
 
 # Building the own circuit
-WIDTHS = (10, 12, 14, 16)
-MIN_LENGTH, MAX_LENGTH = 800.0, 9000.0
+WIDTHS = (12, 14, 16)
+MIN_LENGTH, MAX_LENGTH = 5000.0, 9000.0
 MIN_RADIUS = 8.0            # as tight as the tightest official corner; the test drive decides whether the car can really take it
 MIN_CORNERS = 2
 LAND_COST, PIT_COST = 120_000, 80_000
@@ -48,7 +50,7 @@ SEAT_COST = {"seated": 400, "free": 60, "vip": 4_000}
 SEAT_PRICE = {"seated": 90, "free": 35, "vip": 800}
 MAINTENANCE_DAY = 0.001     # of the circuit's value, per day
 # What the own circuit must offer to earn championship hosting income.
-REQUIRE = {"length": 5000.0, "width": 12, "seated": 2000, "vip": 20}
+REQUIRE = {"length": MIN_LENGTH, "width": WIDTHS[0], "seated": 2000, "vip": 20}
 ENTRY_FEE = 35_000          # paid to the host by each of the other teams
 
 RADIUS_PRESET = None
@@ -87,8 +89,10 @@ def distance_km(a, b) -> float:
 
 def travel_cost(kind: str, km: float) -> int:
     if kind == "race":
-        return int(round((RACE_TRAVEL_BASE + RACE_TRAVEL_KM * km) / 1000.0)) * 1000
-    return int(round((PRACTICE_TRAVEL_BASE + PRACTICE_TRAVEL_KM * km) / 1000.0)) * 1000
+        base, per_km = RACE_TRAVEL_BASE, TRAVEL_PER_KM
+    else:
+        base, per_km = PRACTICE_TRAVEL_BASE, TRAVEL_PER_KM * PRACTICE_TRAVEL_SHARE
+    return int(round((base + per_km * km) / 1000.0)) * 1000
 
 
 # ── Geometry of the own circuit ─────────────────────────────────────────────
@@ -287,11 +291,12 @@ def quote(ctrl, width, stands=None) -> dict:
     """What a drawn circuit would be: ok/error, the cleaned geometry and the price. Nothing is stored.
     The stands are part of it: they hang on the track, so they are checked and priced with the shape."""
     try:
-        width = int(width)
-    except (TypeError, ValueError):
-        width = 12
+        width = float(width)
+    except (TypeError, ValueError, OverflowError):
+        return {"ok": False, "error": "width"}
     if width not in WIDTHS:
-        width = 12
+        return {"ok": False, "error": "width"}
+    width = int(width)
     ctrl = _clean_ctrl(ctrl)
     if not ctrl:
         return {"ok": False, "error": "shape"}
@@ -333,6 +338,10 @@ def quote(ctrl, width, stands=None) -> dict:
     return out
 
 
+def championship_ready(t: dict | None) -> bool:
+    return bool(t and t.get("length", 0) >= MIN_LENGTH and t.get("width", 0) >= WIDTHS[0])
+
+
 def hosting_requirements(t: dict) -> dict:
     seats = t.get("seats") or {}
     return {"length": t.get("length", 0) >= REQUIRE["length"], "width": t.get("width", 0) >= REQUIRE["width"],
@@ -344,17 +353,9 @@ def hosting_income_eligible(t: dict | None) -> bool:
 
 
 def hosting(t: dict) -> dict:
-    """Report the requirements and potential income for hosting a championship round."""
+    """Report what a circuit needs to earn hosting income."""
     need = hosting_requirements(t)
-    return {"ok": all(need.values()), "need": need, "require": REQUIRE, "income": race_income(t)}
-
-
-def race_income(t: dict, rivals: int = 9) -> dict:
-    seats = t.get("seats") or {}
-    occupancy = max(0.5, min(0.95, 0.55 + 0.03 * t.get("corners", 0) + 0.00003 * t.get("length", 0)))
-    tickets = int(sum(seats.get(k, 0) * SEAT_PRICE[k] * occupancy for k in SEAT_PRICE))
-    fees = ENTRY_FEE * rivals
-    return {"tickets": tickets, "fees": fees, "total": tickets + fees, "occupancy": round(occupancy, 2)}
+    return {"ok": all(need.values()), "need": need, "require": REQUIRE}
 
 
 def value(own: dict) -> int:

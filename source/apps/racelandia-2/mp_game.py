@@ -54,6 +54,11 @@ class Game:
     def snapshot(self):
         return None
 
+    def _track_pilot(self, payload, driver):
+        key = payload.get('key') or ('player2' if payload.get('other', {}).get('key') == 'player' else 'player')
+        return {**data.name_source.public(driver), "name": driver["name"],
+                "record": payload.get("track_records", {}).get("pilots", {}).get(key)}
+
     def _board(self):
         rows = [{"pid": pid, "name": s["name"], "best": s["best_t"], "points": s["best_p"] + s["race_pts"], "laps": s["laps"],
                  "done": s["done"], "running": bool(s["run"])} for pid, s in self.p.items()]
@@ -110,8 +115,10 @@ class Game:
                 await self.ctx.send(pid,{"type":"ap_err","code":"solo_only"});return
             if len(self.ctx.all_players())>1:payload.pop('timing_field',None)
             st['run']=payload
+            driver=data.get_driver(pid)
+            st['track_pilot']=self._track_pilot(payload,driver)
             await self.ctx.send(pid,{**payload,'type':'ap_go','pid':pid,'name':st['name'],
-                'sectors':data.sector_bests(pid,payload.get('track') or data.TRACK),'col':list(self.p.keys()).index(pid)%8,'driver':data.public_driver(data.get_driver(pid))})
+                'sectors':data.sector_bests(pid,payload.get('track') or data.TRACK),'col':list(self.p.keys()).index(pid)%8,'driver':data.public_driver(driver)})
         elif t == "ap_run":
             await self._run(player, st, msg)
         elif t == "ap_progress":
@@ -124,8 +131,11 @@ class Game:
             st["last_pos"] = now
             await self.ctx.broadcast({
                 "type": "ap_pos", "pid": pid, "name": st["name"], "livery": st["run"].get("livery", {}),
+                "track": st["run"].get("track"),
+                "pilot": st.get("track_pilot") if st["run"].get("track") != data.tracks.OWN else None,
                 "x": _num(msg.get("x"), -1e5, 1e5), "y": _num(msg.get("y"), -1e5, 1e5),
                 "psi": _num(msg.get("psi"), -10, 10), "v": _num(msg.get("v"), 0, 150),
+                "delta": _num(msg.get("delta"), -0.34, 0.34),
                 "best": _num(msg.get("best"), data.min_lap(0), 1200, None),
                 "lap": int(_num(msg.get("lap"), -1, 50)), "col": int(_num(msg.get("col"), 0, 7)),
             }, exclude=pid)
@@ -136,11 +146,13 @@ class Game:
         elif t == "ap_abort":
             data.abandon_session(pid)
             st["run"] = None
+            await self.ctx.broadcast({"type": "ap_gone", "pid": pid}, exclude=pid)
             await self.ctx.broadcast({"type": "ap_board", "board": self._board()})
         elif t == "ap_finish":
             data.abandon_session(pid)
             st["done"] = True
             st["run"] = None
+            await self.ctx.broadcast({"type": "ap_gone", "pid": pid}, exclude=pid)
             await self.ctx.broadcast({"type": "ap_board", "board": self._board()})
             if all(s["done"] for pid2, s in self.p.items() if any(p["id"] == pid2 for p in self.ctx.players())):
                 await self._end()
@@ -159,13 +171,14 @@ class Game:
         both=msg.get("both") is True
         if both and len(self.ctx.all_players())>1:
             await self.ctx.send(pid,{"type":"ap_err","code":"solo_only"});return
-        payload,error=data.reserve_session(pid,kind,msg.get("setup"),compound,self.cfg["laps"],self.cfg["hour"],msg.get("tyre_set"),msg.get("track"),msg.get("tyre_set2"),both,msg.get("setup2"))
+        payload,error=data.reserve_session(pid,kind,msg.get("setup"),compound,self.cfg["laps"],self.cfg["hour"],msg.get("tyre_set"),msg.get("track"),msg.get("tyre_set2"),both,msg.get("setup2"), private_practice=len(self.ctx.all_players()) == 1)
         if error:
             await self.ctx.send(pid,{"type":"ap_err","code":error})
             return
         if len(self.ctx.all_players())>1:payload.pop("timing_field",None)
         st["run"]=payload
         d=data.get_driver(pid)
+        st['track_pilot']=self._track_pilot(payload,d)
         await self.ctx.send(pid,{**payload,"type":"ap_go","pid":pid,"name":st["name"],
                                 "sectors":data.sector_bests(pid,payload.get("track") or data.TRACK),
                                 "col":list(self.p.keys()).index(pid)%8,"driver":data.public_driver(d)})

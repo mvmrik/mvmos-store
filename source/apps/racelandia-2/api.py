@@ -60,9 +60,10 @@ def garage(user) -> dict:
         "name_display_rules": data.name_source.display_rules(),
         "driver": data.public_driver(d),
         "team": data.public_team(d),
+        "practice": data.public_practice(d),
         "transfers": data.public_transfers(d),
         "activity_unread": d["activity_unread"],
-        "academy": data.public_academy(d["player_id"], user.get("language", "en")),
+        "academy": data.public_academy(d, user.get("language", "en")),
         "crew": data.public_crew(d),
         "specialists": data.public_specialists(d),
         "home_advice_filter": d["home_advice_filter"],
@@ -168,6 +169,16 @@ def runs(request: Request, track: str = data.TRACK):
     if not user:
         return JSONResponse({"error": "signin"}, status_code=401)
     return JSONResponse({"runs": data.list_runs(user["id"], track), "bests": data.best_laps(user["id"], track)})
+
+
+@router.get("/tracks/{track}/leaderboard")
+def track_leaderboard(track: str, request: Request):
+    user = _user(request)
+    if not user:
+        return JSONResponse({"error": "signin"}, status_code=401)
+    if not data.valid_track(track):
+        return JSONResponse({"error": "missing"}, status_code=404)
+    return JSONResponse({"rows": data.track_leaderboard(user["id"], track)})
 
 
 @router.get("/run/{run_id}")

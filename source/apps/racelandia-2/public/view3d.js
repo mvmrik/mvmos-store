@@ -956,7 +956,7 @@ export function createView(THREE, host, T, opts) {
 
   // Nineteen solid opponents share one set of geometry and instanced draws.
   let fieldBatches=null;
-  const fieldTransform=new THREE.Object3D(),fieldMatrix=new THREE.Matrix4();
+  const fieldTransform=new THREE.Object3D(),fieldMatrix=new THREE.Matrix4(),fieldSteering=new THREE.Matrix4();
   function setField(rows) {
     if(!fieldBatches){
       const model=factory.makeCar(0,'M');model.holder.updateMatrixWorld(true);fieldBatches=[];
@@ -965,7 +965,10 @@ export function createView(THREE, host, T, opts) {
         const mat=o.material.clone(),hex=mat.color.getHex(),zone=mat.userData.paintZone,tyre=!zone&&hex===COMPOUND_COL.M;
         if(zone||tyre)mat.color.setHex(0xffffff);
         const mesh=new THREE.InstancedMesh(o.geometry,mat,20);mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;
-        scene.add(mesh);fieldBatches.push({mesh,local:o.matrixWorld.clone(),zone,baseColor:hex,tyre});
+        const wheel=model.wheels.find(w=>w.front&&w.spin===o.parent);
+        const pivot=wheel?.g.matrixWorld.clone();
+        const local=pivot?pivot.clone().invert().multiply(o.matrixWorld):o.matrixWorld.clone();
+        scene.add(mesh);fieldBatches.push({mesh,local,pivot,zone,baseColor:hex,tyre});
       });
       factory.release(model);
     }
@@ -973,7 +976,9 @@ export function createView(THREE, host, T, opts) {
       batch.mesh.count=rows.length;
       rows.forEach((r,i)=>{
         fieldTransform.position.set(r.x,0,-r.y);fieldTransform.rotation.set(0,r.psi,0);fieldTransform.scale.setScalar(r.hidden?0:1);fieldTransform.updateMatrix();
-        fieldMatrix.multiplyMatrices(fieldTransform.matrix,batch.local);batch.mesh.setMatrixAt(i,fieldMatrix);
+        fieldMatrix.copy(fieldTransform.matrix);
+        if(batch.pivot)fieldMatrix.multiply(batch.pivot).multiply(fieldSteering.makeRotationY((r.delta||0)*.9));
+        fieldMatrix.multiply(batch.local);batch.mesh.setMatrixAt(i,fieldMatrix);
         if(batch.zone||batch.tyre) {
           const palette=LIVERY[(r.col??1)%LIVERY.length];
           const base=batch.baseColor===LIVERY[0][0]?palette[0]:batch.baseColor===LIVERY[0][1]?palette[1]:batch.baseColor;
@@ -1162,7 +1167,7 @@ export function createView(THREE, host, T, opts) {
       let c = ghosts.get(pid);
       if (!c) { c = { car: ghostCar(g.livery ? 0 : (g.col ?? 1), g.livery), tx: g.x, ty: g.y, tp: g.psi, x: g.x, y: g.y, p: g.psi, name: g.name || '', at: performance.now() }; ghosts.set(pid, c); }
       factory.setLivery(c.car,g.livery);
-      c.tx = g.x; c.ty = g.y; c.tp = g.psi; c.at = performance.now(); c.name = g.name || c.name;
+      c.tx = g.x; c.ty = g.y; c.tp = g.psi; c.targetDelta = g.delta || 0; c.at = performance.now(); c.name = g.name || c.name;
     },
     removeGhost(pid) {
       const c = ghosts.get(pid);
@@ -1197,6 +1202,7 @@ export function createView(THREE, host, T, opts) {
       const k = 1 - Math.exp(-dt * 10); c.x += (c.tx - c.x) * k; c.y += (c.ty - c.y) * k;
       let dp = c.tp - c.p; while (dp > Math.PI) dp -= 2 * Math.PI; while (dp < -Math.PI) dp += 2 * Math.PI; c.p += dp * k;
       place(c.car, c.x, c.y, c.p);
+      for (const w of c.car.wheels) if (w.front) w.g.rotation.y += (c.targetDelta * .9 - w.g.rotation.y) * k;
     }
     if (view_crew) {
       view_crew.group.visible=S.pit===2;

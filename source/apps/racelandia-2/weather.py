@@ -56,7 +56,7 @@ def _tables(raw: dict) -> dict:
         elif water > 0.05:
             track = air + 0.4 * solar
         days.setdefault(times[i][:10], []).append({
-            "air": round(air, 1), "track": round(track, 1), "cloud": round(cloud, 2), "rain": round(rain, 2),
+            "air": round(air, 1), "track": round(track, 1), "cloud": round(cloud, 2), "rain": round(rain, 3),
             "water": round(water if water > 0.02 else 0.0, 2), "sun": round(sun, 2),
             "hum": round(val("relative_humidity_2m", 60.0)), "rubber": round(0.955 + 0.022 * min(dry, 6) / 6, 3),
             "pp": round(val("precipitation_probability") / 100.0, 2), "hour": hour,
@@ -94,6 +94,17 @@ def day(conn, lat: float, lon: float):
     if not table:
         return None
     return table, local.hour, today, round(local.hour + local.minute / 60.0, 3)
+
+
+def cached_at(conn, lat, lon, timestamp, hour):
+    row = conn.execute('SELECT data FROM weather_cache WHERE key=?',
+                       (f"{round(lat, 1)}:{round(lon, 1)}",)).fetchone()
+    if not row:
+        return None
+    cached = json.loads(row[0])
+    local = datetime.fromtimestamp(timestamp, timezone.utc) + timedelta(seconds=cached['offset'])
+    table = cached['days'].get(local.date().isoformat())
+    return table[hour] if table else None
 
 
 def public_hours(table: list) -> list:

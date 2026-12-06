@@ -26,13 +26,14 @@ with tempfile.TemporaryDirectory(prefix='racelandia-finance-') as scratch:
     conn.execute('UPDATE driver SET budget=budget-0 WHERE player_id=?', (pid,))
     conn.commit(); conn.close()
     before = data.get_driver(pid)['budget']
-    assert data.resale_value(data.TYRE_COST['S'], tyres['wear']) == 6387
+    assert set(data.TYRE_COST.values()) == {2500}
+    assert data.resale_value(data.TYRE_COST['S'], tyres['wear']) == 570
     assert data.sell_tyres(pid, 'S1') is None
     conn = data._connect()
     row = conn.execute('SELECT category,amount,detail FROM finance_ledger WHERE player_id=? ORDER BY id DESC LIMIT 1', (pid,)).fetchone()
-    assert row['category'] == 'tyre_sale' and row['amount'] == 6387
+    assert row['category'] == 'tyre_sale' and row['amount'] == 570
     assert json.loads(row['detail']) == dict(set='S1', compound='S', qty=1)
-    assert conn.execute('SELECT budget FROM driver WHERE player_id=?', (pid,)).fetchone()[0] == before + 6387
+    assert conn.execute('SELECT budget FROM driver WHERE player_id=?', (pid,)).fetchone()[0] == before + 570
     conn.close()
     assert data.sell_tyres(pid, 'S1') == 'tyre_set'
     assert data.sell_part(pid, 'test-wing') is None
@@ -42,4 +43,11 @@ with tempfile.TemporaryDirectory(prefix='racelandia-finance-') as scratch:
     assert json.loads(row['detail']) == dict(unit='test-wing', part=part, qty=1)
     assert 'S1' not in [t['id'] for t in data.get_driver(pid)['warehouse']['tyres']]
     conn.close()
-print('PASS: exact S1 wear returns $6387 as tyre sale, part sales have their own category and item detail, sold tyres cannot be sold twice; only a temporary database was used')
+    before = data.get_driver(pid)['budget']
+    assert data.buy_tyres_many(pid, {'S': 1, 'W': 2}) is None
+    assert data.get_driver(pid)['budget'] == before - 7500
+    with data._connect() as conn:
+        row = conn.execute('SELECT detail FROM finance_ledger WHERE player_id=? AND category=? ORDER BY id DESC LIMIT 1',
+                           (pid, 'tyres')).fetchone()
+        assert json.loads(row['detail']) == dict(items={'S': 1, 'W': 2}, qty=3)
+print('PASS: tyre orders, wear-based resale, and part sales in a temporary database')

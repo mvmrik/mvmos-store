@@ -666,7 +666,47 @@ def check_result(cfg,commands,claimed,elapsed,floor_lap):
         hit=_number((claimed.get('contact_damage') or {}).get(key,0) if isinstance(claimed.get('contact_damage'),dict) else 0,0,2)
         if hit is None:return None
         damage[key]=hit
-    return dict(classification=classification,laps=laps_by.get('player',[]),laps_by=laps_by,duration=round(duration,3),safety_cars=cars,red_flags=flags,
+    rival_bests = {}
+    reported_bests = claimed.get('rival_bests')
+    reported_best_at = claimed.get('rival_best_at')
+    if not cfg.get('kart'):
+        for row in classification:
+            ident = row['id']
+            if not row['laps']:
+                continue
+            elapsed_limit = row['time'] - row['penalty'] if row['time'] is not None else duration
+            ceiling = elapsed_limit / row['laps'] + .1
+            floor = max(1, floor_lap)
+            if ident in own:
+                elapsed_laps = 0
+                best = None
+                for lap in laps_by[ident][:row['laps']]:
+                    lap_time = _number(lap.get('time'), 1, duration)
+                    if lap_time is None:
+                        break
+                    elapsed_laps += lap_time
+                    if elapsed_laps > elapsed_limit + .15:
+                        break
+                    sectors = lap.get('sectors')
+                    if (not lap.get('valid') or lap.get('out') or lap.get('pit') or lap.get('pen')
+                            or lap.get('invalidated') or not floor <= lap_time <= ceiling
+                            or not isinstance(sectors, list) or len(sectors) != 3
+                            or any(_number(value, .001, duration) is None for value in sectors)
+                            or abs(sum(sectors) - lap_time) > .08):
+                        continue
+                    key = (round(lap_time, 3), round(elapsed_laps, 3))
+                    if best is None or key < best:
+                        best = key
+                if best:
+                    row['best_lap'], row['best_at'] = best
+            elif isinstance(reported_bests, dict):
+                lap_time = _number(reported_bests.get(ident), floor, ceiling)
+                if lap_time is not None:
+                    best_at = (_number(reported_best_at.get(ident), lap_time, elapsed_limit + .15)
+                               if isinstance(reported_best_at, dict) else None)
+                    row.update(best_lap=round(lap_time, 3), best_at=best_at if best_at is not None else elapsed_limit)
+                    rival_bests[ident] = row['best_lap']
+    return dict(classification=classification,laps=laps_by.get('player',[]),laps_by=laps_by,rival_bests=rival_bests,duration=round(duration,3),safety_cars=cars,red_flags=flags,
                 events=[],contact_damage=damage,wing_replacements=wings,service_stops=services)
 
 

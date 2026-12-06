@@ -359,7 +359,12 @@
       .mvmai-header-title{display:none}
       .mvmai-browser-btn,.mvmai-browser-dialog button{font:inherit;color:var(--pub-fg,#cdd6f4);
         background:var(--pub-surface1,#1e1e2e);border:1px solid var(--pub-border,#45475a);border-radius:.4rem;padding:.3rem .6rem;cursor:pointer}
-      .mvmai-browser-btn{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem}
+      .mvmai-browser-btn{display:inline-flex;align-items:center;gap:.4rem;max-width:45%;min-width:0;font-size:.8rem}
+      .mvmai-browser-btn .mvmai-browser-active-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .mvmai-browser-mode{display:inline-block;width:.7rem;height:.7rem;box-sizing:border-box;flex:none;
+        vertical-align:baseline;border:1px solid #553600;border-radius:50%;background:#eab308}
+      .mvmai-browser-mode[data-automatic="true"]{border-color:#134b29;background:#22c55e}
+      .mvmai-browser-status .mvmai-browser-mode{margin-inline-end:.4rem}
       .mvmai-browser-dialog{position:fixed;inset:0;margin:auto;padding:1.25rem;width:min(28rem,calc(100% - 2rem));
         max-width:none;max-height:calc(100% - 2rem);overflow:auto;border:1px solid var(--pub-border,#45475a);
         border-radius:.9rem;background:var(--pub-surface1,#181825);color:var(--pub-fg,#cdd6f4);
@@ -374,8 +379,11 @@
       .mvmai-browser-tabs li:first-child{border-top:0}
       .mvmai-browser-tabs li[aria-current="true"]{
         border-inline-start:2px solid var(--pub-accent,#89b4fa);padding-inline-start:.5rem}
-      .mvmai-browser-tab-label{min-width:0;overflow-wrap:anywhere}
+      .mvmai-browser-tab-label{flex:1;min-width:0;overflow-wrap:anywhere}
       .mvmai-browser-tab-site{display:block;color:var(--pub-fg2,#a6adc8);font-size:.8rem}
+      .mvmai-browser-automatic{display:flex;align-items:center;gap:.35rem;width:fit-content;
+        margin-top:.3rem;font-size:.8rem;cursor:pointer}
+      .mvmai-browser-automatic input{flex:none;margin:0}
       .mvmai-browser-tabs button{flex:none}
       .mvmai-browser-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:1.25rem}
       .mvmai-browser-actions button{min-height:2.25rem;padding:.35rem .8rem;font-size:.875rem}
@@ -4049,11 +4057,23 @@
           var current = ctx.turn;
           var job = browserCalls.then(async function () {
             if (!current || current.stopped) return {error: 'stopped'};
-            if (['click', 'fill', 'open_tab'].includes(args.action)) addNote(t('mvmai_browser_review'), ctx);
-            return api('/browser/call', {method: 'POST',
-              signal: current.controller?.signal,
-              body: JSON.stringify({action: args.action, tab_id: args.tab_id, selector: args.selector, url: args.url, text: args.text})
-            });
+            var finished = false, reviewTimer;
+            async function checkReview() {
+              var state = await api('/browser/status', {signal: current.controller?.signal}).catch(function () {});
+              if (finished || current.stopped) return;
+              if (state?.review_pending) addNote(t('mvmai_browser_review'), ctx);
+              else reviewTimer = setTimeout(checkReview, 700);
+            }
+            if (['click', 'fill', 'open_tab'].includes(args.action)) reviewTimer = setTimeout(checkReview, 700);
+            try {
+              return await api('/browser/call', {method: 'POST',
+                signal: current.controller?.signal,
+                body: JSON.stringify({action: args.action, tab_id: args.tab_id, selector: args.selector, url: args.url, text: args.text})
+              });
+            } finally {
+              finished = true;
+              clearTimeout(reviewTimer);
+            }
           });
           browserCalls = job.catch(function () {});
           return job.catch(function () { return {error: 'browser_disconnected'}; }).then(function (data) {
@@ -4875,17 +4895,40 @@
 
         var previousTabs;
         var browserRevision = 0;
-        var browserRemoving = false;
+        var browserChanging = false;
+        function browserMode(tab) {
+          var indicator = document.createElement('span');
+          indicator.className = 'mvmai-browser-mode';
+          indicator.dataset.automatic = String(!!tab.automatic);
+          var mode = t(tab.automatic ? 'mvmai_browser_automatic' : 'mvmai_browser_shared');
+          indicator.setAttribute('role', 'img');
+          indicator.setAttribute('aria-label', mode);
+          indicator.title = mode;
+          return indicator;
+        }
+
+        function paintBrowserLabel(element, value, tab) {
+          var mode = tab ? String(!!tab.automatic) : '';
+          if (element.textContent === value && (element.dataset.mode || '') === mode) return;
+          element.dataset.mode = mode;
+          var label = document.createElement('span');
+          label.className = 'mvmai-browser-active-label';
+          label.textContent = value;
+          element.replaceChildren(...(tab ? [browserMode(tab), label] : [label]));
+        }
+
         function paintBrowserStatus(state) {
           var tabs = state.tabs?.length ? state.tabs : state.origin ? [{id: '', origin: state.origin}] : [];
-          var active = state.origin && tabs.find(function (tab) { return tab.id === (state.active_tab || ''); });
-          var status = active ? t('mvmai_browser_active_tab', {site: active.title || active.origin}) :
+          var selected = tabs.find(function (tab) { return tab.id === (state.active_tab || ''); });
+          var active = state.origin && selected?.available !== false ? selected : null;
+          var status = selected?.available === false ? t('mvmai_browser_tab_paused') :
+            active ? t('mvmai_browser_active_tab', {site: active.title || active.origin}) :
             t(!state.online ? 'mvmai_browser_offline' :
               tabs.length ? 'mvmai_browser_active_unshared' : 'mvmai_browser_no_tab');
           var label = state.online ? status : t('mvmai_browser_title');
-          browserButton.textContent = label;
-          browserButton.title = status;
-          if (browserNotice.textContent !== status) browserNotice.textContent = status;
+          paintBrowserLabel(browserButton, label, active);
+          browserButton.title = active ? status + ' · ' + t(active.automatic ? 'mvmai_browser_automatic' : 'mvmai_browser_shared') : status;
+          paintBrowserLabel(browserNotice, status, active);
           var candidate = state.online && !active && extensionBrowser?.current;
           browserHelp.hidden = state.online && (!!active || (!!extensionBrowser && !candidate));
           browserHelp.textContent = candidate ? t('mvmai_browser_active_tab', {site: candidate.title || candidate.origin}) :
@@ -4895,21 +4938,23 @@
               (extensionBrowser.current !== undefined || !!state.tabs?.length));
             linkBrowser.disabled = !state.online || !extensionBrowser.link;
           }
-          var signature = JSON.stringify(tabs);
+          var signature = JSON.stringify([state.site_automatic, tabs]);
           if (signature !== previousTabs) {
             previousTabs = signature;
             browserTabsTitle.hidden = browserTabs.hidden = !tabs.length;
-            browserTabs.replaceChildren(...tabs.map(renderBrowserTab));
+            browserTabs.replaceChildren(...tabs.map(function (tab) { return renderBrowserTab(tab, state.site_automatic); }));
           }
           Array.from(browserTabs.children).forEach(function (row, index) {
-            if (tabs[index] === active) row.setAttribute('aria-current', 'true');
+            if (tabs[index] === selected) row.setAttribute('aria-current', 'true');
             else row.removeAttribute('aria-current');
           });
         }
 
-        function renderBrowserTab(tab) {
+        function renderBrowserTab(tab, configurable) {
           var row = document.createElement('li');
-          var label = document.createElement('span');
+          row.dataset.tabId = tab.id;
+          if (tab.available !== false) row.append(browserMode(tab));
+          var label = document.createElement('div');
           label.className = 'mvmai-browser-tab-label';
           label.textContent = tab.title || tab.origin;
           if (tab.title) {
@@ -4917,6 +4962,17 @@
             site.className = 'mvmai-browser-tab-site';
             site.textContent = tab.origin;
             label.append(site);
+          }
+          if (configurable && tab.id) {
+            var automatic = document.createElement('label');
+            automatic.className = 'mvmai-browser-automatic';
+            var checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = !!tab.automatic;
+            checkbox.disabled = tab.available === false && !tab.automatic;
+            checkbox.onchange = function () { changeBrowserAutomatic(tab, checkbox); };
+            automatic.append(checkbox, t('mvmai_browser_automatic'));
+            label.append(automatic);
           }
           var remove = document.createElement('button');
           remove.type = 'button';
@@ -4929,7 +4985,7 @@
 
         var browserRefreshing = false;
         async function refreshBrowser() {
-          if (browserRefreshing || browserRemoving) return;
+          if (browserRefreshing || browserChanging) return;
           if (extensionBrowser && !extensionBrowser.proof) {
             paintBrowserStatus({});
             return;
@@ -4943,9 +4999,37 @@
           } catch (_) {} finally { browserRefreshing = false; }
         }
 
+        async function changeBrowserAutomatic(tab, checkbox) {
+          var enabled = checkbox.checked;
+          if (browserChanging) {
+            checkbox.checked = !!tab.automatic;
+            return;
+          }
+          var hadFocus = document.activeElement === checkbox;
+          browserChanging = true;
+          browserRevision++;
+          checkbox.disabled = true;
+          try {
+            var state = await api('/browser/automatic', {method: 'POST',
+              body: JSON.stringify({tab_id: tab.id, origin: tab.origin, enabled: enabled})});
+            if (state.__status !== 200) throw new Error('browser_request');
+            paintBrowserStatus(state);
+            if (hadFocus && browserDialog.open && document.activeElement === document.body) {
+              Array.from(browserTabs.children).find(function (row) { return row.dataset.tabId === tab.id; })
+                ?.querySelector('input')?.focus();
+            }
+          } catch (_) {
+            checkbox.checked = !!tab.automatic;
+            browserNotice.textContent = t('mvmai_browser_error');
+          } finally {
+            browserChanging = false;
+            checkbox.disabled = false;
+          }
+        }
+
         async function disconnectBrowserTab(tabId, button) {
-          if (browserRemoving) return;
-          browserRemoving = true;
+          if (browserChanging) return;
+          browserChanging = true;
           browserRevision++;
           button.disabled = true;
           try {
@@ -4957,7 +5041,7 @@
           } catch (_) {
             browserNotice.textContent = t('mvmai_browser_error');
           } finally {
-            browserRemoving = false;
+            browserChanging = false;
             button.disabled = false;
           }
         };

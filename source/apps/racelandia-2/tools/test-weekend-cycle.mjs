@@ -43,11 +43,14 @@ const sets=g.warehouse.tyres.filter(t=>t.compound==='M');
 const practiceStarted=Date.now();
 let payload=(await send({type:'ap_run',kind:'practice',track:'baku',setup,setup2:{...setup,fuel:80},compound:'M',tyre_set:sets[0].id,tyre_set2:sets[1].id,both:true})).find(m=>m.type==='ap_go');
 assert.ok(payload?.other,'Both cars must start practice');
+assert.equal(payload.laps,8,'Personal practice ignores the room lap setting');
+assert.equal((await get('/test/fixture')).practice.starts,4,'Both cars use one practice start');
 const practiceReport=await drive(payload);
 await new Promise(resolve=>setTimeout(resolve,Math.max(0,(practiceReport.laps.reduce((sum,l)=>sum+l.time,0)/90-1.8)*1000-(Date.now()-practiceStarted))));
 let result=(await send({type:'ap_result',session:payload.session,...practiceReport})).find(m=>m.type==='ap_summary');
 assert.ok(result&&!result.cheat,'Practice results failed validation');console.log('PASS: both practice cars complete and settle into the real backend');
 await post('/test/league-phase',{phase:'practice'});
+let drivenLaps=0;
 for(const phase of ['fp1','fp2','fp3','qualifying','race']){
  if(phase==='qualifying'||phase==='race')await post('/test/league-phase',{phase});
  // The two cars take part together.
@@ -58,16 +61,32 @@ for(const phase of ['fp1','fp2','fp3','qualifying','race']){
   const a=choose(g.division.tyres),b=choose(g.division.slots.find(s=>s.key!==g.division.slot).tyres);
   await post('/pub/racelandia-2/setup',{track:g.division.calendar[g.division.round-1].track,setup});
   payload=(await send({type:'ap_run',kind:'d5_'+phase,setup,compound:a.compound,tyre_set:a.id,tyre_set2:b.id,track:g.division.calendar[g.division.round-1].track})).find(m=>m.type==='ap_go');assert.ok(payload,'No session payload');
+  assert.equal(payload.cost,0,'League sessions have no advance charge');
+  assert.equal((await get('/test/fixture')).driver.budget,g.driver.budget);
   const driven=await drive(payload);
   if(!payload.race_config)await post('/test/elapsed',{session:payload.session,seconds:payload.duration+5});
   result=(await send({type:'ap_result',session:payload.session,...driven})).find(m=>m.type==='ap_summary');
   assert.ok(result&&!result.cheat,phase+': result failed validation');
+  if(phase!=='race')drivenLaps+=result.laps.length+result.other.laps.length;
   const after=await get('/test/fixture');
   console.log('PASS:',phase,'car results:',Object.keys(result.cars||{}).join(',')||g.division.slot,'round',after.division.round,'next',after.division.phase);
   if(after.division.raced||after.division.phase!==phase)break;
  }
 }
 g=await get('/test/fixture');assert.ok(g.division.raced);assert.equal(g.division.results[0].classification.length,20);assert.equal(g.career.active_session,null);
+const raceResult=g.division.league.results[0];
+assert.ok(g.team.fan_club.fans>0,'Fan club grows as soon as the race is settled');
+assert.equal(raceResult.classification.filter(row=>row.fastest).length,1,'One driver wins fastest lap');
+assert.equal(result.reward,raceResult.team_prize+raceResult.driver_prize+raceResult.fastest_prize);
+const finance=raceResult.finance;
+const raceLaps=raceResult.classification.filter(row=>row.owner==='human').reduce((sum,row)=>sum+row.laps,0);
+assert.equal(finance.expenses.laps,1000*(drivenLaps+raceLaps));
+assert.equal(finance.expenses.tyres,100000);
+assert.equal(finance.net,finance.total_income-finance.total_expenses);
+assert.deepEqual(result.weekend.finance,finance);
+assert.equal(g.division.league.calendar[0].settled_cost,finance.total_expenses);
+const fansAfterRace=g.team.fan_club.fans;
 await post('/test/league-phase',{phase:'finished'});
-g=await get('/test/fixture');assert.equal(g.division.round,2);assert.ok(g.division.league.results.length);
+g=await get('/test/fixture');assert.equal(g.division.round,2);assert.equal(g.division.league.results.length,1);
+assert.equal(g.team.fan_club.fans,fansAfterRace,'Closing the race window does not award fans twice');
 console.log('PASS: complete two-car practice, three weekend practices, qualifying, 20-car race and next-round persistence');

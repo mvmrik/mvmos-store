@@ -38,8 +38,63 @@ export function tyreHudHtml({compound,wear,temps,tempColor,remaining},t){
     return `<div class="ap-wheel-cell" title="${title}" aria-label="${title}"><small>${name}</small><span class="ap-hud-wheel" aria-hidden="true"><i>${esc(compound)}</i></span><b style="color:${level}">${shown}%</b>${temps?`<em style="color:${tempColor(temps[i])}">${Math.round(temps[i])}°</em>`:''}</div>`;
   }).join('')}</div>`;
 }
-export function classificationHtml(rows,t,time,personName=r=>r.name){
-  return `<div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(t('ap_tab_driver'))}</th><th>${esc(t('ap_time_h'))}</th><th>${esc(t('ap_laps'))}</th><th>${esc(t('ap_points'))}</th></tr>${rows.map((r,i)=>`<tr class="${isMine(r.id)?'best':''}"><td>${i+1}</td><td>${esc(personName(r))}${r.dnf?' · '+esc(t('ap_dnf_'+r.dnf,{part:t('ap_part_engine')})):''}${r.penalty?' +'+r.penalty+'s':''}</td><td>${r.time==null?'—':time(r.time)}</td><td>${r.laps??'—'}</td><td>${r.points??'—'}</td></tr>`).join('')}</table></div>`;
+export function fastestMarker(t, time) {
+  const title = time ? `${t('ap_fastest_lap')} · ${time}` : t('ap_fastest_lap');
+  return `<span class="ap-fastest-marker" role="img" aria-label="${esc(title)}" title="${esc(title)}">◆</span>`;
+}
+
+export function ticketsHtml(sales, t, money) {
+  if (!sales) return '';
+  const count = n => Number(n).toLocaleString();
+  return `<section class="ap-ticket-sales">
+    <h3>${esc(t('ap_fin_tickets'))} · ${esc(t('ap_spectators_count',{ n:count(sales.spectators) }))} · ${money(sales.income)}</h3>
+    <div class="ap-cond">${Object.entries(sales.seats).map(([key,row])=>`<div>
+      <span>${esc(t('ap_tb_'+key))}</span><b>${count(row.spectators)} × ${money(row.price)}</b>
+      <span>${money(row.income)}</span></div>`).join('')}</div>
+    ${sales.fees ? `<p class="ap-hint">${esc(t('ap_host_fees'))} · ${money(sales.fees)}</p>` : ''}
+  </section>`;
+}
+
+export function prizeBreakdown(result, t, money) {
+  if (result.team_prize == null) return '';
+  const awards = [
+    ['ap_team_prize',result.team_prize],
+    ['ap_driver_prize',result.driver_prize ?? Object.values(result.cars || {}).reduce((sum,c)=>sum+c.prize,0)],
+    ['ap_fin_fastest_prize',result.fastest_prize],
+  ];
+  return `<div class="ap-cond">${awards.map(([key,amount])=>`<div><span>${esc(t(key))}</span>
+    <b>+${money(amount || 0)}</b></div>`).join('')}</div>`;
+}
+
+export function weekendFinance(finance, t, money) {
+  if (!finance) return '';
+  const {income, expenses, total_income, total_expenses, net, partial} = finance;
+  const expenseRows = [
+    ['ap_weekend_transport', expenses.transport],
+    ['ap_weekend_circuit_fee', expenses.circuit],
+    ['ap_tyres', expenses.tyres],
+    ['ap_laps', expenses.laps],
+  ];
+  const incomeRows = [
+    ['ap_prize', income.prizes],
+    ['ap_fin_tickets', income.tickets],
+    ['ap_fin_hosting', income.hosting],
+    ['ap_fin_sponsor_bonus', income.sponsor_bonus],
+  ].filter(([, amount]) => amount);
+  const rows = items => `<div class="ap-cond">${items.map(([key, amount]) =>
+    `<div><span>${esc(t(key))}</span><b>${money(amount)}</b></div>`).join('')}</div>`;
+  return `<section class="ap-ticket-sales">
+    ${partial ? `<p class="ap-hint">${esc(t('ap_weekend_earlier_payments'))}</p>` : ''}
+    <h3>${esc(t('ap_fin_income'))} · ${money(total_income)}</h3>
+    ${incomeRows.length ? rows(incomeRows) : ''}
+    <h3>${esc(t('ap_fin_expenses'))} · ${money(total_expenses)}</h3>
+    ${rows(expenseRows)}
+    ${partial ? '' : `<div class="ap-cost"><span>${esc(t('ap_weekend_net'))}</span><b>${net < 0 ? '−' : net > 0 ? '+' : ''}${money(Math.abs(net))}</b></div>`}
+  </section>`;
+}
+
+export function classificationHtml(rows,t,time,personName=r=>r.name,showPoints=true){
+  return `<div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(t('ap_tab_driver'))}</th><th>${esc(t('ap_time_h'))}</th><th>${esc(t('ap_laps'))}</th>${showPoints ? `<th>${esc(t('ap_points'))}</th>` : ''}</tr>${rows.map((r,i)=>`<tr class="${isMine(r.id)?'best':''}"><td>${i+1}</td><td>${esc(personName(r))}${r.fastest?fastestMarker(t,time(r.best_lap)):''}${r.dnf?' · '+esc(t('ap_dnf_'+r.dnf,{part:t('ap_part_engine')})):''}${r.penalty?' +'+r.penalty+'s':''}</td><td>${r.time==null?'—':time(r.time)}</td><td>${r.laps??'—'}</td>${showPoints ? `<td>${r.points??'—'}</td>` : ''}</tr>`).join('')}</table></div>`;
 }
 // The first places always stay at the top and the list scrolls freely. When our own row is outside the
 // visible part it is shown again, pinned to the bottom edge with its position.
@@ -135,10 +190,11 @@ export function phoneHud(view,t){
   const order=[...view.querySelectorAll('.ap-tower .ap-order-row:not(.ap-order-pin)')]
     .filter(r=>r===row||!['pit','finished','dnf'].includes(r.dataset.trackStatus))
     .sort((a,b)=>Number(a.querySelector('b')?.textContent)-Number(b.querySelector('b')?.textContent));
+  const lapBadge = entry => entry?.querySelector('.ap-fastest-marker:not([hidden])')?.outerHTML || '';
   const top=order[0]||row,topPos=top?.querySelector('b')?.textContent.trim()||'–',topName=short((top?.querySelector('.ap-rival-name')||top?.querySelector('span'))?.textContent);
   const chip=ph.querySelector('.ap-ph-pos');
   chip.removeAttribute('title');chip.setAttribute('aria-label',topPos+' '+topName);chip.classList.toggle('watched',top===row);chip.setAttribute('aria-expanded',String(view.classList.contains('ap-tw-open')));
-  const html=`<b>${esc(topPos)}</b><span>${esc(topName)}</span>`;
+  const html=`<b>${esc(topPos)}</b><span>${esc(topName)}</span>${lapBadge(top)}`;
   if(chip._html!==html){chip.innerHTML=html;chip._html=html;}
   // Reuse the original compact timing style for every car on track, without a second heading.
   let runners=ph.querySelector('.ap-ph-runners');
@@ -149,7 +205,7 @@ export function phoneHud(view,t){
     if(!button){button=document.createElement('button');button.type='button';runners.appendChild(button);}
     const driver=(entry.querySelector('.ap-rival-name')||entry.querySelector('span'))?.textContent.trim()||'';
     const rank=entry.querySelector('b')?.textContent.trim()||'–';
-    const html=`<b>${esc(rank)}</b><span>${esc(short(driver))}</span>`;
+    const html=`<b>${esc(rank)}</b><span>${esc(short(driver))}</span>${lapBadge(entry)}`;
     if(button._html!==html){button.innerHTML=html;button._html=html;}
     button.classList.toggle('watched',entry===row);button.title=driver;button.onclick=()=>{view.classList.add('ap-tw-open');entry.scrollIntoView({block:'nearest'});};
   });
@@ -256,16 +312,120 @@ export function weatherLapsHtml(M,forecast,hf,lapSec,lap,laps,t,half=0){
 }
 export function openWeatherLaps(host,html){
   const ov=document.createElement('div');ov.className='ap-sum';
-    if(kart){
-      ov.innerHTML=`<div class="ap-sum-in"><h2>${esc(t('ap_race_result'))}</h2>${classificationHtml(m.classification,t,time,personName)}
-        ${m.classification.map(p=>`<details><summary>${esc(personName(p))}</summary><div class="ap-skills">${Object.entries(m.gains[p.id]||{}).map(([skill,gain])=>`<div><span>${esc(t('ap_k_'+skill))}</span> <b>${gain>0?'+':''}${gain.toFixed(2)}</b></div>`).join('')}</div></details>`).join('')}
-        <button class="ap-btn" data-race-return>${esc(t('ap_academy'))}</button></div>`;
-      q('.ap-view').appendChild(ov);ov.querySelector('[data-race-return]').onclick=()=>onGarage();return;
-    }
-    ov.innerHTML=html;host.appendChild(ov);
+  ov.innerHTML=html;host.appendChild(ov);
   const close=()=>ov.remove();ov.querySelector('[data-wx-close]').onclick=close;ov.addEventListener('click',e=>{if(e.target===ov)close();});return ov;
 }
-export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onGarage,RaceModel,sound,saveProgress,personName=p=>p?.name||''}){
+
+function deltaHtml(value, reference) {
+  if (value == null || reference == null) return '—';
+  const delta = Math.round((value - reference) * 1000);
+  return `<span class="${delta < 0 ? 'ap-time-faster' : delta > 0 ? 'ap-time-slower' : ''}">${delta < 0 ? '−' : '+'}${(Math.abs(delta) / 1000).toFixed(3)}</span>`;
+}
+
+export function trackRecordButton(t, time, record) {
+  const label = record == null ? '—' : time(record);
+  return `<button type="button" class="ap-track-record" data-track-record aria-haspopup="dialog"
+    aria-label="${esc(t('ap_track_record'))}${record == null ? '' : ' · ' + esc(label)}">${esc(label)}</button>`;
+}
+
+function openRecordDialog(button, title, name, t, content) {
+  const host = button.closest('.ap-view, .ap-screen');
+  if (!host || host.querySelector('dialog.ap-record-dialog')) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'ap-record-dialog';
+  dialog.setAttribute('aria-labelledby', 'ap-record-title');
+  dialog.innerHTML = `<div class="ap-record-heading"><h2 id="ap-record-title">${esc(title)}
+    <small>${esc(name)}</small></h2><button type="button" class="ap-btn ap-ghost" autofocus>${esc(t('ap_close'))}</button></div>
+    ${content}`;
+  host.append(dialog);
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (button.isConnected) button.focus({ preventScroll: true });
+  }, { once: true });
+  dialog.showModal();
+  return dialog;
+}
+
+export async function showTrackLeaderboard(button, { name, t, time, dates, load, personName }) {
+  const dialog = openRecordDialog(button, t('ap_tab_stats'), name, t,
+    `<div class="ap-record-scroll" aria-busy="true"><p class="ap-hint" role="status">${esc(t('ap_preparing'))}</p></div>`);
+  if (!dialog) return;
+  const body = dialog.querySelector('.ap-record-scroll');
+  try {
+    const [rows, formatDate] = await Promise.all([load(), dates()]);
+    if (!dialog.open) return;
+    body.innerHTML = rows.length ? `<table class="ap-record-table ap-leaderboard"><thead><tr>
+      <th scope="col">#</th><th scope="col">${esc(t('ap_tab_driver'))}</th>
+      <th scope="col">${esc(t('ap_record_personal'))}</th><th scope="col">${esc(t('ap_record_interval'))}</th>
+      </tr></thead><tbody>${rows.map((row, i) => `<tr><td>${i + 1}</td>
+      <th scope="row">${esc(personName(row, t('ap_unknown_driver')))}</th>
+      <td><strong>${time(row.time)}</strong><small>${esc(formatDate(row.at))}</small></td>
+      <td>${deltaHtml(row.time, rows[i - 1]?.time)}</td></tr>`).join('')}</tbody></table>` :
+      `<p class="ap-hint" role="status">${esc(t('ap_no_competitive_laps'))}</p>`;
+  } catch (_) {
+    if (dialog.open) body.innerHTML = `<p class="ap-hint" role="alert">${esc(t('ap_error'))}</p>`;
+  } finally {
+    body.removeAttribute('aria-busy');
+  }
+}
+
+export function bindTrackRecords(view, { t, time, name, trackRecords, entries, dates }) {
+  view.addEventListener('click', async event => {
+    const button = event.target.closest('[data-track-record]');
+    if (!button) return;
+    const dialog = openRecordDialog(button, t('ap_track_record'), name, t,
+      `<div class="ap-record-scroll"><table class="ap-record-table"><thead><tr><th>#</th>
+      <th>${esc(t('ap_tab_driver'))}</th><th>${esc(t('ap_record_personal'))}</th>
+      <th>${esc(t('ap_fastest_lap'))}</th><th>${esc(t('ap_record_delta'))}</th></tr></thead><tbody></tbody></table></div>`);
+    if (!dialog) return;
+    const body = dialog.querySelector('tbody');
+    let formatDate, lastHtml;
+    const paint = () => {
+      if (!dialog.isConnected) { clearInterval(timer); return; }
+      const rows = entries().map(entry => ({
+        ...entry, record: entry.record ?? trackRecords?.pilots?.[entry.id],
+      })).sort((a, b) => (a.record?.time ?? Infinity) - (b.record?.time ?? Infinity) ||
+        (a.best ?? Infinity) - (b.best ?? Infinity));
+      const html = rows.map((row, i) => `<tr><td>${i + 1}</td><th scope="row">${esc(row.name)}</th>
+        <td>${row.record ? `<strong>${time(row.record.time)}</strong><small>${esc(formatDate?.(row.record.at) || '…')}</small>` : '—'}</td>
+        <td>${row.best == null ? '—' : time(row.best)}</td><td>${deltaHtml(row.best, row.record?.time)}</td></tr>`).join('');
+      if (html !== lastHtml) { body.innerHTML = html; lastHtml = html; }
+    };
+    const timer = setInterval(paint, 500);
+    dialog.addEventListener('close', () => clearInterval(timer), { once: true });
+    paint();
+    formatDate = await dates?.();
+    if (dialog.open) paint();
+  });
+}
+
+function kartResults(m, t, time, personName) {
+  return m.classification.map((pilot, index) => {
+    const detail = m.lap_details?.[pilot.id];
+    let record = detail?.record?.time;
+    const laps = (detail?.laps || []).map((lap, n) => {
+      const comparison = lap.valid ? deltaHtml(lap.time, record) : esc(t('ap_invalid'));
+      if (lap.valid && (record == null || lap.time < record)) record = lap.time;
+      return `<tr><td>${n + 1}</td><td>${time(lap.time)}</td><td>${comparison}</td></tr>`;
+    }).join('');
+    const gains = Object.entries(m.gains?.[pilot.id] || {}).sort((a, b) => b[1] - a[1]);
+    return `<article class="ap-kart-pilot">
+      <h3><span>P${pilot.position ?? index + 1}</span> ${esc(personName(pilot))}</h3>
+      ${pilot.tyre_remaining == null ? '' : `<p class="ap-hint">${esc(t('ap_hud_left'))} <b>${pilot.tyre_remaining}%</b></p>`}
+      <h4>${esc(t('ap_kart_skill_changes'))}</h4>
+      ${gains.length ? `<ul class="ap-kart-skills">${gains.map(([skill, gain]) =>
+        `<li>${esc(t('ap_k_' + skill))}<b class="${gain < 0 ? 'ap-time-slower' : 'ap-time-faster'}">${gain > 0 ? '+' : ''}${gain.toFixed(3)}</b></li>`).join('')}</ul>` :
+        `<p class="ap-hint">${esc(t('ap_kart_no_skill_changes'))}</p>`}
+      <details ${index === 0 ? 'open' : ''}><summary>${esc(t('ap_laps'))}</summary>
+        <p class="ap-kart-reference">${esc(t('ap_record_personal'))} <b>${record == null ? '—' : time(record)}</b></p>
+        <table class="ap-record-table"><thead><tr><th>${esc(t('ap_wx_col_lap'))}</th><th>${esc(t('ap_time_h'))}</th>
+          <th>${esc(t('ap_record_delta'))}</th></tr></thead><tbody>${laps}</tbody></table></details></article>`;
+  }).join('');
+}
+
+export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onGarage,RaceModel,sound,saveProgress,recordDates,recordTrackName,personName=p=>p?.name||''}){
   const race=new RaceModel(payload.race_config,payload.race_commands||[]),L=race.length,kart=!!payload.race_config.kart;
   // a reloaded page runs the race again, with the stored pit calls, up to where it was
   const checkpointKey='racelandia-2:race:'+payload.session;
@@ -289,7 +449,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
   host.innerHTML=`<div class="ap-view ap-race-view"><div class="ap-3d" id="ap-race-3d"></div><div class="ap-hud">
     <div class="ap-tower ap-race-tower"><div class="ap-race-status"><i class="ap-flag" data-race-flags>⚑</i><b data-race-lap></b><small data-race-sc></small></div><div class="ap-tower-head"><b>${esc(t('ap_classification'))}</b><button class="ap-gap-toggle" data-race-gapmode title="${esc(t('ap_gap_toggle'))}">${esc(t('ap_gap'))} ⇅</button></div><div class="ap-race-order" data-race-order></div></div>
     <div class="ap-hud-l"><div class="ap-speed"><b data-race-speed>0</b><small>km/h</small><span data-race-gear>N</span></div>${drivingMetersHtml(t)}<div class="ap-race-telemetry" data-race-tyres></div></div>
-    <div class="ap-hud-r"><canvas data-race-map width="170" height="120"></canvas><button class="ap-wxbox" data-race-wx title="${esc(t('ap_wx_tap'))}"></button></div><div class="ap-lights" data-race-lights></div><div class="ap-banner" data-race-msg hidden></div>
+    <div class="ap-hud-r"><canvas data-race-map width="170" height="120"></canvas>${trackRecordButton(t,time,payload.track_records?.time)}<button class="ap-wxbox" data-race-wx title="${esc(t('ap_wx_tap'))}"></button></div><div class="ap-lights" data-race-lights></div><div class="ap-banner" data-race-msg hidden></div><div class="ap-fastest-banner" data-fastest-banner role="status" hidden></div>
     </div><div class="ap-ctl"><div class="ap-cams">${['chase','cockpit','tv','heli','nose','orbit'].map(c=>`<button data-race-cam="${c}">${esc(t('ap_cam_'+c))}</button>`).join('')}</div>
     <div class="ap-race-pit">${ownIds.length>1?`<div class="ap-watch">${ownIds.map(id=>`<button data-race-watch="${id}" title="${esc(t('ap_watch_car'))}">${esc(personName(payload.entries?.[id])||id)}</button>`).join('')}</div>`:''}<button class="ap-boxbtn" data-race-box>${esc(t('ap_box'))}</button><button class="ap-boxbtn" data-race-through>${esc(t('ap_pit_through'))}</button></div>
     <div class="ap-speeds"><button data-race-sound>${sound?.enabled===false?'🔇':'🔊'}</button></div></div></div>`;
@@ -299,6 +459,10 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
   const free=()=>{const mounted=mountedSet();return (entryOf().tyres||[]).filter(x=>!mounted.has(x.id)&&!asked.has(x.id)&&Math.max(...x.wear)<.98);};
   const wearOf=x=>x.wear.reduce((a,b)=>a+b,0)/4;
   const q=s=>host.querySelector(s),view=M.VIEW.createView(M.THREE,q('#ap-race-3d'),track,{low:matchMedia('(pointer:coarse)').matches,venue:payload.venue,site:payload.site,kart,livery:ownCar().e.livery,compound:entryOf().tyre_set?.compound||payload.compound});
+  bindTrackRecords(q('.ap-view'), {
+    t, time, name: recordTrackName, trackRecords: payload.track_records, dates: recordDates,
+    entries: () => race.cars.map(car => ({ id: car.e.id, name: personName(car.e), best: race.bests[car.e.id] })),
+  });
   view.setConditions(M.SIM.condAt(payload.forecast,payload.hour||12),payload.hour||12);view.setCamera('chase');let setLapStart=0,lastStops=0,weatherAt=-9;
   q('[data-race-wx]').onclick=()=>{if(!M.FX.wxShortOn(payload.wx_half))return;
     const own=ownCar(),prog=own.laps+Math.max(0,(own.p%L)/L),lapSec=prog>.7?race.t/prog:L/50,hf=(payload.hour||12)+race.t/3600;
@@ -362,11 +526,16 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
     finally { pending=false; }
   };
   host.querySelectorAll('[data-race-cam]').forEach(b=>b.onclick=()=>view.setCamera(b.dataset.raceCam));
-    const pose=(c)=>{
+  const wheelbase = kart ? 1.54 : 3.60;
+  const pose=(c)=>{
     const f=mod(c.p,L)/L*track.N,i=Math.floor(f)%track.N,j=(i+1)%track.N,k=f-Math.floor(f),path=c.pit?track.pit.line:track.line;
     const off=c.dnf?track.half+3:c.lane;
-    let dp=path.psi[j]-path.psi[i];while(dp>Math.PI)dp-=2*Math.PI;while(dp<-Math.PI)dp+=2*Math.PI;
-    return {x:path.x[i]*(1-k)+path.x[j]*k+(track.nx[i]*(1-k)+track.nx[j]*k)*off,y:path.y[i]*(1-k)+path.y[j]*k+(track.ny[i]*(1-k)+track.ny[j]*k)*off,psi:path.psi[i]+dp*k,idx:i};
+    const headingChange = mod(path.psi[j] - path.psi[i] + Math.PI, 2 * Math.PI) - Math.PI;
+    // The race model follows a line. Use its local curvature to animate the steering.
+    const curvature = path.kap[i] * (1 - k) + path.kap[j] * k;
+    const delta = c.v > .5 && !c.dnf && c.finish === null
+      ? Math.max(-.42, Math.min(.42, Math.atan(1.5 * wheelbase * curvature))) : 0;
+    return {x:path.x[i]*(1-k)+path.x[j]*k+(track.nx[i]*(1-k)+track.nx[j]*k)*off,y:path.y[i]*(1-k)+path.y[j]*k+(track.ny[i]*(1-k)+track.ny[j]*k)*off,psi:path.psi[i]+headingChange*k,delta,idx:i};
   };
   const gapText=(leader,c)=>{const gap=M.RACE.raceGap(leader,c,L);return gap.laps?esc(t(gap.laps===1?'ap_gap_lap':'ap_gap_laps',{n:gap.laps})):'+'+gap.seconds.toFixed(1);};
   const bounds={minX:Math.min(...track.x),maxX:Math.max(...track.x),minY:Math.min(...track.y),maxY:Math.max(...track.y)};
@@ -383,17 +552,41 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
   gapBtn.onclick=()=>{intervalMode=!intervalMode;gapBtn.textContent=t(intervalMode?'ap_interval':'ap_gap')+' ⇅';drawAcc=1;};
   const setText=(el,v)=>{if(el.textContent!==v)el.textContent=v;};
   let evSeen=0,msgNow=null;const msgQueue=[];
+  let fastest = kart ? null : race.fastestLap?.();
+  let fastestUntil = 0;
+  let fastestAnimation;
+  function paintFastestLap() {
+    const next = race.fastestLap?.();
+    const banner = q('[data-fastest-banner]');
+    if (next && (!fastest || next.time < fastest.time)) {
+      banner.innerHTML = `<b>${esc(t('ap_fastest_lap'))}</b><span>${esc(personName(race.by_id[next.id].e))} · ${esc(time(next.time))}</span>`;
+      banner.hidden = false;
+      fastestUntil = race.t + 5;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        fastestAnimation?.cancel();
+        fastestAnimation = banner.animate([{opacity:0,scale:.92},{opacity:1,scale:1}], {duration:420,easing:'ease-out'});
+      }
+    }
+    fastest = next;
+    if (race.t >= fastestUntil) banner.hidden = true;
+  }
   function renderOrder(order,leader){
     const own=ownCar(),rh=innerWidth<=650?24:27;
     orderBox.style.setProperty('--rh',rh+'px');orderBox.style.height=order.length*rh+'px';
     order.forEach((c,i)=>{
       let el=rowEls.get(c.e.id);
-      if(!el){el=document.createElement('div');el.className='ap-order-row';el.innerHTML='<b></b><span></span><i class="ap-tyrebadge"></i><em class="ap-stopn"></em><strong></strong>';rowEls.set(c.e.id,el);orderBox.appendChild(el);}
+      if(!el){el=document.createElement('div');el.className='ap-order-row';el.innerHTML='<b></b><span><span class="ap-rival-name"></span><i class="ap-fastest-marker" role="img" hidden>◆</i></span><i class="ap-tyrebadge"></i><em class="ap-stopn"></em><strong></strong>';rowEls.set(c.e.id,el);orderBox.appendChild(el);}
       el.style.setProperty('--i',i);
       el.classList.toggle('mine',!!c.e.mine);el.classList.toggle('watched',c===own);el.dataset.car=c.e.id;el.dataset.trackStatus=c.dnf?'dnf':c.finish!==null?'finished':c.pit?'pit':'flying';
       const [pos,name,tyre,stops,gap]=el.children;
       setText(pos,String(i+1));
-      setText(name,personName(c.e)+(c.pit?' 🅿':c.blue_for?' 🔵':'')+(c.pen_due&&!c.dnf?' ! +'+c.pen_due+'s':''));
+      setText(name.firstElementChild,personName(c.e)+(c.pit?' 🅿':c.blue_for?' 🔵':'')+(c.pen_due&&!c.dnf?' ! +'+c.pen_due+'s':''));
+      const marker = name.lastElementChild;
+      marker.hidden = fastest?.id !== c.e.id;
+      if (!marker.hidden) {
+        marker.title = `${t('ap_fastest_lap')} · ${time(fastest.time)}`;
+        marker.setAttribute('aria-label', marker.title);
+      }
       setText(tyre,c.compound);tyre.style.setProperty('--tc',TYRE_COL[c.compound]||TYRE_COL.M);tyre.title=t('ap_c_'+c.compound);
       setText(stops,String(c.stops));stops.title=t('ap_pit_stops')+': '+c.stops;
       const before=i>0?order[i-1]:null;
@@ -414,7 +607,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
     const throttle = active ? Math.max(0, visual.pedal) : 0;
     const brake = active ? Math.max(0, -visual.pedal) : 0;
     Object.assign(view.S,p,{u:speedNow,v:0,t:race.t,gear,rpm,thr:throttle,brk:brake,
-      delta:0,ax:0,ay:0,pit:own.pit?(own.stop_until>race.t?2:1):0,lap:own.laps});
+      ax:0,ay:0,pit:own.pit?(own.stop_until>race.t?2:1):0,lap:own.laps});
     updateDrivingMeters(host,view.S,t);
     engine?.update({rpm,gear,throttle,speed:speedNow,
       time:race.t,camera:view.camera,playing:!paused&&!pending&&!own.dnf&&own.finish===null&&soundEnabled});
@@ -428,6 +621,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
       {const flag=q('[data-race-flags]'),kind=race.flag==='red'?'red':neutral?'yellow':own.blue_for?'blue':'green',name=race.flag==='red'?t('ap_red_flag'):neutral?t('ap_safety_car'):own.blue_for?t('ap_blue_flag'):t('ap_green_flag');
         if(flag.dataset.kind!==kind){flag.dataset.kind=kind;flag.className='ap-flag '+kind;flag.title=name;}
         setText(q('[data-race-sc]'),neutral?(race.flag==='restart'?'':Math.max(0,Math.ceil(race.sc_until-race.t))+' s'):'');}
+      if (!kart) paintFastestLap();
       renderOrder(order,leader);
       fitHud(host.querySelector('.ap-view'),t);
       {const evs=race.events||[],nameOf=id=>race.by_id[id]?.e.name||id;
@@ -461,12 +655,15 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
     if(shown)return;try{localStorage.removeItem(checkpointKey);}catch(_){}shown=m;paused=true;engine?.update({playing:false});
     const ov=document.createElement('div');ov.className='ap-sum';
     if(kart){
-      ov.innerHTML=`<div class="ap-sum-in"><h2>${esc(t('ap_race_result'))}</h2>${classificationHtml(m.classification,t,time,personName)}
-        ${m.classification.map(p=>`<details><summary>${esc(personName(p))}</summary><div class="ap-skills">${Object.entries(m.gains[p.id]||{}).map(([skill,gain])=>`<div><span>${esc(t('ap_k_'+skill))}</span> <b>${gain>0?'+':''}${gain.toFixed(2)}</b></div>`).join('')}</div></details>`).join('')}
+      ov.innerHTML=`<div class="ap-sum-in ap-kart-results"><h2>${esc(t('ap_race_result'))}</h2>
+        ${recordTrackName ? `<p class="ap-hint">${esc(recordTrackName)}</p>` : ''}
+        ${classificationHtml(m.classification,t,time,personName,false)}
+        ${ticketsHtml(m.tickets,t,money)}
+        ${kartResults(m,t,time,personName)}
         <button class="ap-btn" data-race-return>${esc(t('ap_academy'))}</button></div>`;
       q('.ap-view').appendChild(ov);ov.querySelector('[data-race-return]').onclick=()=>onGarage();return;
     }
-    ov.innerHTML=`<div class="ap-sum-in"><h2>${esc(t('ap_race_result'))} · ${esc(t('ap_round',{n:m.weekend.round}))}</h2><div class="ap-sum-top"><div class="ap-big"><small>${esc(t('ap_prize'))}</small><b>+${money(m.reward)}</b></div><div class="ap-big"><small>${esc(t('ap_points'))}</small><b>${m.weekend.points}</b></div><div class="ap-big"><small>${esc(t('ap_spent_h'))}</small><b>−${money(m.cost)}</b></div></div>${m.cars?`<div class="ap-sum-cars">${Object.entries(m.cars).map(([k,c])=>`<div><b>${esc(personName(payload.entries?.[k])||k)}</b><span>P${c.position}</span><small>+${money(c.reward)}</small></div>`).join('')}</div>`:''}${classificationHtml(m.weekend.classification,t,time,personName)}<p class="ap-hint">${esc(t('ap_recovery_rule'))}</p><button class="ap-btn" data-race-return>${esc(t('ap_to_season'))}</button></div>`;
+    ov.innerHTML=`<div class="ap-sum-in"><h2>${esc(t('ap_race_result'))} · ${esc(t('ap_round',{n:m.weekend.round}))}</h2><div class="ap-sum-top"><div class="ap-big"><small>${esc(t('ap_prize'))}</small><b>+${money(m.reward)}</b></div><div class="ap-big"><small>${esc(t('ap_points'))}</small><b>${m.weekend.points}</b></div><div class="ap-big"><small>${esc(t('ap_spent_h'))}</small><b>−${money(m.weekend.finance?.total_expenses ?? m.cost)}</b></div></div>${m.cars?`<div class="ap-sum-cars">${Object.entries(m.cars).map(([k,c])=>`<div><b>${esc(personName(payload.entries?.[k])||k)}</b><span>P${c.position}</span><small>+${money(c.reward)}</small></div>`).join('')}</div>`:''}${weekendFinance(m.weekend.finance,t,money)}${prizeBreakdown(m.weekend,t,money)}${ticketsHtml(m.tickets,t,money)}${classificationHtml(m.weekend.classification,t,time,personName)}<p class="ap-hint">${esc(t('ap_recovery_rule'))}</p><button class="ap-btn" data-race-return>${esc(t('ap_to_season'))}</button></div>`;
     q('.ap-view').appendChild(ov);ov.querySelector('[data-race-return]').onclick=()=>onGarage();
   }};
 }

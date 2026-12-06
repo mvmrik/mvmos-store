@@ -365,7 +365,12 @@ function feedback(box, tr, done, d = 0) {
   box.appendChild(wrap);
   function paint() {
     wrap.innerHTML = `<div class="ap-fb-top"><b>${tr('ap_tg_fb_round', { n: Math.min(round + 1, ROUNDS), m: ROUNDS })}</b><span>${last ? tr('ap_tg_fb_lap', { n: last.lap.toFixed(2) }) : ''}</span></div>
-      ${names.map((k, i) => `<div class="ap-fb-item"><div class="ap-fb-row"><span>${tr('ap_s_' + k)}</span><button type="button" class="ap-nudge" data-d="-1" aria-label="−">−</button><input type="range" min="0" max="100" step="1" value="${val[i]}" data-i="${i}"><button type="button" class="ap-nudge" data-d="1" aria-label="+">+</button><output>${val[i]}</output></div>
+      ${names.map((k, i) => `<div class="ap-fb-item"><div class="ap-fb-row">
+        <label for="ap-fb-${k}">${tr('ap_s_' + k)}</label>
+        <button type="button" class="ap-nudge" data-d="-1" aria-label="−">−</button>
+        <input id="ap-fb-${k}" type="range" min="0" max="100" step="1" value="${val[i]}" data-i="${i}">
+        <button type="button" class="ap-nudge" data-d="1" aria-label="+">+</button>
+        <output for="ap-fb-${k}">${val[i]}</output></div>
         <div class="ap-fb-tried">${tried[i].map(x => `<i class="${x.h === '✓' ? 'ok' : ''}">${x.v} ${x.h}</i>`).join('')}</div></div>`).join('')}
       <button class="ap-btn" data-run>${tr('ap_tg_fb_run')}</button><p class="ap-hint">${tr('ap_tg_fb_hint')}</p>`;
     wrap.querySelectorAll('input[type=range]').forEach(r => r.addEventListener('input', () => { val[+r.dataset.i] = +r.value; r.parentNode.querySelector('output').textContent = r.value; }));
