@@ -988,7 +988,8 @@ async def miniapp_auth(body: MiniAppAuthBody):
     hub = sys.modules.get("backend.apphub")
     if not hub or not hub.get_users_by_ids([bot["user_id"]]):
         raise HTTPException(401, detail="Profile not found")
-    return JSONResponse({"pub_token": hub.issue_pub_token(bot["user_id"])})
+    token = hub.issue_pub_token(bot["user_id"])
+    return hub._with_pub_cookie(JSONResponse({"pub_token": token}), token)
 
 
 router.include_router(_admin)

@@ -24,13 +24,43 @@ function overallBests(field, ownMarks, time, offset = 0, mateMarks = []) {
 const OWN_CLOSE = 0.005;
 const withOwn = (overall, own) => own ? overall.map((o, i) => Number.isFinite(own[i]) && own[i] > 0 && (!o || own[i] <= o.time + 1e-9) ? { time: own[i], at: -Infinity, who: 'own', key: 'own' } : o) : overall;
 
+const lapFinish = lap => lap.at ?? lap.t0 + lap.time;
+const fasterLap = (best, lap) => !lap ? best
+  : !best || lap.time < best.time || (lap.time === best.time && lapFinish(lap) < lapFinish(best)) ? lap : best;
+
+export const SECTOR_HOLD_SECONDS = 5;
+
+export function heldLap(laps, time) {
+  return laps.findLast(lap => !lap.out && lapFinish(lap) <= time + 1e-6 && time < lapFinish(lap) + SECTOR_HOLD_SECONDS);
+}
+
+export function displayedSectors(timing, time) {
+  const lap = heldLap(timing.completed, time);
+  return lap ? [0, 1, 2].map(sec => timing.marks.findLast(m => m.lap === lap.n && m.sec === sec) || null) : timing.cells;
+}
+
+export function sessionBestLap(field, time, offset, ...teamLaps) {
+  let best = teamLaps.reduce(fasterLap, null);
+  let finish = best ? lapFinish(best) : Infinity;
+  for (const driver of field || []) {
+    for (const lap of driver.laps) {
+      const at = lap.at + offset;
+      if (lap.valid && at <= time + 1e-6 && (!best || lap.time < best.time || (lap.time === best.time && at < finish))) {
+        best = lap;
+        finish = at;
+      }
+    }
+  }
+  return best;
+}
+
 export function qualifyingTiming(run, time, lap, baseline = {}) {
   const events = run.events.filter(e => e.t <= time + 1e-6);
   const completed = run.laps.filter(l => l.t0 + l.time <= time + 1e-6);
   const clean = l => l.valid && !l.out && !l.pit && !l.pen;
   const invalidTypes = ['limits', 'crash', 'pit-in', 'recovering', 'recovery', 'fuel'];
   const invalidAt = (n, at) => (!run.race && n === 0) || events.some(e => e.lap === n && e.t <= at && invalidTypes.includes(e.type));
-  const bestLap = completed.filter(clean).reduce((best, l) => best == null ? l.time : Math.min(best, l.time), null);
+  const bestLapData = completed.filter(clean).reduce(fasterLap, null);
   const marks = [];
   for (const e of events.filter(e => e.type === 'sector')) {
     const finished = completed.find(l => l.n === e.lap);
@@ -58,16 +88,35 @@ export function qualifyingTiming(run, time, lap, baseline = {}) {
   }
   const finished = completed.find(l => l.n === lap);
   const personalBests = [0, 1, 2].map(i => personal[i] ? personal[i].time : null);
-  return { completed, bestLap, personalBests, overallBests: overall.map(o => o && o.time), colors, invalid: invalidAt(lap, time) || !!(finished && !clean(finished)),
+  return { completed, bestLap: bestLapData?.time ?? null, bestLapData, personalBests, overallBests: overall.map(o => o && o.time), colors, invalid: invalidAt(lap, time) || !!(finished && !clean(finished)),
     cells: [0, 1, 2].map(i => marks.findLast(e => e.lap === lap && e.sec === i) || null),
     latest: marks.findLast(e => e.lap === lap) || null, marks };
 }
 
+// Display the two sectors from the reference lap and its full time. Colours still describe individual sectors.
+export function lapSplits(cells, reference, lapTime) {
+  return [0, 1, 2].map(i => {
+    const mark = cells[i];
+    const actual = mark?.valid ? (i === 2 ? lapTime : mark.time) : null;
+    const best = (i === 2 ? reference?.time : reference?.sectors?.[i]) ?? null;
+    const delta = actual != null && best != null ? actual - best : null;
+    return { best, actual, delta, color: mark?.color || '' };
+  });
+}
+
 // The colours of finished laps (summary, statistics) with every time already known.
-export function finalSectorColours(laps, field, own = null) {
-  const marks = [];
-  laps.forEach((l, n) => { if (!l.valid || l.out || l.pit || l.pen) return; (l.sectors || []).forEach((v, i) => marks.push({ lap: n, sec: i, time: v, t: n * 1000 + i, valid: true })); });
-  const overall = withOwn(overallBests(field, marks, Infinity), own);
+export function finalSectorColours(laps, field, own = null, teammate = []) {
+  const marksOf = rows => {
+    let start = 0;
+    return rows.flatMap((lap, n) => {
+      let at = lap.t0 ?? start;
+      start = at + lap.time;
+      if (!lap.valid || lap.out || lap.pit || lap.pen) return [];
+      return (lap.sectors || []).map((time, sec) => ({ lap: n, sec, time, t: at += time, valid: true }));
+    });
+  };
+  const marks = marksOf(laps);
+  const overall = withOwn(overallBests(field, marks, Infinity, 0, marksOf(teammate)), own);
   const personal = [0, 1, 2].map(i => marks.filter(m => m.sec === i).reduce((b, m) => !b || m.time < b.time - 1e-9 ? m : b, null));
   const out = {};
   for (const m of marks) {
@@ -80,10 +129,10 @@ export function finalSectorColours(laps, field, own = null) {
 }
 
 // A fresh session starts with empty times, never with a previous room best.
-export function sessionClassification(field,elapsed,player,best,own=[],teammates=[],playerId='player'){
+export function sessionClassification(field,elapsed,player,best,own=[],teammates=[],playerId='player',practice=false){
   const rows=field.map(r=>{
-    const laps=r.laps.filter(l=>l.valid&&l.at<=elapsed+1e-6);
-    return {pid:r.id,name:r.name,best:laps.length?Math.min(...laps.map(l=>l.time)):null,mine:false,...rivalTiming(r,field,elapsed,own)};
+    const result = rivalTiming(r,practice ? null : field,elapsed,own);
+    return {pid:r.id,name:r.name,best:result.bestLapData?.time ?? null,mine:false,...result};
   });
   rows.push({pid:playerId,name:player,best:Number.isFinite(best)&&best>0?best:null,mine:true});
   // the team's other car stands in the garage: its best of this session so far, if it has run
@@ -99,24 +148,22 @@ export function rivalTiming(driver,field,time,own=[]){
   const segment=segments.find(s=>s.start<=time && time<s.end);
   const status=segment?.kind || 'pit',compound=segment?.compound || segments.findLast(s=>s.start<=time)?.compound || 'M';
   const lap=status==='flying'?driver.laps.find(l=>(l.start??l.at-l.time)<=time && time<l.at):null;
-  const previous=driver.laps.filter(l=>l.valid && l.at<=time);
-  const bests=[0,1,2].map(i=>{const a=previous.map(l=>l.sectors?.[i]).filter(Number.isFinite);return a.length?Math.min(...a):null;});
-  const last=driver.laps.findLast(l=>l.at<=time);
-  const shown=lap && time-(lap.start??lap.at-lap.time)>=2 ? lap : last || lap;
+  const previous=driver.laps.filter(l=>l.valid && l.at<=time+1e-6);
+  const bestLapData=previous.reduce(fasterLap,null);
+  const shown=heldLap(driver.laps,time) || lap;
   let passed=0;
   const cells=[0,1,2].map(i=>{
     if(!shown?.sectors)return null;
     passed+=shown.sectors[i]; const at=(shown.start??shown.at-shown.time)+passed;
     if(at>time+1e-6)return null;
     // Colours are relative to what stands at this moment: one purple per sector in the whole session.
-    const overall=overallBests(field,own,time);
-    const holder=overall[i],prev=driver.laps.filter(l=>l.valid && l.at<=time && l!==shown).map(l=>l.sectors?.[i]).filter(Number.isFinite);
+    const holder=field && overallBests(field,own,time)[i],prev=previous.filter(l=>l!==shown).map(l=>l.sectors?.[i]).filter(Number.isFinite);
     const own_best=[...prev,shown.valid?shown.sectors[i]:Infinity].filter(Number.isFinite);
     const mine=own_best.length?Math.min(...own_best):null;
-    const color=!shown.valid?'grey':holder&&holder.who===driver.id&&holder.key===shown.at?'purple':mine!=null&&shown.sectors[i]<=mine+.0005?'green':'yellow';
-    return {time:shown.sectors[i],t:at,delta:prev.length?shown.sectors[i]-Math.min(...prev):null,color};
+    const color=!shown.valid?'grey':holder&&holder.who===driver.id&&holder.key===shown.at?'purple':mine!=null&&shown.sectors[i]<=mine+.0005?(field?'green':'purple'):'yellow';
+    return {time:shown.sectors[i],t:at,delta:prev.length?shown.sectors[i]-Math.min(...prev):null,color,valid:shown.valid};
   });
-  return {status,compound,cells,bests,lapStart:lap?.start??null,lapEnd:lap?.at??null};
+  return {status,compound,cells,bestLapData,lapTime:cells[2] && shown.at<=time+1e-6 ? shown.time : null,lapStart:lap?.start??null,lapEnd:lap?.at??null};
 }
 
 // Where a rival is on the circuit at a given session time, as a fraction of the lap from the

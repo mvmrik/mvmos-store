@@ -115,7 +115,7 @@ def _ensure_tables():
             conn.execute("ALTER TABLE pub_sessions ADD COLUMN branch TEXT")
         # The provider and model a chat started with, which it keeps whatever
         # the settings say later, and the state of its CLI session (JSON).
-        for column in ("provider", "model", "cli_state", "connection_id"):
+        for column in ("provider", "model", "cli_state", "connection_id", "reasoning_effort"):
             if column not in cols:
                 conn.execute(f"ALTER TABLE pub_sessions ADD COLUMN {column} TEXT")
         if "archived_at" not in cols:
@@ -388,12 +388,14 @@ def _persist_turn(user_id, session_id, messages, reply, project_id=None, meta=No
             # A chat made before the provider was kept is pinned by its next turn.
             conn.execute(
                 "UPDATE pub_sessions SET updated_at=?, last_used_at=?, provider=COALESCE(?, provider), "
-                "model=COALESCE(?, model), cli_state=CASE WHEN ? IS NOT NULL AND ? IS NOT connection_id THEN ? ELSE COALESCE(?, cli_state) END, "
+                "model=COALESCE(?, model), reasoning_effort=COALESCE(?, reasoning_effort), "
+                "cli_state=CASE WHEN ? OR (? IS NOT NULL AND ? IS NOT connection_id) THEN ? ELSE COALESCE(?, cli_state) END, "
                 "connection_id=CASE WHEN ? IS NOT NULL THEN ? ELSE connection_id END, "
                 "section_id=COALESCE(?, section_id), "
                 "last_message_at=CASE WHEN ? THEN ? ELSE last_message_at END, "
                 "last_sent_at=CASE WHEN ? THEN ? ELSE last_sent_at END WHERE id=?",
-                (now, used_at, meta.get("provider"), meta.get("model"), meta.get("provider"), meta.get("connection_id"), meta.get("cli_state"),
+                (now, used_at, meta.get("provider"), meta.get("model"), meta.get("reasoning_effort"),
+                 bool(meta.get("reset_cli")), meta.get("provider"), meta.get("connection_id"), meta.get("cli_state"),
                  meta.get("cli_state"), meta.get("provider"), meta.get("connection_id"), meta.get("section_id"),
                  record_activity, now, record_activity, used_at, session_id),
             )
@@ -401,10 +403,11 @@ def _persist_turn(user_id, session_id, messages, reply, project_id=None, meta=No
             session_id = new_id or uuid.uuid4().hex
             conn.execute(
                 "INSERT INTO pub_sessions (id, user_id, title, project_id, section_id, created_at, updated_at, provider, model, "
-                "cli_state, title_kind, last_used_at, last_message_at, last_sent_at, branch, connection_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "cli_state, title_kind, last_used_at, last_message_at, last_sent_at, branch, connection_id, reasoning_effort) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (session_id, user_id, _make_title(messages), project_id, meta.get("section_id"), now, now,
                  meta.get("provider"), meta.get("model"), meta.get("cli_state"), "initial", used_at, now, used_at,
-                 meta.get("branch") or "", meta.get("connection_id")),
+                 meta.get("branch") or "", meta.get("connection_id"), meta.get("reasoning_effort")),
             )
         previous = conn.execute(
             "SELECT seq, role, content, created_at, duration_ms, place FROM pub_messages WHERE session_id=?", (session_id,)
@@ -552,7 +555,7 @@ def _credit_refund(user_id, app_id, price, reason, key):
 
 
 def _session_label(desk, row):
-    """The provider and model a saved chat is pinned to, for the admin."""
+    """The provider and model shown to the admin for a saved chat."""
     if desk is None or not row or not row["provider"]:
         return None
     try:
@@ -569,9 +572,16 @@ def _label_from_cfg(desk, cfg, model_used=""):
         label = provider["name"]
     else:
         label = (desk.PROVIDERS.get(provider_id) or {}).get("name") or provider_id
-    # A CLI left on its own default model reports which one really answered.
-    model = cfg.get("model") or model_used or ""
+    # Claude resolves aliases at runtime and may fall back to another model.
+    model = model_used if provider_id == "claude-cli" and model_used else (cfg.get("model") or model_used or "")
     return f"{label} · {model}" if label and model else (label or model or None)
+
+
+def _valid_reasoning_effort(desk, provider_id, effort):
+    if effort == "":
+        return True
+    provider = next((p for p in desk.CLI_PROVIDERS if p["id"] == provider_id), {})
+    return isinstance(effort, str) and effort in provider.get("reasoning_efforts", ())
 
 
 @router.get("/model-options")
@@ -597,6 +607,7 @@ async def model_options(
         "label": _label_from_cfg(desk, cfg),
         "cli_providers": [{"id": p["id"], "name": p["name"],
                            "model_choices": p.get("model_choices") or [],
+                           "reasoning_efforts": p.get("reasoning_efforts") or [],
                            "models_dynamic": bool(p.get("model_discovery"))} for p in cli],
         "api_providers": [{"id": pid, "name": p["name"]} for pid, p in desk.PROVIDERS.items()],
     })
@@ -619,16 +630,18 @@ async def model_options_cli_models(
     if not provider:
         return JSONResponse({"error": "invalid_provider"}, status_code=400)
     user = desk._resolve_os_user(os_session.get("effective_user") if os_session else None)
+    reasoning_by_model = {}
+    model_aliases = {}
     def discover():
         runtime = desk._resolve_cli_runtime(provider, user, cfg=_connection(desk, me["id"]))
         if not runtime:
             return None
         cli_user, home, cmd_bin = runtime
-        return desk._discover_cli_models(provider, cmd_bin, cli_user, home)
+        return desk._discover_cli_models(provider, cmd_bin, cli_user, home, reasoning_by_model, model_aliases)
     models = await asyncio.to_thread(discover)
     if models is None:
         return JSONResponse({"error": "provider_unavailable"}, status_code=404)
-    return JSONResponse({"models": models})
+    return JSONResponse({"models": models, "reasoning_by_model": reasoning_by_model, "model_aliases": model_aliases})
 
 
 @router.post("/model-options/models")
@@ -1538,7 +1551,7 @@ async def get_session_messages(
     with _sdb() as conn:
         _archive_stale(conn, me["id"])
         owned = conn.execute(
-            "SELECT provider, model, cli_state, archived_at, project_id FROM pub_sessions WHERE id=? AND user_id=? AND kind='chat'", (sid, me["id"])
+            "SELECT provider, model, reasoning_effort, cli_state, archived_at, project_id FROM pub_sessions WHERE id=? AND user_id=? AND kind='chat'", (sid, me["id"])
         ).fetchone()
         if not owned:
             return JSONResponse({"error": "not_found"}, status_code=404)
@@ -1582,6 +1595,7 @@ async def get_session_messages(
         out["provider_label"] = _session_label(_desktop(), owned)
         out["provider"] = owned["provider"]
         out["model"] = owned["model"] or ""
+        out["reasoning_effort"] = owned["reasoning_effort"] or ""
     if owned["archived_at"] is None:
         _queue_session_title(sid, me["id"], x_mvmai_surface, os_session, lang)
     return JSONResponse(out)
@@ -1598,6 +1612,7 @@ class PinRequest(BaseModel):
 class SwitchModelRequest(BaseModel):
     provider: str
     model: str = ""
+    reasoning_effort: str = ""
     messages: list
 
 
@@ -1609,6 +1624,8 @@ async def switch_session_model(sid: str, body: SwitchModelRequest, x_pub_token: 
     known = body.provider in desk.PROVIDERS or any(p["id"] == body.provider for p in desk.CLI_PROVIDERS)
     if not known or len(body.model) > 200:
         return JSONResponse({"error": "invalid_model"}, status_code=400)
+    if not _valid_reasoning_effort(desk, body.provider, body.reasoning_effort):
+        return JSONResponse({"error": "invalid_reasoning_effort"}, status_code=400)
     lock = _CHAT_LOCKS.get(sid)
     if (lock and lock.locked()) or any(
         turn.get("session_id") == sid and not turn["task"].done() for turn in _TURNS.values()
@@ -1616,7 +1633,7 @@ async def switch_session_model(sid: str, body: SwitchModelRequest, x_pub_token: 
         return JSONResponse({"error": "chat_busy"}, status_code=409)
     with _sdb() as conn:
         row = conn.execute(
-            "SELECT id, provider, model, cli_state, archived_at FROM pub_sessions WHERE id=? AND user_id=? AND kind='chat'",
+            "SELECT id, provider, model, reasoning_effort, cli_state, archived_at, connection_id FROM pub_sessions WHERE id=? AND user_id=? AND kind='chat'",
             (sid, me["id"]),
         ).fetchone()
         if not row:
@@ -1624,10 +1641,13 @@ async def switch_session_model(sid: str, body: SwitchModelRequest, x_pub_token: 
         if row["archived_at"] is not None:
             return JSONResponse({"error": "archived"}, status_code=409)
         active_model = row["model"] or ""
-        if (body.provider == row["provider"] and
-                (body.model == active_model or
-                 (not active_model and body.model == (_parse_cli_state(row["cli_state"]).get("model_used") or "")))):
+        same_model = body.provider == row["provider"] and (
+            body.model == active_model or
+            (not active_model and body.model == (_parse_cli_state(row["cli_state"]).get("model_used") or ""))
+        )
+        if same_model and (row["reasoning_effort"] or "") == body.reasoning_effort:
             return JSONResponse({"unchanged": True, "provider": row["provider"],
+                                 "reasoning_effort": body.reasoning_effort,
                                  "model": active_model, "provider_label": _session_label(desk, row)})
         last = conn.execute(
             "SELECT role, content, tool_calls FROM pub_messages WHERE session_id=? AND role='assistant' ORDER BY seq DESC LIMIT 1",
@@ -1651,15 +1671,22 @@ async def switch_session_model(sid: str, body: SwitchModelRequest, x_pub_token: 
             (last_entry and _msg_fingerprint(body.messages[-1]) != saved_fingerprint(last_entry))):
         return JSONResponse({"error": "chat_changed"}, status_code=409)
     previous = _session_label(desk, row) or ""
-    label = _label_from_cfg(desk, {"provider": body.provider, "model": body.model}) or ""
-    marker = {"role": "model_switch", "content": json.dumps({"from": previous, "to": label}),
+    model = active_model if same_model else body.model
+    label = previous if same_model else (_label_from_cfg(desk, {"provider": body.provider, "model": model}) or "")
+    details = {"from": previous, "to": label}
+    if any(p["id"] == body.provider and p.get("reasoning_efforts") for p in desk.CLI_PROVIDERS):
+        details["reasoning_effort"] = body.reasoning_effort
+    marker = {"role": "model_switch", "content": json.dumps(details),
               "created_at": int(time.time())}
-    if _persist_turn(me["id"], sid, body.messages + [marker], None) is None:
+    # Explicit levels can be applied when resuming the same model. Removing
+    # the override starts a fresh CLI session so its defaults take effect.
+    meta = {"reasoning_effort": body.reasoning_effort, "reset_cli": not same_model or not body.reasoning_effort}
+    if not same_model:
+        meta.update(provider=body.provider, model=model, connection_id=row["connection_id"])
+    if _persist_turn(me["id"], sid, body.messages + [marker], None, meta=meta) is None:
         return JSONResponse({"error": "archived"}, status_code=409)
-    with _sdb() as conn:
-        conn.execute("UPDATE pub_sessions SET provider=?, model=?, cli_state=NULL WHERE id=? AND user_id=? AND kind='chat'",
-                     (body.provider, body.model, sid, me["id"]))
-    return JSONResponse({"provider": body.provider, "model": body.model, "provider_label": label,
+    return JSONResponse({"provider": body.provider, "model": model, "provider_label": label,
+                         "reasoning_effort": body.reasoning_effort,
                          "marker": marker})
 
 
@@ -2049,12 +2076,13 @@ async def stop(body: StopRequest, x_pub_token: str = Header(default=None)):
 
 
 def _chat_reply(desk, is_admin, sid, msg, pin, model_used):
-    """The answer, with what the chat is pinned to (shown to the administrator)."""
+    """The answer, with the displayed model and the chat's model selection."""
     out = {"session_id": sid, "message": msg}
     if is_admin:
         out["provider_label"] = _label_from_cfg(desk, pin, model_used)
         out["provider"] = pin.get("provider")
         out["model"] = pin.get("model") or model_used or ""
+        out["reasoning_effort"] = pin.get("reasoning_effort") or ""
     return JSONResponse(out)
 
 
@@ -2091,7 +2119,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         with _sdb() as conn:
             _archive_stale(conn, me["id"])
             saved = conn.execute(
-                "SELECT id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch FROM pub_sessions WHERE id=? AND user_id=?",
+                "SELECT id, project_id, section_id, provider, model, reasoning_effort, cli_state, archived_at, kind, connection_id, branch FROM pub_sessions WHERE id=? AND user_id=?",
                 (body.session_id, me["id"]),
             ).fetchone()
             if saved:
@@ -2186,22 +2214,31 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         app_prompt = agent_context["prompt"]
     # A confirmed model applies only to an admin's first turn in a new chat.
     # Existing chats always keep their pinned provider and model.
-    if not saved and is_admin and body.project_model and not body.no_persist and not cfg.get("_personal_connection"):
+    if not saved and is_admin and body.project_model and not body.no_persist:
         requested_provider = body.project_model.get("provider")
         requested_model = body.project_model.get("model")
+        requested_effort = body.project_model.get("reasoning_effort", "")
         known = isinstance(requested_provider, str) and (requested_provider in desk.PROVIDERS or any(
             p["id"] == requested_provider for p in desk.CLI_PROVIDERS
         ))
         if not known or not isinstance(requested_model, str) or len(requested_model) > 200:
             return JSONResponse({"error": "invalid_model"}, status_code=400)
-        cfg = {**cfg, "provider": requested_provider, "model": requested_model}
+        if not _valid_reasoning_effort(desk, requested_provider, requested_effort):
+            return JSONResponse({"error": "invalid_reasoning_effort"}, status_code=400)
+        if not cfg.get("_personal_connection"):
+            cfg = {**cfg, "provider": requested_provider, "model": requested_model, "reasoning_effort": requested_effort}
+        elif requested_provider == cfg.get("provider") and requested_model == (cfg.get("model") or ""):
+            cfg = {**cfg, "reasoning_effort": requested_effort}
     # A chat keeps the provider and model it started with, whatever the
     # settings say later; an older chat is pinned by its next answer.
     connection_id = cfg.get("_personal_connection")
     same_connection = saved and saved["connection_id"] == connection_id
     if same_connection and not connection_id and saved["provider"]:
         cfg = {**cfg, "provider": saved["provider"], "model": saved["model"] or ""}
-    pin = {"provider": cfg.get("provider") or "", "model": cfg.get("model") or "", "section_id": section_id, "connection_id": connection_id}
+    if same_connection and saved["provider"] == cfg.get("provider"):
+        cfg = {**cfg, "reasoning_effort": saved["reasoning_effort"] or ""}
+    pin = {"provider": cfg.get("provider") or "", "model": cfg.get("model") or "",
+           "reasoning_effort": cfg.get("reasoning_effort") or "", "section_id": section_id, "connection_id": connection_id}
     if not saved and is_admin and isinstance(body.project_model, dict):
         new_branch = body.project_model.get("branch")
         if isinstance(new_branch, str) and 0 < len(new_branch) <= 250:

@@ -5,7 +5,7 @@ const source = fs.readFileSync(require('node:path').join(__dirname, '../public/m
 const code = source.slice(source.indexOf('      function compactKeepRecent()'), source.indexOf('      // Messages written while'));
 
 (async () => {
-  for (const status of [200, 502, 409]) {
+  for (const [status, atEnd] of [[200, true], [200, false], [502, true], [409, true]]) {
     const messages = Array.from({length: 40}, (_, i) => ({role: i % 2 ? 'assistant' : 'user', content: `Message ${i}`}));
     let complete, request;
     const notes = [];
@@ -19,7 +19,7 @@ const code = source.slice(source.indexOf('      function compactKeepRecent()'), 
         return new Promise(resolve => { complete = resolve; });
       },
       addBubble: (role, text) => notes.push(text), addModelSwitchNote: () => {},
-      addCompactedNote: text => notes.push(text), scrollDown: () => {},
+      addCompactedNote: text => notes.push(text), chatAtEnd: () => atEnd, updateChatList: (_, update) => update(),
     };
     vm.createContext(scope);
     vm.runInContext(code + '\nmaybeCompact();', scope);
@@ -35,6 +35,7 @@ const code = source.slice(source.indexOf('      function compactKeepRecent()'), 
       assert.equal(scope.history.at(-1).content, 'Message 39');
       assert.equal(ctx.history, scope.history);
       assert(notes.includes('Confirmed summary'));
+      assert.equal(scope.listEl.innerHTML, atEnd ? '' : 'Original conversation');
     } else {
       assert.equal(scope.history, messages);
       assert(!notes.includes('Confirmed summary'));

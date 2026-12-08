@@ -1340,6 +1340,14 @@ export class Run {
   // the car stands there.
   service(ch) {
     ch = ch || {};
+    if (ch.retire === true && this.waiting === 'service') {
+      if (this.lazy) this.inputs.push({k:'svc', t:this.t, ch:{retire:true}});
+      this.waiting = null;
+      this.dnf = 'retired';
+      this.state = 'done';
+      this.done = true;
+      return 0;
+    }
     if(this.lockedSetup)ch={...(ch.set?{set:ch.set}:ch.compound?{compound:ch.compound}:ch.newTyres?{newTyres:true}:{}),fuel:ch.fuel,swap:ch.swap,mods:ch.mods};
     const added=this.race?0:Math.min(Math.max(0,Number(ch.fuel)||0),CAR.fuelMax-this.fuel);
     if(this.fuel+added<=0)return 0;

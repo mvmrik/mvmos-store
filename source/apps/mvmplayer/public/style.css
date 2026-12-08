@@ -35,7 +35,9 @@
 .mp-bulk-top{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:flex-end;flex-shrink:0}
 .mp-bulk-top>p{flex-basis:100%;margin:0}
 .mp-bulk-top>label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mp-muted);flex:1 1 220px;min-width:0}
-.mp-bulk-top>label.mp-check{flex:0 0 auto;flex-direction:row;align-items:center;color:var(--mp-text);margin:0 0 9px}
+.mp-bulk-top>label.mp-check{flex:0 0 auto;flex-direction:row;align-items:center;color:var(--mp-text);margin:0 0 9px;max-width:100%}
+.mp-form>label.mp-check:has(input[name="strip_annotations"]){flex-direction:row;color:var(--mp-text);margin:0}
+.mp-form input[name="strip_annotations"]{flex-shrink:0;padding:0}
 .mp-bulk-list{flex:1;min-height:90px;overflow:auto;border:1px solid var(--mp-line);border-radius:10px}
 .mp-bulk-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px 10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--mp-line)}
 .mp-bulk-row:last-child{border:0}

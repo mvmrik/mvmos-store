@@ -119,6 +119,8 @@ function phoneHudRestore(view,ph){
   view.querySelector(':scope > .ap-phone-switch')?.remove();
   view.classList.remove('ap-has-laps','ap-has-team');
   view.style.removeProperty('--ap-team-height');
+  view.style.removeProperty('--ap-phone-radio-bottom');
+  view.style.removeProperty('--ap-phone-radio-room');
   ph.remove();view.classList.remove('ap-menu-open','ap-tw-open','ap-hud-open');
 }
 // the first three letters of a name, without its flag and never cutting a character in half
@@ -194,16 +196,25 @@ export function fitHud(view,t){
   // a phone shows only the head of the classification; a big screen may show most of it
   const room=Math.min(hud.clientHeight-left.offsetHeight-bottom-top-8,hud.clientHeight*(innerWidth<=860?.3:.7));
   tower.style.maxHeight=Math.max(130,room)+'px';
-  // on a phone the fuel, energy and weather row sits right above the speed strip
+  // On a phone the weather row, car switch and radio stack above the speed strip.
   const gauges=hud.querySelector('.ap-gauges');
-  if(gauges&&phone)gauges.style.bottom=(parseFloat(left.style.bottom)+left.offsetHeight+6)+'px';
+  const gaugesBottom=parseFloat(left.style.bottom)+left.offsetHeight+6;
+  if(gauges&&phone)gauges.style.bottom=gaugesBottom+'px';
   else if(gauges)gauges.style.removeProperty('bottom');
   const switcher=view.querySelector(':scope > .ap-phone-switch');
-  if(phone&&switcher){
-    const anchor=view.querySelector('.ap-radio')||view.querySelector('[data-race-wx]')||view.querySelector('.ap-hud-t');
+  const radio=phone && view.querySelector('.ap-radio');
+  if(radio){
+    const switchBottom=gaugesBottom+(gauges ? gauges.offsetHeight+6 : 0);
+    if(switcher)switcher.style.bottom=switchBottom+'px';
+    const radioBottom=switchBottom+(switcher ? switcher.offsetHeight+6 : 0);
+    const timer=hud.querySelector('.ap-hud-t');
+    const timerBottom=timer ? timer.offsetTop+timer.offsetHeight : 0;
+    view.style.setProperty('--ap-phone-radio-bottom',radioBottom+'px');
+    view.style.setProperty('--ap-phone-radio-room',Math.max(32,hud.clientHeight-radioBottom-timerBottom-6)+'px');
+  }else if(phone&&switcher){
+    const anchor=view.querySelector('[data-race-wx]')||view.querySelector('.ap-hud-t');
     const rect=view.getBoundingClientRect();
     const floor=left.getBoundingClientRect().top-rect.top-switcher.offsetHeight-8;
-    if(anchor?.classList.contains('ap-radio'))anchor.style.maxHeight=Math.max(0,floor-(anchor.getBoundingClientRect().top-rect.top)-8)+'px';
     const a=anchor?.getBoundingClientRect();
     switcher.style.top=Math.max(0,Math.min(floor,Math.max(156,a&&a.height?a.bottom-rect.top+6:156)))+'px';
   }

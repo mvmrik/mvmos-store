@@ -423,6 +423,7 @@
 .ap-service-option { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 0; }
 .ap-service-option b { margin-left: auto; }
 .ap-plan-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.ap-pit-retire { display: block; width: 100%; margin-top: 8px; }
 
 .ap-character { margin: 10px 0; font-size: 12px; }
 .ap-character > strong { display: block; margin-bottom: 8px; color: var(--fg); }
@@ -520,9 +521,6 @@
 .ap-session-order > .ap-order-row.gain { z-index: 2; background: rgba(60,170,110,.38); }
 .ap-session-order > .ap-order-row.mine.gain { background: rgba(70,150,160,.55); }
 
-.ap-sectors .sc.sc-fade { opacity: 0; transform: translateY(-6px); transition: opacity .7s ease-in, transform .7s ease-in; }
-.ap-sectors .sc.sc-fresh { animation: ap-sec-in .7s ease-out both; }
-@keyframes ap-sec-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .ap-session-order > .ap-order-pin { height: var(--rh, 44px); box-sizing: border-box; margin-top: calc(-1 * var(--rh, 44px)); padding-top: 0; padding-bottom: 0; }
 .ap-order-spacer { pointer-events: none; }
 
@@ -901,14 +899,14 @@
 .ap-hall-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ap-hall-main{display:flex;align-items:center;gap:14px}
 .ap-hall-copy{display:grid;gap:3px;flex:1;min-width:0}
-.ap-hall-copy :is([data-hall-status],[data-kart-status]){color:var(--fg2);font-size:13px;line-height:1.5}
-.ap-hall-copy [data-kart-status]:empty{display:none}
+.ap-hall-copy :is([data-hall-status],[data-start-countdown]){color:var(--fg2);font-size:13px;line-height:1.5}
+.ap-hall-copy [data-start-countdown]:empty{display:none}
 .ap-hall-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--surface2);font-size:24px;flex-shrink:0}
 .ap-hall-main>strong{font-size:26px;letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}.ap-hall .ap-hint{margin:10px 0 0;line-height:1.6}
 .ap-hall-slots{display:grid;grid-template-columns:repeat(var(--hall-capacity),minmax(0,1fr));gap:3px;margin-top:14px}
 .ap-hall-slots i{height:6px;border-radius:4px;background:var(--surface2);box-shadow:inset 0 0 0 1px var(--border)}
 .ap-hall-slots .available{background:var(--green,#28b487);box-shadow:none}
-.ap-hall-slots .filling{background:linear-gradient(90deg,var(--green,#28b487) var(--fill,0%),var(--surface2) var(--fill,0%))}
+.ap-hall-slots .filling{background:linear-gradient(90deg,var(--green,#28b487) var(--fill,0%),var(--surface2,var(--bg)) var(--fill,0%))}
 .ap-hall-page{display:grid;gap:16px;max-width:1040px;margin:0 auto;color:var(--fg)}
 .ap-hall-page :is(.ap-pagehead,.ap-hall){margin:0}
 .ap-hall-upgrades{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}
@@ -1073,7 +1071,7 @@
   .ap-view.ap-race-view .ap-hud-r .ap-wxbox { position: absolute; top: 130px; right: 8px; width: 138px; box-sizing: border-box; font-size: 11px; padding: 4px 8px; pointer-events: auto; }
   .ap-view .ap-wxbox > small { display: none; }
   /* fuel, energy and weather: one row above the strip */
-  .ap-view .ap-gauges { position: absolute; left: 8px; right: 8px; top: auto; display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; padding: 4px 10px; font-size: 12px; margin: 0; }
+  .ap-view .ap-hud-r .ap-gauges { position: absolute; left: 8px; right: 8px; top: auto; display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; padding: 4px 10px; font-size: 12px; margin: 0; }
   .ap-view .ap-gauges #h-wx { min-width: 0; flex: 1; pointer-events: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.3; }
   .ap-view .ap-gauges #h-wx br, .ap-view .ap-gauges #h-wx small { display: none; }
   .ap-view .ap-gauges #h-wx b { margin-right: 6px; }
@@ -1106,7 +1104,8 @@
   /* Keep the compact timers tappable while the selected driver's details span the track view below them. */
   .ap-view .ap-active-rivals { top: 56px; bottom: auto !important; left: 8px; right: 8px; transform: none; flex-direction: column; align-items: flex-start; gap: 5px; max-width: none; pointer-events: none; }
   .ap-view .ap-rival-card { width: auto; padding: 0; background: none; }
-  .ap-view .ap-rival-card.open { overflow: visible; animation: none; }
+  .ap-view .ap-rival-card.open { overflow: visible; }
+  .ap-view .ap-rival-card.open:not(.leaving) { animation: none; }
   .ap-view .ap-rival-timer { background: rgba(8,12,20,.72); color: var(--fg); border-radius: 12px; }
   .ap-view .ap-rival-card.leaving .ap-rival-timer { pointer-events: none; }
   .ap-view .ap-rival-detail { position: absolute; top: max(calc(100% + 5px), 102px); left: 0; right: 0; }
@@ -1146,7 +1145,7 @@
 @media (max-width: 860px) { .ap-view .ap-radio { width: 250px; } }
 @media (max-height: 640px) and (min-width: 641px) { .ap-radio-msg:nth-child(n+4) { display: none; } .ap-radio.open .ap-radio-list { max-height: 180px; } }
 @media (max-width: 640px) {
-  .ap-view .ap-radio { top: 156px; bottom: auto; right: 8px; width: 138px; max-height: max(0px, calc(100% - 156px - var(--ap-controls-clearance, 58px))); }
+  .ap-view .ap-radio { bottom: var(--ap-phone-radio-bottom); right: 8px; width: 138px; box-sizing: border-box; max-height: var(--ap-phone-radio-room); }
   .ap-radio-head { padding: 4px 8px; font-size: 10px; }
   .ap-radio-msg { font-size: 11px; line-height: 1.3; padding: 5px 7px 6px; gap: 6px; overflow-wrap: anywhere; }
   .ap-radio-msg em { display: none; }
@@ -1218,7 +1217,6 @@
 .ap-phone-switch { display: none; }
 @media (max-width: 640px) {
   .ap-view > .ap-phone-switch { display: block; position: absolute; right: 8px; width: 32px; height: 32px; padding: 0; border: 1px solid rgba(255,255,255,.3); border-radius: 9px; background: rgba(8,12,20,.88); color: #eef2fa; font: inherit; font-size: 20px; text-align: center; white-space: nowrap; overflow: hidden; z-index: 4; cursor: pointer; }
-  .ap-view .ap-radio { max-height: max(0px, calc(100% - 196px - var(--ap-controls-clearance, 58px))); }
   .ap-view .ap-ph-pos::after { content: '▾'; }
 }
 
@@ -1397,14 +1395,14 @@
   font: inherit; font-size: 14px;
 }
 .ap-academy-start { margin-bottom: 12px; }
-.ap-academy-start .ap-kart-meter { margin-bottom: 10px; }
-.ap-hall-copy .ap-kart-countdown {
+.ap-academy-start .ap-start-meter { margin-bottom: 10px; }
+.ap-hall-copy [data-start-countdown] {
   justify-self: start; padding: 2px 8px; border-radius: 6px; background: var(--surface2);
   color: var(--fg); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
   animation: ap-countdown-pulse 2s ease-in-out infinite;
 }
 @keyframes ap-countdown-pulse { 50% { box-shadow: inset 0 0 0 1px var(--accent); } }
-@media (prefers-reduced-motion: reduce) { .ap-hall-copy .ap-kart-countdown { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ap-hall-copy [data-start-countdown] { animation: none; } }
 .ap-transfer-countdown { color: var(--fg2); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 
 .ap-track-record {

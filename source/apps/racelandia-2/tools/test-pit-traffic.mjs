@@ -121,6 +121,33 @@ for (let i = 0; i < states.length; i++) for (let c = 0; c < entries.length; c++)
 }
 console.log('PASS: race queue, drive-through, service and JavaScript/Python engine parity');
 
+for (const kart of [false, true]) {
+  const config = { ...cfg, kart, entries: entries.slice(0, 2).map(car => ({ ...car, name: car.id })) };
+  const retirement = new Race(config);
+  while (retirement.cars[0].laps < 1 && !retirement.done) retirement.step();
+  const commands = [{ t: retirement.t, car: 'player', retire: true },
+    ...(!kart ? [{ t: retirement.t, car: 'player2', compound: 'H' }] : [])];
+  const resumed = new Race(config, commands);
+  while (!resumed.done) resumed.step();
+  const result = resumed.result();
+  assert.equal(result.classification.find(car => car.id === 'player').dnf, 'retired');
+  assert.equal(result.laps_by.player.length, 1);
+  assert.equal(result.classification.find(car => car.id === 'player2').laps, 5);
+  const replay = spawnSync('python3', ['-c', `import importlib.util,json,sys
+spec=importlib.util.spec_from_file_location('engine',sys.argv[1]);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+data=json.load(sys.stdin)
+result=m.simulate_python(data['cfg'],data['commands'])
+assert m.check_result(data['cfg'],data['commands'],result,10000,0)
+assert not m.check_result(data['cfg'],[],result,10000,0)
+json.dump([(r['id'],r['laps'],r['dnf']) for r in result['classification']],sys.stdout)`,
+  fileURLToPath(new URL('../race_engine.py', import.meta.url))], {
+    input: JSON.stringify({cfg:config,commands}), encoding:'utf8'
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(JSON.parse(replay.stdout), result.classification.map(car => [car.id,car.laps,car.dnf]));
+}
+console.log('PASS: race and kart retirement preserves laps and matches the server replay');
+
 // A full field with ten shared team boxes: all twenty cars call on the same
 // lap. Stopped neighbours and double stacks must not deadlock the fast lane.
 const crowdedEntries = Array.from({ length: 20 }, (_, grid) => ({ ...entries[0], id: 'car' + grid, grid, team: 'team' + Math.floor(grid / 2),

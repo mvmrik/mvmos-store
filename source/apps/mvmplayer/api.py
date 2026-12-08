@@ -1171,6 +1171,7 @@ class EmbeddedCues(BaseModel):
 class TranslateBody(BaseModel):
     source: str = Field(min_length=1, max_length=60)
     language: str = Field(min_length=2, max_length=10)
+    strip_annotations: bool = False
 
 
 def translating():
@@ -1199,11 +1200,11 @@ def make_translation_routes(target, who):
 
     @target.post('/media/{mid}/translate/quote')
     def translate_quote(mid: str, body: TranslateBody, user=Depends(who)):
-        return guarded(lambda m: m.quote(user['id'], mid, body.source, body.language))
+        return guarded(lambda m: m.quote(user['id'], mid, body.source, body.language, body.strip_annotations))
 
     @target.post('/media/{mid}/translate')
     def translate_start(mid: str, body: TranslateBody, user=Depends(who)):
-        return dict(id=guarded(lambda m: m.start(user['id'], mid, body.source, body.language)))
+        return dict(id=guarded(lambda m: m.start(user['id'], mid, body.source, body.language, body.strip_annotations)))
 
     @target.get('/translate/{job}')
     def translate_status(job: str, user=Depends(who)):

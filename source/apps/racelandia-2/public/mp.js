@@ -310,6 +310,7 @@
           <section id="ap-home" class="ap-screen"></section>
           <section id="ap-team" class="ap-screen"></section>
           <section id="ap-garage" class="ap-screen"></section>
+          <section id="ap-setup" class="ap-screen"></section>
           <section id="ap-lab" class="ap-screen"></section>
           <section id="ap-warehouse" class="ap-screen"></section>
           <section id="ap-driver" class="ap-screen"></section>
@@ -434,8 +435,9 @@
     root.querySelectorAll('.ap-screen').forEach(x => { x.style.display = x.id === 'ap-' + s ? '' : 'none'; });
     root.querySelector('.ap-app').dataset.screen = s;
     restoreMenuOffsets();
+    const activeTab = s === 'setup' ? setupFrom : s === 'team' && editFrom ? editFrom : s;
     root.querySelectorAll('.ap-tabs button').forEach(b => {
-      const active = b.dataset.tab === (s === 'team' && editFrom ? editFrom : s);
+      const active = b.dataset.tab === activeTab;
       const changed = active && !b.classList.contains('on');
       b.classList.toggle('on', active);
       if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -446,7 +448,7 @@
         else if (tab.left >= strip.right) nav.scrollLeft += tab.right - strip.right;
       }
     });
-    const signature = JSON.stringify([stateRevision, s === 'garage' ? [gview, setupPage] : s === 'team' ? teamView : s === 'driver' ? [pview, staffTab] : '', curTrack]);
+    const signature = JSON.stringify([stateRevision, s === 'garage' ? gview : s === 'setup' ? setupPage : s === 'team' ? teamView : s === 'driver' ? [pview, staffTab] : '', curTrack]);
     const refresh = screenCache.get(s) !== signature;
     screenCache.set(s, signature);
     let rendered;
@@ -454,6 +456,7 @@
       if (s === 'home') rendered = paintHome();
       else if (s === 'team') rendered = paintTeam();
       else if (s === 'garage') rendered = paintGarage();
+      else if (s === 'setup') rendered = paintSetup();
       else if (s === 'warehouse') rendered = paintWarehouse();
       else if (s === 'lab') rendered = paintLab();
       else if (s === 'driver') rendered = paintDriver();
@@ -613,7 +616,6 @@
       if(screen==='division'){if(oldDiv!==JSON.stringify(G.division?.weekend||G.division?.round||0)||oldWorld!==JSON.stringify(G.division?.league||null)){paintDivision();if(sc)sc.scrollTop=top;}}
       else if(screen==='hall' && oldQuote !== hallQuote()){paintHall();sc.scrollTop=top;}
       else if(screen==='activity' && G.activity_unread){refreshActivity();}
-      else if(screen==='garage'&&gview==='setup'){}
       else if(screen==='driver'){
         if ((staffTab === 'academy' && oldAcademy !== academyRecruitment(G.academy)) ||
             (staffTab === 'transfers' && oldTransfers !== transferSignature(G.transfers))) {
@@ -717,7 +719,7 @@
     clearTimeout(resumeTimer);
     resumeTimer=setTimeout(()=>{
       resumeBusy=false;busy=false;resumeError=_t('ap_resume_retry');
-      if(screen==='division')paintDivision();else if(screen==='garage')paintGarage();else paintResumeButtons();
+      if(screen==='division')paintDivision();else if(screen==='setup')paintSetup();else if(screen==='garage')paintGarage();else paintResumeButtons();
     },8000);
     if (G.career.active_session.kind === 'academy_race') {
       api('/academy/race').then(r => {
@@ -922,13 +924,7 @@
         mod.selectPart(part, 'research');
         return go('lab', target);
       },
-      openTrack: async (id, target) => {
-        const visit = navigation;
-        await loadForecast(id, visit);
-        if (visit !== navigation) return;
-        curTrack = id; gview = 'setup'; setupPage = 'cars'; setupFrom = 'home'; screenCache.delete('garage'); histTrack = '';
-        return go('garage', target);
-      },
+      openTrack: (id, target) => openSetup(id, 'home', target),
       weatherTrack: tinfo()?.usable ? curTrack : G.tracks.find(track => track.usable)?.id
     });
   }
@@ -957,16 +953,8 @@
     }));
     host.querySelectorAll('[data-open]').forEach(button => button.onclick = async () => {
       button.disabled = true;
-      curTrack = button.dataset.open;
-      gview = 'setup';
-      setupPage = 'cars';
-      setupFrom = 'team';
-      markedCars = teamRoster().cars.map(car => car.id);
-      screenCache.delete('garage');
-      histTrack = '';
       try {
-        await loadForecast(curTrack);
-        go('garage');
+        await openSetup(button.dataset.open, 'team');
       } finally {
         if (button.isConnected) button.disabled = false;
       }
@@ -1085,13 +1073,31 @@
   function practiceStarts() {
     return !multi && G.practice ? startAllowance(G.practice) : null;
   }
+  function startMeter(kind, state) {
+    const title = kind === 'kart' ? 'ap_kart_available' : 'ap_practice_starts';
+    const countdown = state.text ? _t('ap_kart_recharge', { time:state.text }) : '';
+    return `<div class="ap-hall ap-start-meter" data-start-meter="${kind}">
+      <div class="ap-hall-main"><span class="ap-hall-icon" aria-hidden="true">🏁</span>
+        <span class="ap-hall-copy"><b>${esc(_t(title))}</b><span role="timer" data-start-countdown aria-label="${esc(countdown)}">${esc(state.text)}</span></span>
+        <strong data-start-count>${esc(state.value)}</strong>
+      </div>
+      <div class="ap-hall-slots" style="--hall-capacity:${state.limit}" data-start-slots aria-hidden="true">${rechargeSlots(state)}</div>
+    </div>`;
+  }
+  function updateStartMeter(panel, state) {
+    $('[data-start-count]', panel).textContent = state.value;
+    const timer = $('[data-start-countdown]', panel);
+    timer.textContent = state.text;
+    timer.setAttribute('aria-label', state.text ? _t('ap_kart_recharge', { time:state.text }) : '');
+    const slots = $('[data-start-slots]', panel);
+    slots.style.setProperty('--hall-capacity', state.limit);
+    slots.innerHTML = rechargeSlots(state);
+  }
   function updatePracticeStarts() {
-    const label = $('[data-practice-starts]');
+    const panel = $('[data-start-meter="practice"]');
     const state = practiceStarts();
-    if (!label || !state) return;
-    const text = _t('ap_practice_starts', { n:state.remaining, max:state.limit }) +
-      (state.text ? ' · ' + _t('ap_kart_recharge', { time:state.text }) : '');
-    if (label.textContent !== text) label.textContent = text;
+    if (!panel || !state) return;
+    updateStartMeter(panel, state);
     const button = $('#ap-send');
     if (button) button.disabled = button.dataset.ready !== '1' || !state.remaining || busy || !!G.career.active_session;
   }
@@ -1100,16 +1106,10 @@
   }
   function updateKartStarts() {
     if (screen !== 'driver' || staffTab !== 'academy' || !G?.academy) return;
-    const panel = $('[data-kart-meter]');
+    const panel = $('[data-start-meter="kart"]');
     if (!panel) return;
     const k = startAllowance(G.academy);
-    $('[data-kart-count]', panel).textContent = k.value;
-    const timer = $('[data-kart-status]', panel);
-    timer.textContent = k.text;
-    timer.setAttribute('aria-label', k.text ? _t('ap_kart_recharge', { time:k.text }) : '');
-    const slots = $('[data-kart-slots]', panel);
-    slots.style.setProperty('--hall-capacity', k.limit);
-    slots.innerHTML = rechargeSlots(k);
+    updateStartMeter(panel, k);
     $('[data-kart-start]').disabled = !canStartKart(k.remaining);
   }
   function paintAcademy(host) {
@@ -1122,13 +1122,7 @@
     render(host, `${pageHeading('ap_academy', 'pilot')}${staffNav()}<div class="ap-driverpg">
       <section class="ap-card"><h2>${esc(_t('ap_academy_roster', { n:a.roster.length, limit:a.limit }))}</h2>
         <div class="ap-academy-start">
-          <div class="ap-hall ap-kart-meter" data-kart-meter>
-            <div class="ap-hall-main"><span class="ap-hall-icon" aria-hidden="true">🏁</span>
-              <span class="ap-hall-copy"><b>${esc(_t('ap_kart_available'))}</b><span class="ap-kart-countdown" role="timer" data-kart-status aria-label="${esc(k.text ? _t('ap_kart_recharge', {time:k.text}) : '')}">${esc(k.text)}</span></span>
-              <strong data-kart-count>${esc(k.value)}</strong>
-            </div>
-            <div class="ap-hall-slots" style="--hall-capacity:${k.limit}" data-kart-slots aria-hidden="true">${rechargeSlots(k)}</div>
-          </div>
+          ${startMeter('kart', k)}
           <button class="ap-btn" data-kart-start ${canStartKart(k.remaining) ? '' : 'disabled'}>${esc(_t('ap_kart_start'))}</button>
           ${!G.own ? `<p class="ap-hint">${esc(_t('ap_kart_track'))}</p>` : ''}${activeRunPanel()}</div>
         ${a.roster.length ? `<div class="ap-recruit-offers">${a.roster.map(p => card(p, p.ready && !p.listed ? 'graduate' : '', !!G.career.active_session)).join('')}</div>` : `<p class="ap-hint">${esc(_t('ap_academy_empty'))}</p>`}</section>
@@ -1302,7 +1296,7 @@
     if (!G) return;
     if (gview === 'livery' && G.driver.has_car) { if (!garageView) paintLivery(); }
     else if (gview === 'cars') paintCarList($('#ap-garage'));
-    else if (gview === 'setup' && G.driver.has_car) { closeGarageView(); paintSetup(); } else paintCar();
+    else paintCar();
   }
 
   function leaveEdit() { editFrom = null; staffTab = 'team'; pview = 'list'; go('driver'); }
@@ -1371,7 +1365,7 @@
           <button class="ap-btn ap-sm" data-replace-part="${k}" ${G.career.active_session ? 'disabled' : ''}>${esc(_t('ap_replace_btn'))}<small>${G.warehouse.parts.filter(u => u.part === k).length} ${esc(_t('ap_in_warehouse'))}</small></button>
         </div></div>`;
     }).join('');
-    render(host, `${rosterBack('cars')}${pageHeading('ap_tab_garage', 'garage')}<div class="ap-garage ap-garage-one">
+    render(host, `${pageHeading('ap_tab_garage', 'garage')}${rosterBack('cars')}<div class="ap-garage ap-garage-one">
       <div class="ap-col"><div class="ap-card"><div class="ap-bar"><h2>${esc(_t('ap_car_title'))}</h2><button class="ap-btn ap-sm ap-ghost" data-edit-livery ${G.career.active_session?'disabled':''}>${esc(_t('ap_livery_title'))}</button></div><div class="ap-car-preview" aria-label="${esc(_t('ap_car_title'))}" aria-busy="true"><div class="ap-car-loading" role="status">${esc(_t('ap_car_loading'))}</div></div>
         <div class="ap-hint">${esc(_t('ap_parts_hint'))}</div>${assignmentCard()}</div>
         <div class="ap-card"><h3>${esc(_t('ap_parts'))}</h3><div class="ap-equipment">${rows}</div></div></div></div>`);
@@ -1434,7 +1428,7 @@
     const r = await api('/runs?track=' + encodeURIComponent(curTrack));
     history = r.ok ? r.d.runs : [];
     if (r.ok) { const t = tinfo(); t.bests = r.d.bests; }
-    if (screen === 'garage' && gview === 'setup') { paintReco(); paintHistory(); }
+    if (screen === 'setup') { paintReco(); paintHistory(); }
   }
 
   // plus / minus beside a setup slider: one step of the slider per press
@@ -1446,8 +1440,23 @@
     }));
   }
 
+  async function openSetup(track, from, target) {
+    const visit = ++navigation;
+    await loadForecast(track, visit);
+    if (visit !== navigation) return;
+    curTrack = track;
+    setupPage = 'cars';
+    setupFrom = from;
+    if (from === 'team') markedCars = teamRoster().cars.map(car => car.id);
+    histTrack = '';
+    screenCache.delete('setup');
+    const opened = go('setup', target);
+    $('#ap-setup').scrollTop = 0;
+    return opened;
+  }
+
   function paintSetup() {
-    const host = $('#ap-garage');
+    const host = $('#ap-setup');
     const t = tinfo(), c = cond(cfg.hour), S = setup(), locked=!!G.division?.locked_setup;
     const rec = recShown(c);
     const groups = GROUPS.map(gr => {
@@ -1479,8 +1488,8 @@
         paintAdvice(host);
         queueSetupSave(curTrack, cur);
       }));
-      on($('#ap-back', host), 'click', () => { setupPage = 'cars'; paintGarage(); host.scrollTop = 0; });
-      on($('#ap-reset', host), 'click', () => { const cur = setup(); G.defs.forEach(d => { cur[d.key] = d.def; }); queueSetupSave(curTrack, cur); flushSetup(); paintGarage(); });
+      on($('#ap-back', host), 'click', () => { setupPage = 'cars'; paintSetup(); host.scrollTop = 0; });
+      on($('#ap-reset', host), 'click', () => { const cur = setup(); G.defs.forEach(d => { cur[d.key] = d.def; }); queueSetupSave(curTrack, cur); flushSetup(); paintSetup(); });
       paintCarTyres(host);
       loadAna().then(() => { if (host.isConnected) paintAdvice(host); });
       return;
@@ -1494,7 +1503,7 @@
           <div class="ap-card" id="ap-hist" data-ui-preserve></div>
           ${multi ? boardHtml() : ''}
         </div></div>`);
-      on($('#ap-back', host), 'click', () => { setupPage = 'cars'; paintGarage(); host.scrollTop = 0; });
+      on($('#ap-back', host), 'click', () => { setupPage = 'cars'; paintSetup(); host.scrollTop = 0; });
       paintReco(); paintHistory(); loadHistory();
       return;
     }
@@ -1505,7 +1514,7 @@
         <div class="ap-card" id="ap-sess" data-ui-preserve></div>
         ${multi ? boardHtml() : ''}
       </div></div>`);
-    on($('#ap-back', host), 'click', () => { gview = 'cars'; setupPage = 'cars'; screenCache.delete('garage'); go(setupFrom); });
+    on($('#ap-back', host), 'click', () => go(setupFrom));
     paintSession();
   }
 
@@ -1564,7 +1573,7 @@
     render(box, html);
     on(box.querySelector('[data-reco-use]'), 'click', () => {
       setups[curTrack] = Object.assign({}, a.setup);
-      queueSetupSave(curTrack, setups[curTrack]); flushSetup(); paintGarage();
+      queueSetupSave(curTrack, setups[curTrack]); flushSetup(); paintSetup();
     });
   }
 
@@ -1602,7 +1611,6 @@
     const b=tinfo().bests||{};
     return `<div class="ap-track-sum"><div class="ap-cond"><div><span>${esc(_t('ap_track_record'))}</span><b>${lapStr(b.record)}${b.record_by&&b.record_by.who?' · '+esc(b.record_by.who):''}</b></div></div></div>`;
   }
-
   function paintSession(light) {
     const box=$('#ap-sess');if(!box)return;
     const career=G.career,c=cond(cfg.hour);
@@ -1621,8 +1629,10 @@
     const free=curTrack==='own';
     const outlook=simMod&&FX?`<h3 data-practice-weather>${esc(_t('ap_wx_next_hour'))}</h3>${FX.wxShortOn(wxH())?wxStepsHtml(wxOutlook(simMod,G.forecast,nowFrac()),nowFrac()):''}<p class="ap-hint">${esc(wxAheadText(simMod,G.forecast,nowFrac(),wxOutlook(simMod,G.forecast,nowFrac()),60))}</p>`:'';
     render(box, `<h2>🧪 ${esc(_t('ap_practice'))}</h2><p class="ap-hint">${esc(_t('ap_test_description'))}</p>
-      ${carsOverviewHtml(live)}${trackSummaryHtml()}
-      <h3 id="ap-laps-heading">${esc(_t('ap_laps'))} · <b id="ap-laps-v">${sessLaps()}</b></h3>${multi ? `<input type="range" id="ap-laps" aria-labelledby="ap-laps-heading" min="${G.laps.min}" max="${G.laps.max}" step="1" value="${cfg.laps}" ${canChange()?'':'disabled'}>` : '<p class="ap-hint" data-practice-starts></p>'}<h3>${esc(_t('ap_time'))}</h3><div class="ap-hours">${hours}</div>${outlook}<div class="ap-hint">${esc(G.live ? _t('ap_live_weather', { place: trackName(curTrack) }) : _t('ap_sim_weather'))} ${esc(_t('ap_test_now_hint'))}</div>
+      ${allowance ? startMeter('practice', allowance) : ''}
+      ${carsOverviewHtml(live)}
+      ${trackSummaryHtml()}
+      <h3 id="ap-laps-heading">${esc(_t('ap_laps'))} · <b id="ap-laps-v">${sessLaps()}</b></h3>${multi ? `<input type="range" id="ap-laps" aria-labelledby="ap-laps-heading" min="${G.laps.min}" max="${G.laps.max}" step="1" value="${cfg.laps}" ${canChange()?'':'disabled'}>` : ''}<h3>${esc(_t('ap_time'))}</h3><div class="ap-hours">${hours}</div>${outlook}<div class="ap-hint">${esc(G.live ? _t('ap_live_weather', { place: trackName(curTrack) }) : _t('ap_sim_weather'))} ${esc(_t('ap_test_now_hint'))}</div>
       <div class="ap-cond"><div><span>${esc(_t('ap_air'))}</span><b>${c.air.toFixed(0)}°C</b></div><div><span>${esc(_t('ap_asphalt'))}</span><b>${c.track.toFixed(0)}°C</b></div><div><span>${esc(_t('ap_water'))}</span><b>${c.water>.02?c.water.toFixed(1)+' mm':esc(_t('ap_dry'))}</b></div><div><span>${esc(_t('ap_rubber'))}</span><b>${(c.rubber*100).toFixed(1)}%</b></div></div>
       <div class="ap-tip">${esc(_t(tipKey(c)))}</div>
       ${tyreHint}<button class="ap-btn ap-sm ap-ghost" data-open-warehouse>${esc(_t('ap_wh_open'))}</button>
@@ -1631,7 +1641,21 @@
       <button class="ap-btn ap-go" id="ap-send" data-ready="${canStart?'1':'0'}" ${canStart&&allowance?.remaining!==0?'':'disabled'}>${esc(_t(ids.length>1?'ap_send_cars':'ap_send'))}</button>
       ${!d.has_driver?`<p class="ap-warn">${esc(_t('ap_need_driver'))}</p>`:''}${activeRunPanel()}
       ${!okMoney?`<p class="ap-warn">${esc(_t('ap_no_budget'))}</p>`:''}`);
-    const openCarPage=async(id,page)=>{if(!markedCars)markedCars=markedIds();const host=$('#ap-garage');if(id!==teamRoster().active_car){const r=await openCar(id);if(!r)return;setups={};weekendSet=null;weekendSet2=null;adopt(r.d);paintStatus();}setupPage=page;statsCar=id;paintGarage();host.scrollTop=0;};
+    const openCarPage = async (id, page) => {
+      const visit = navigation;
+      if (!markedCars) markedCars = markedIds();
+      if (id !== teamRoster().active_car) {
+        const r = await openCar(id);
+        if (!r) return;
+        setups = {}; weekendSet = null; weekendSet2 = null;
+        adopt(r.d); paintStatus();
+      }
+      if (visit !== navigation) return;
+      setupPage = page;
+      statsCar = id;
+      paintSetup();
+      $('#ap-setup').scrollTop = 0;
+    };
     box.querySelectorAll('[data-test-car]').forEach(b=>b.onclick=()=>{b.disabled=true;openCarPage(b.dataset.testCar,'car').finally(()=>{if(b.isConnected)b.disabled=false;});});
     box.querySelectorAll('[data-car-stats]').forEach(b=>b.onclick=()=>{b.disabled=true;openCarPage(b.dataset.carStats,'stats').finally(()=>{if(b.isConnected)b.disabled=false;});});
     box.querySelectorAll('[data-mark-car]').forEach(b=>on(b, 'change',()=>{const id=b.dataset.markCar,now=markedIds();markedCars=now.includes(id)?now.filter(x=>x!==id):[...now,id];paintSession();}));
@@ -1668,7 +1692,7 @@
       : `<div class="ap-hint">${esc(_t('ap_no_runs'))}</div>`));
     box.querySelectorAll('[data-use]').forEach(b => on(b, 'click', () => {
       const r = history[+b.dataset.use]; setups[curTrack] = Object.assign({}, r.setup);
-      api('/setup', { track: curTrack, setup: setups[curTrack] }); paintGarage();
+      api('/setup', { track: curTrack, setup: setups[curTrack] }); paintSetup();
     }));
   }
 
@@ -1712,7 +1736,7 @@
         <div class="ap-train-b"><b>${esc(_t('ap_tr_' + g))}</b><p>${esc(_t('ap_trd_' + g))}</p>
         <div class="ap-hint"></div><div class="ap-tags">${GAMESKILLS[g].map(k => `<span>${esc(_t('ap_k_' + k))}</span>`).join('')}</div></div>
         <button class="ap-btn ap-sm" data-g="${g}" ${d.energy >= G.costs.train_energy && !G.career.active_session && G.training_hall?.remaining ? '' : 'disabled'}>${esc(_t('ap_train'))}<small>⚡ ${G.costs.train_energy}%</small></button></div>`).join('');
-    render(host, `${rosterBack('pilots')}${pageHeading('ap_tab_driver', 'pilot')}${trainingHall()}<div class="ap-driverpg">
+    render(host, `${pageHeading('ap_tab_driver', 'pilot')}${rosterBack('pilots')}${trainingHall()}<div class="ap-driverpg">
       <div class="ap-col"><div class="ap-card">
         <div class="ap-bar"><h2>${esc(_t('ap_tab_driver'))}</h2></div>
         <div class="ap-who"><div class="ap-avatar">${menuArt('helmet')}</div><div>
@@ -1983,7 +2007,7 @@
       ${s.results.length?`<div class="ap-card"><h2>${esc(_t('ap_race_history'))}</h2>${s.results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.round}))} · ${r.points} ${esc(_t('ap_points'))} · ${money(r.prize)}</summary><div class="ap-scroll"><table class="ap-table">${r.classification.map(c=>`<tr class="${isMine(c.id)?'best':''}"><td>${c.position}</td><td>${esc(personName(c))}</td><td>${c.dnf?'DNF':lapStr(c.time)}</td><td>${c.points}</td></tr>`).join('')}</table></div></details>`).join('')}</div>`:''}
       </div></div>`);
     bindResume(host);
-    on(host.querySelector('[data-weekend-setup]'), 'click',async()=>{curTrack=roundTrack(s);gview='setup';setupPage='cars';setupFrom='division';screenCache.delete('garage');await loadForecast(curTrack);go('garage');});
+    on(host.querySelector('[data-weekend-setup]'), 'click', () => openSetup(roundTrack(s), 'division'));
 
     host.querySelectorAll('[data-wset]').forEach(b=>b.onclick=()=>{weekendSet=b.dataset.wset;paintDivision();});
     host.querySelectorAll('[data-wset2]').forEach(b=>b.onclick=()=>{weekendSet2=b.dataset.wset2;paintDivision();});
@@ -2093,7 +2117,7 @@
       shortcut.title=label;
       shortcut.setAttribute('aria-label',label);
     }
-    if (['team', 'driver', 'hall'].includes(screen)) {
+    if (['team', 'driver', 'hall', 'setup'].includes(screen)) {
       const host = $('#ap-' + screen);
       host.querySelectorAll('[data-hall-count]').forEach(n => n.textContent = h.value);
       host.querySelectorAll('[data-hall-status]').forEach(n => n.textContent = h.text);
@@ -2301,6 +2325,8 @@
       try{
         const M=await loadMods();track=useTrack(msg.track);if(!track)throw new Error('track');
         divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist'))},t:_t,money,time:lapStr,personName,recordDates,recordTrackName:trackName(msg.track),RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,enabled:sndOn,changed:value=>{sndOn=value;}},
+          confirmRetire:()=>confirmGame(_t('ap_pit_retire_confirm')),
+          sendRetire:async command=>(await api('/race/retire',{session:msg.session, ...command})).ok,
           sendPit:command=>new Promise(resolve=>{pitAck=resolve;send({type:'ap_pit',compound:command.compound,set:command.set,at:command.t,wing:command.wing===true,wing_unit:command.wing_unit,service:command.service,pass:command.pass===true,car:command.car||'player'});}),
           saveProgress:kart?null:value=>send({type:'ap_progress',session:msg.session,progress:{t:value,pbt:value,armed:false,inputs:[]}}),
           onFinish:async report=>{
@@ -2358,7 +2384,10 @@
       sec: { personal: (m.msg.sectors.personal || [null, null, null]).slice(), record: (m.msg.sectors.record || [null, null, null]).slice(), run: [null, null, null], shown: 0 }, savedInputs: m.run.inputs.length }));
     carIdx = 0; run = cars[0].run; secColors = cars[0].secColors; sec = cars[0].sec;
     const saved = mates[0].saved;
-    pb = { t: saved ? Math.min(saved.pbt || 0, ...cars.map(c => Math.max(0, (c.run.frames.length / c.run.FRAME - 1) / 30))) : 0, speed: 1, playing: true, sent: false, skip: false, msg, lightsOut: run.lightsOut, wxAt: 0 };
+    const active = cars.filter(c => !c.run.done);
+    const recorded = (active.length ? active : cars).map(c => availOf(c.run));
+    const playable = active.length ? Math.min(...recorded) : Math.max(...recorded);
+    pb = { t: saved ? Math.min(saved.pbt || 0, playable) : 0, speed: 1, playing: true, sent: false, skip: false, msg, lightsOut: run.lightsOut, wxAt: 0 };
     saveAt = 0; savedInputs = cars.reduce((n, c) => n + c.run.inputs.length, 0);
     pitModal = false; tyreWait = false; summary = null;
     buildTrackScreen();
@@ -2399,6 +2428,10 @@
     if (view) view.resize();
   }
 
+  function isPracticeSession(msg) {
+    return msg.kind === 'practice' || /^fp[123]$/.test(msg.weekend?.phase);
+  }
+
   function buildTrackScreen() {
     const host = $('#ap-track'), M = mods;
     host.innerHTML = `
@@ -2413,7 +2446,7 @@
           </div>
           <div class="ap-hud-t"><div id="h-lap" class="ap-laptxt"></div><div id="h-session-clock" class="ap-session-clock"></div><div id="h-time" class="ap-laptime">0:00.000</div>
             <div class="ap-sectors" id="h-secs"><div id="hs0"><small>S1</small><b>–</b><em></em></div><div id="hs1"><small>S2</small><b>–</b><em></em></div><div id="hs2"><small>S3</small><b>–</b><em></em></div></div>
-            <div id="h-last" class="ap-hint"></div></div>
+            ${isPracticeSession(pb.msg) ? '' : '<div id="h-last" class="ap-hint"></div>'}</div>
           <div class="ap-hud-r"><canvas id="h-map" width="170" height="120"></canvas>${M.DIVISION.trackRecordButton(_t, lapStr, pb.msg.track_records?.time)}
             <div class="ap-gauges"><div title="${esc(_t('ap_hud_fuel'))}">⛽ <b id="h-fuel"></b></div><div title="${esc(_t('ap_hud_ers'))}">🔋 <b id="h-ers"></b></div><div id="h-wx"></div></div></div>
           <div class="ap-lights" id="h-lights" hidden></div>
@@ -2539,7 +2572,8 @@
     r.advance(8, pb.skip ? undefined : pb.t + LEAD * Math.max(1, pb.speed / 2));
   }
   const allRuns = () => (cars.length ? cars.map(c => c.run) : [run]);
-  const availOf = r => Math.max(0, (r.frames.length / r.FRAME - 1) / 30);       // seconds recorded so far
+  // The final timing event can fall between the last sampled frame and the finish line.
+  const availOf = r => Math.max(0, (r.frames.length / r.FRAME - 1) / 30, r.done ? r.finishT ?? 0 : 0);
   // a car that has taken the chequered flag leaves the track a moment later instead of standing on the line
   const finished = r => !!r && r.done && pb.t > availOf(r) + 1.2;
   function feedSim() {
@@ -2557,9 +2591,9 @@
   function switchCar(i) {
     if (!cars.length || i === carIdx || pitModal || !cars[i]) return;
     const c = cars[carIdx];
-    c.sec = sec; c.secColors = secColors; c.secHold = pb._secHold;
+    c.sec = sec; c.secColors = secColors;
     carIdx = i; const n = cars[i];
-    run = n.run; pb.msg = n.msg; sec = n.sec; secColors = n.secColors; pb._secHold = n.secHold;
+    run = n.run; pb.msg = n.msg; sec = n.sec; secColors = n.secColors;
     hud._n = -1; const order = $('#h-order'); if (order) order._timingTick = -1;
     view.setRun(run.frames); view.setEvents(run.events); view.setCompound(compoundAt(n, pb.t)); view.setLivery(pb.msg.livery);
     view.removeGhost('mate');
@@ -2575,10 +2609,10 @@
   // ── playback ──
   let saveAt = 0, savedInputs = 0;
   // the server keeps how far the session got and what was decided, for a reload
-  function saveProgress() {
-    if (!cars.length || cars.every(c => c.run.done) || pb.sent || !pb.msg?.session) return;
+  function saveProgress(force = false) {
+    if (!cars.length || (!force && cars.every(c => c.run.done)) || pb.sent || !pb.msg?.session) return;
     const now = performance.now(), count = cars.reduce((n, c) => n + c.run.inputs.length, 0);
-    if (now - saveAt < 3000 && count === savedInputs) return;
+    if (!force && now - saveAt < 3000 && count === savedInputs) return;
     saveAt = now; savedInputs = count;
     const lead = cars[0].run, progress = { t: lead.t, pbt: pb.t, armed: !!lead.pitRequest, pass: lead.pitRequest === 'pass', inputs: lead.inputs };
     if (cars.length > 1) progress.cars = { [cars[1].key]: { t: cars[1].run.t, armed: !!cars[1].run.pitRequest, pass: cars[1].run.pitRequest === 'pass', inputs: cars[1].run.inputs } };
@@ -2616,9 +2650,9 @@
     if (served && !pitModal) { if (served !== run) switchCar(runs.indexOf(served)); }
     const S = view.sample(pb.t);
     if (served && !pitModal && served === run) openPit();
-    if (runs.every(r => r.done) && pb.t >= avail - 0.05 && !pb.sent) finishRun();
+    if (runs.every(r => r.done) && pb.t >= avail - 1e-6 && !pb.sent) finishRun();
     // the watched car has finished and left the track: follow the one that is still running
-    if (cars.length > 1 && finished(run) && !finished(cars[1 - carIdx].run)) switchCar(1 - carIdx);
+    if (cars.length > 1 && finished(run) && !finished(cars[1 - carIdx].run) && !mods.TIMING.heldLap(run.laps, pb.t)) switchCar(1 - carIdx);
     // the other car is a ghost on the circuit
     if (cars.length > 1) {
       const o = cars[1 - carIdx], r = o.run, n = r.frames.length / r.FRAME, a = Math.max(0, Math.min(n - 1, Math.floor(pb.t * 30))) * r.FRAME;
@@ -2711,7 +2745,7 @@
     const rank = $('#h-order [data-team-car="' + CSS.escape(String(o.key)) + '"] b')?.textContent.trim();
     who.textContent = (rank ? rank + ' ' : '') + nm; who.title = o.name || '';
     $('#h-mate-time').textContent = oLap >= 0 ? lapStr(Math.max(0, pb.t - l0)) : '–:––.–––';
-    const splits = buildSecs(mt.cells, false, mt.overallBests);
+    const splits = buildSecs(mods.TIMING.displayedSectors(mt, pb.t), false, mt);
     [...$('#h-mate-secs').children].forEach((el, k) => {
       el.className = splits[k].cls;
       el.querySelector('b').textContent = splits[k].b;
@@ -2721,12 +2755,16 @@
   const lapAtT = (r, t) => r.frames[Math.max(0, Math.min(r.frames.length / r.FRAME - 1, Math.floor(t * 30))) * r.FRAME + Math.max(0, (simMod?.FRAME_FIELDS || []).indexOf('lap'))] || 0;
   function bothTiming(t, lp) {
     const base = timingBase();
-    if (cars.length < 2) return { mine: mods.TIMING.qualifyingTiming(run, t, lp, base), mate: null };
-    const o = cars[1 - carIdx], oBase = { ...o.sec, field: pb.msg.timing_field, offset: pb.lightsOut, own: null }, oLap = lapAtT(o.run, t);
-    const alone = mods.TIMING.qualifyingTiming(run, t, lp, base), oAlone = mods.TIMING.qualifyingTiming(o.run, t, oLap, oBase);
-    return { mine: mods.TIMING.qualifyingTiming(run, t, lp, { ...base, mates: [oAlone.marks] }), mate: mods.TIMING.qualifyingTiming(o.run, t, oLap, { ...oBase, mates: [alone.marks] }) };
+    const mine = mods.TIMING.qualifyingTiming(run, t, lp, base);
+    if (cars.length < 2) return { mine, mate: null };
+    const o = cars[1 - carIdx], oLap = lapAtT(o.run, t);
+    if (isPracticeSession(pb.msg)) return { mine, mate: mods.TIMING.qualifyingTiming(o.run, t, oLap) };
+    const oBase = { ...o.sec, field: pb.msg.timing_field, offset: pb.lightsOut, own: null };
+    const mate = mods.TIMING.qualifyingTiming(o.run, t, oLap, oBase);
+    return { mine: mods.TIMING.qualifyingTiming(run, t, lp, { ...base, mates: [mate.marks] }), mate: mods.TIMING.qualifyingTiming(o.run, t, oLap, { ...oBase, mates: [mine.marks] }) };
   }
-  function timingBase() { return { ...sec, field: pb.msg.timing_field, offset: pb.lightsOut, own: ownSectors() }; }
+  function timingBase() { return isPracticeSession(pb.msg) ? {} : { ...sec, field: pb.msg.timing_field, offset: pb.lightsOut, own: ownSectors() }; }
+  const splitTime = (time, sector) => time == null ? '—' : sector === 2 ? lapStr(time) : time.toFixed(3);
 
   function hud(S) {
     const v = Math.hypot(S.u, S.v) * 3.6;
@@ -2771,54 +2809,54 @@
     $('#h-lap').textContent = (race ? '🏁 ' : '') + label + (S.pit === 1 || S.pit === 2 ? ' · 🅿' : '');
     $('#h-time').textContent = lp >= 0 ? lapStr(Math.max(0, S.t - start)) : '–:––.–––';
     const both = bothTiming(S.t, lp), timing = both.mine; mateTiming = both.mate;
+    const practice = isPracticeSession(pb.msg);
+    const showLapSplits = practice || pb.msg.kind === 'qualifying' || pb.msg.weekend?.phase === 'qualifying';
+    const sessionBest = !practice && showLapSplits ? mods.TIMING.sessionBestLap(
+      pb.msg.timing_field, S.t, pb.lightsOut, timing.bestLapData, mateTiming?.bestLapData
+    ) : null;
     Object.assign(secColors,timing.colors);
     if ((lp >= 1 || race && lp >= 0) && timing.invalid) $('#h-lap').textContent += ' · ' + _t('ap_lap_deleted');
     const deltaText = d => d == null ? '—' : (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d).toFixed(3);
-    // Cumulative from the start: the record on top (the best sectors that stood before this lap's own), our own total below with the gap to it.
     const cumStr = x => x == null ? '—' : x >= 60 ? lapStr(x) : x.toFixed(3);
-    const buildSecs = (cells, live, overallBests = timing.overallBests) => {
+    const splitsOf = (cells, result) => mods.TIMING.lapSplits(
+      cells, practice ? result.bestLapData : sessionBest, result.completed.find(l => l.n === cells[2]?.lap)?.time
+    );
+    const buildSecs = (cells, live, result = timing) => {
+      if (showLapSplits) return splitsOf(cells, result).map((split, i) => {
+        const mark = cells[i], current = live && S.sec === i && lp >= 0;
+        return {cls:'sc '+(mark ? split.color : current ? 'cur' : ''), b:splitTime(split.best, i),
+          em:mark ? mark.valid ? splitTime(split.actual, i)+' '+deltaText(split.delta) : '✖' : current ? '…' : ''};
+      });
       let refCum = 0, myCum = 0, refOk = true, myOk = true;
       return [0,1,2].map(i => {
         const mark=cells[i];
-        const ref = mark ? mark.valid ? (mark.delta == null ? mark.time : mark.time - mark.delta) : null : overallBests[i];
+        const ref = mark ? mark.valid ? (mark.delta == null ? mark.time : mark.time - mark.delta) : null : result.overallBests[i];
         refOk = refOk && ref != null; refCum += ref ?? 0;
         myOk = myOk && !!mark && mark.valid; myCum += mark?.valid ? mark.time : 0;
         return {cls:'sc '+(mark ? mark.color : live && S.sec === i && lp >= 0 ? 'cur' : ''),b:cumStr(refOk ? refCum : null),
           em:mark ? mark.valid ? myOk ? cumStr(myCum)+' '+deltaText(refOk ? myCum-refCum : null) : '✖' : '✖' : live && S.sec === i && lp >= 0 ? '…' : ''};
       });
     };
-    const secNow = buildSecs(timing.cells, true);
-    // When a lap ends its three sector cards stay for 5 seconds, then fade and the new lap's cards come in.
-    // The last sector is set at the very moment the lap changes, so the old lap's cards are rebuilt from its marks.
-    const sh=pb._secHold||(pb._secHold={lp,hold:null,fresh:0});
-    if(sh.hold&&(S.t<sh.hold.until-5.7||lp<sh.lp))sh.hold=null;
-    if(lp!==sh.lp){
-      if(lp>sh.lp&&sh.lp>=(run.race?0:1)){
-        const old=[0,1,2].map(i=>timing.marks.findLast(e=>e.lap===sh.lp&&e.sec===i)||null);
-        if(old.some(Boolean))sh.hold={arr:buildSecs(old,false),until:S.t+5};
-      }
-      sh.lp=lp;
-    }
-    if(sh.hold&&S.t>=sh.hold.until){sh.hold=null;sh.fresh=S.t+.7;}
-    const shown=sh.hold?sh.hold.arr:secNow,fading=sh.hold&&S.t>=sh.hold.until-.7,fresh=!sh.hold&&S.t<sh.fresh&&S.t>sh.fresh-.8;
+    const shownCells = mods.TIMING.displayedSectors(timing, S.t);
+    const shown = buildSecs(shownCells, shownCells === timing.cells);
     for (let i=0;i<3;i++) {
       const el=$('#hs'+i),x=shown[i];
-      el.className=x.cls+(fading?' sc-fade':fresh?' sc-fresh':'');
+      el.className=x.cls;
       el.querySelector('b').textContent=x.b;
       el.querySelector('em').textContent=x.em;
     }
     paintMateTimer(mateTiming, buildSecs);
-    const done=timing.completed.filter(l => !l.out);
-    $('#h-last').textContent='';
-    if (done.length) {
-      const lastL=done[done.length-1];
-      $('#h-last').textContent=_t('ap_last')+' '+lapStr(lastL.time)+(!lastL.valid || lastL.pit || lastL.pen ? ' ✖' : '')+(lastL.pen ? ' +'+lastL.pen+'s' : '')+(timing.bestLap != null ? ' · '+_t('ap_best')+' '+lapStr(timing.bestLap) : '');
+    const last = $('#h-last');
+    if (last) {
+      const lastL = timing.completed.findLast(l => !l.out);
+      last.textContent = lastL ? _t('ap_last')+' '+lapStr(lastL.time)+(!lastL.valid || lastL.pit || lastL.pen ? ' ✖' : '')+(lastL.pen ? ' +'+lastL.pen+'s' : '')+(!practice && timing.bestLap != null ? ' · '+_t('ap_best')+' '+lapStr(timing.bestLap) : '') : '';
     }
-    paintOrder(timing.bestLap,timing,S);
+    paintOrder(timing.bestLap,timing,S,sessionBest);
     const latest=timing.latest, bn=$('#h-banner');
     if (latest && latest.valid && S.t-latest.t < 3) {
-      bn.hidden=false; bn.className='ap-banner sec-'+latest.color;
-      bn.textContent='S'+(latest.sec+1)+'  '+secStr(latest.time)+'  '+deltaText(latest.delta);
+      const split = showLapSplits ? splitsOf(timing.cells, timing)[latest.sec] : null;
+      bn.hidden=false; bn.className='ap-banner sec-'+(split?.color || latest.color);
+      bn.textContent='S'+(latest.sec+1)+'  '+(split ? splitTime(split.actual, latest.sec) : secStr(latest.time))+'  '+deltaText(split ? split.delta : latest.delta);
     }
     const ban = $('#h-banner');
     if (latest && latest.valid && S.t-latest.t < 3) { /* the current lap's sector result */ }
@@ -2834,24 +2872,27 @@
     if (cars.length < 2) return [];
     const o = cars[1 - carIdx], t = pb.t, r = o.run;
     const clean = r.laps.filter(l => l.t0 + l.time <= t + 1e-6 && l.valid && !l.out && !l.pit && !l.pen);
-    return [{ id: o.key||'mate', name: o.name, compound: r.pits.findLast(p => p.t <= t)?.compound || o.msg.compound, status: r.done ? 'pit' : (r.frames[Math.max(0, Math.min(r.frames.length / r.FRAME - 1, Math.floor(t * 30))) * r.FRAME + Math.max(0, (simMod?.FRAME_FIELDS||[]).indexOf('lap'))] || 0) <= 0 ? 'out' : 'flying', best: clean.length ? Math.min(...clean.map(l => l.time)) : null, cells: mateTiming?.cells || [] }];
+    return [{ id: o.key||'mate', name: o.name, compound: r.pits.findLast(p => p.t <= t)?.compound || o.msg.compound, status: r.done ? 'pit' : (r.frames[Math.max(0, Math.min(r.frames.length / r.FRAME - 1, Math.floor(t * 30))) * r.FRAME + Math.max(0, (simMod?.FRAME_FIELDS||[]).indexOf('lap'))] || 0) <= 0 ? 'out' : 'flying', best: clean.length ? Math.min(...clean.map(l => l.time)) : null, cells: mateTiming ? mods.TIMING.displayedSectors(mateTiming, t) : [] }];
   }
-  function paintOrder(best,timing=null,state=null) {
+  function paintOrder(best,timing=null,state=null,sessionBest=null) {
     const host=$('#h-order'); if (!host || !pb.msg) return;
+    const cells = timing ? mods.TIMING.displayedSectors(timing, pb.t) : [];
     if(pb.msg.timing_field){
       const tick=Math.floor(pb.t*10);
       if(host._timingTick===tick&&host._timingBest===best)return;
       host._timingTick=tick;host._timingBest=best;
       host.closest('.ap-tower').classList.add('ap-session-tower');
       host.closest('.ap-view')?.classList.add('ap-rival-cards');
-      const rows=mods.TIMING.sessionClassification(pb.msg.timing_field,Math.max(0,pb.t-pb.lightsOut),cars[carIdx]?.name||G.driver.name,best,(timing?.marks||[]).map(m=>({...m,t:m.t-pb.lightsOut})),mateRows(),cars[carIdx]?.key||'player');
+      const practice=isPracticeSession(pb.msg);
+      const teamMarks = [...(timing?.marks || []), ...(mateTiming?.marks || [])].map(m => ({...m,t:m.t-pb.lightsOut}));
+      const rows=mods.TIMING.sessionClassification(pb.msg.timing_field,Math.max(0,pb.t-pb.lightsOut),cars[carIdx]?.name||G.driver.name,best,teamMarks,mateRows(),cars[carIdx]?.key||'player',practice);
       const own=rows.find(r=>r.mine),caption=$('#h-own-position');
       const delta=x=>x==null?'—':'+'+x.toFixed(3);
       caption.hidden=false;const ownText=_t('ap_position',{n:own.position,m:rows.length})+' · '+delta(own.gap);if(caption.textContent!==ownText)caption.textContent=ownText;
       const head=host.closest('.ap-tower').querySelector('.ap-tower-head span'),heading=_t('ap_best')+' / '+_t('ap_gap');if(head.textContent!==heading)head.textContent=heading;
       const ownRow=rows.find(r=>r.mine);
       const pit=run.pits.findLast(p=>p.t<=pb.t);
-      Object.assign(ownRow,{compound:pit?.compound||cars[carIdx]?.msg.compound||pb.msg.compound,status:state?.pit?'pit':state?.lap<=0?'out':'flying',cells:timing?.cells||[]});
+      Object.assign(ownRow,{compound:pit?.compound||cars[carIdx]?.msg.compound||pb.msg.compound,status:state?.pit?'pit':state?.lap<=0?'out':'flying',cells});
       const tyre=r=>`<i class="ap-tyre-badge tyre-${esc(r.compound||'M')}" title="${esc(_t('ap_c_'+(r.compound||'M')))}">${esc(r.compound||'M')}</i>`;
       const status=r=>_t('ap_status_'+(r.status||'pit'));
       const code=r=>r.status==='pit'?'P':r.status==='out'?'↗':r.status==='in'?'↘':'●';
@@ -2888,25 +2929,21 @@
         for(let i=slots.length-1;i>=0;i--){
           const slot=slots[i],r=byId.get(slot.pid);
           if(!r){slots.splice(i,1);continue;}
-          if(slot.doneAt==null&&!(r.status==='flying'&&r.lapEnd===slot.lapEnd))slot.doneAt=now;
-          if(slot.doneAt!=null&&now-slot.doneAt>=3)slots.splice(i,1);   // the last sector stays readable for a moment
+          if(now>=slot.lapEnd+mods.TIMING.SECTOR_HOLD_SECONDS)slots.splice(i,1);
         }
         if(slots.length<3){
           const taken=new Set(slots.map(x=>x.pid)),timed=rows.some(r=>!r.mine&&r.best!=null);
           rows.filter(r=>!r.mine&&r.status==='flying'&&r.lapEnd!=null&&!taken.has(r.pid))
             .sort((a,b)=>(timed?(a.best??Infinity)-(b.best??Infinity):0)||a.lapStart-b.lapStart||String(a.pid).localeCompare(String(b.pid)))
-            .slice(0,3-slots.length).forEach(r=>slots.push({pid:r.pid,lapEnd:r.lapEnd,doneAt:null}));
+            .slice(0,3-slots.length).forEach(r=>slots.push({pid:r.pid,lapEnd:r.lapEnd}));
         }
-        // Cumulative from the start, as on our own card: the rival's total to this sector and the gap to the record to the same point.
         const cumStr=x=>x==null?'—':x>=60?lapStr(x):x.toFixed(3),deltaText=d=>d==null?'—':(d>0?'+':d<0?'−':'±')+Math.abs(d).toFixed(3);
         const body=r=>{
-          let cum=0,ref=0,refOk=true;
-          const splits=[0,1,2].map(i=>{
-            const c=r.cells?.[i];
-            cum+=c?c.time:0;
-            const rec=timing.overallBests[i];refOk=refOk&&rec!=null;ref+=rec??0;
-            return {color:c?.color||'', time:c?cumStr(cum):'…', ref:cumStr(refOk?ref:null), gap:c?deltaText(refOk?cum-ref:null):''};
-          });
+          const cum=r.cells.reduce((sum,c)=>sum+(c?.time ?? 0),0);
+          const splits=mods.TIMING.lapSplits(r.cells,practice ? r.bestLapData : sessionBest,r.lapTime).map((s,i)=>({
+            color:s.color,time:splitTime(s.actual,i),ref:splitTime(s.best,i),
+            gap:r.cells[i] ? (r.cells[i].valid ? deltaText(s.delta) : '✖') : ''
+          }));
           const name=esc(personName(r));
           const shortName=esc(Array.from(String(r.name).replace(/[\u{1F1E6}-\u{1F1FF}]/gu,'').trim()).slice(0,3).join(''));
           const timerHeader=`<div class="ap-ph-who" title="${name}">${r.position??''} ${shortName}</div><div class="ap-laptime">${r.cells?.[0]?cumStr(cum):'—'}</div>`;
@@ -2920,7 +2957,7 @@
             const card=e.target.closest('.ap-rival-card:not(.leaving)');
             if(!card||innerWidth>640)return;
             const on=!card.classList.contains('open');
-            active.querySelector('.ap-rival-card.open')?.classList.remove('open');
+            active.querySelector('.ap-rival-card.open:not(.leaving)')?.classList.remove('open');
             active.closest('.ap-view').classList.remove('ap-hud-open');
             if(on)card.classList.add('open');
           });
@@ -2928,7 +2965,7 @@
         // Cards are kept per rival: a new one slides in, one that has finished its last sector stays readable, then fades out while the next ones close the gap.
         const els=active._els||(active._els=new Map()),wanted=new Set(slots.map(x=>x.pid));
         for(const [pid,el] of els) if(!wanted.has(pid)){
-          els.delete(pid);el.classList.remove('open');el.classList.add('leaving');el.addEventListener('animationend',()=>el.remove(),{once:true});setTimeout(()=>el.remove(),1200);
+          els.delete(pid);el.classList.add('leaving');el.addEventListener('animationend',()=>el.remove(),{once:true});setTimeout(()=>el.remove(),1200);
         }
         slots.forEach(x=>{
           const r=byId.get(x.pid);let el=els.get(x.pid);
@@ -2941,7 +2978,7 @@
     // Room bests belong to a player across runs, not to either car in this session.
     // Watching another car must only change the highlight, never its time or tie-break.
     const pid=pb.msg.pid, rows=multi ? board.filter(r => r.pid !== pid).map(r => ({...r,best:peers[r.pid]?.best ?? r.best})) : [];
-    rows.push({pid:cars[carIdx]?.key||'player',name:cars[carIdx]?.name || pb.msg.name || G.driver.name || _t('ap_you'),best,mine:true,cells:timing?.cells});
+    rows.push({pid:cars[carIdx]?.key||'player',name:cars[carIdx]?.name || pb.msg.name || G.driver.name || _t('ap_you'),best,mine:true,cells});
     for(const t of mateRows())rows.push({pid:t.id,name:t.name,best:t.best,teammate:true,cells:t.cells});
     rows.sort((a,b) => (a.best ?? Infinity)-(b.best ?? Infinity) || String(a.pid).localeCompare(String(b.pid)));
     host.innerHTML=rows.map((r,i) => `<div data-team-car="${esc(r.pid)}" class="ap-order-row ${r.mine ? 'mine' : ''}${r.teammate ? ' teammate' : ''}"><b>${i+1}</b><span>${esc(personName(r))}</span>${r.cells?`<span class="ap-sector-bars">${[0,1,2].map(i=>`<i class="${r.cells[i]?.color||''}"></i>`).join('')}</span>`:''}<strong>${lapStr(r.best)}</strong></div>`).join('');
@@ -3043,8 +3080,11 @@
         <div class="ap-set"><div class="ap-set-h"><label for="ap-refuel">${esc(_t('ap_refuel'))}</label><output id="ap-refuel-value"></output></div><input id="ap-refuel" type="range" min="0" max="${maxFuel}" step="1" value="${run.fuel<.1?Math.min(20,maxFuel):0}"><p class="ap-hint">${esc(_t('ap_refuel_hint'))}</p></div>
         <div class="ap-pit-cols"><div>${sl}</div><div id="ap-pit-pr" hidden>${pr}</div></div>
         <div class="ap-cost"><span id="ap-pit-info"></span><b id="ap-pit-cost"></b></div></div>
-      <button class="ap-btn ap-go" id="ap-pit-go">${esc(_t('ap_pit_release'))}</button></div>`;
+      <button class="ap-btn ap-go" id="ap-pit-go">${esc(_t('ap_pit_release'))}</button>
+      <button class="ap-btn ap-ghost ap-pit-retire" id="ap-pit-retire">${esc(_t('ap_pit_retire'))}</button></div>`;
     $('#ap-track .ap-view').appendChild(ov);
+    let deciding = false;
+    const release = $('#ap-pit-go'), retire = $('#ap-pit-retire');
     const choose = () => (weekend ? !!pset : pc !== 'keep');
     const collect = () => {
       const ch = { fuel: +$('#ap-refuel').value, swap: swapChoice() }; ov.querySelectorAll('[data-pk]').forEach(i => { ch[i.dataset.pk] = +i.value; });
@@ -3061,7 +3101,7 @@
       $('#ap-refuel-value').textContent = _t('ap_refuel_amount', { add: litres(ch.fuel), total: litres(run.fuel + ch.fuel) });
       const stillWrecked = projectedDamage(ch.swap) >= 0.85;
       $('#ap-pit-must-repair').hidden = !stillWrecked;
-      $('#ap-pit-go').disabled = run.fuel + ch.fuel <= 0 || (price > 0 && G.driver.budget < price) || stillWrecked;
+      release.disabled = deciding || run.fuel + ch.fuel <= 0 || (price > 0 && G.driver.budget < price) || stillWrecked;
       $('#ap-pit-pr').hidden = !tyres;
     };
     ov.querySelectorAll('[data-ptab]').forEach(b => b.addEventListener('click', () => { ov.querySelectorAll('[data-ptab]').forEach(x => x.classList.toggle('on', x === b)); $('#ap-pit-an').hidden = b.dataset.ptab !== 'an'; $('#ap-pit-ch').hidden = b.dataset.ptab !== 'ch'; }));
@@ -3072,20 +3112,34 @@
     $('#ap-refuel').addEventListener('input', info);
     ov.querySelectorAll('[data-swap]').forEach(i => i.addEventListener('change', info));
     info();
-    $('#ap-pit-go').addEventListener('click', async () => {
-      const ch = collect(); $('#ap-pit-go').disabled = true;
+    const closePit = () => { ov.remove(); pitModal = false; pb.playing = true; paintBox(); };
+    retire.addEventListener('click', async () => {
+      if (deciding) return;
+      deciding = retire.disabled = release.disabled = true;
+      const confirmed = await confirmGame(_t('ap_pit_retire_confirm'));
+      if (!ov.isConnected) return;
+      if (!confirmed) { deciding = retire.disabled = false; info(); return; }
+      run.service({retire:true});
+      saveProgress(true);
+      closePit();
+      const next = cars.findIndex(c => !c.run.done);
+      if (next !== -1) switchCar(next);
+    });
+    release.addEventListener('click', async () => {
+      if (deciding) return;
+      const ch = collect(); deciding = retire.disabled = release.disabled = true;
       if (choose() || ch.fuel > 0 || Object.keys(ch.swap).length) {
         tyreWait = true;
         const ack = new Promise(res => { pitAck = res; });
         send({type:'ap_pit', compound: choose() ? ch.compound : null, set: ch.set ? ch.set.id : undefined, fuel: ch.fuel, swap: Object.keys(ch.swap).length ? ch.swap : undefined, car: cars[carIdx]?.key });
         const ok = await ack;
         tyreWait = false;
-        if (!ok) { notifyGame(_t('ap_no_budget')); $('#ap-pit-go').disabled = false; return; }
+        if (!ok) { notifyGame(_t('ap_no_budget')); deciding = retire.disabled = false; info(); return; }
         if (ch.set) { pb.msg.mounted = [...(pb.msg.mounted || []), ch.set.id]; }
         if (pb.lastAck?.swap) { ch.swap = pb.lastAck.swap; ch.mods = pb.lastAck.mods; }
       }
       run.service(ch);
-      ov.remove(); pitModal = false; pb.playing = true; paintBox();
+      closePit();
     });
   }
   let pitAck = null;
@@ -3105,6 +3159,9 @@
   function finishRun() {
     if (pb.sent) return;
     pb.sent = true;
+    if (allRuns().some(r => mods.TIMING.heldLap(r.laps, pb.t))) {
+      pb.summaryAt = performance.now() + mods.TIMING.SECTOR_HOLD_SECONDS * 1000;
+    }
     sndStop();
     // fuel burnt per lap on laps without a stop (the outlap excluded), so the team can advise the fuel to load next time
     const fuelPerLap = r => { const used = []; r.laps.forEach((l, i) => { const p = r.laps[i - 1]; if (i >= 1 && p && !l.pit && !p.pit && p.fuel > l.fuel) used.push(p.fuel - l.fuel); }); return used.length ? +(used.reduce((x, y) => x + y, 0) / used.length).toFixed(3) : 0; };
@@ -3134,7 +3191,12 @@
       drawChart(ov.querySelector('#ap-chart'), cars[i]?.run || run);
     };
     show(selected);
-    host.querySelector('.ap-view').appendChild(ov);
+    const playback = pb, trackView = host.querySelector('.ap-view');
+    const open = () => {
+      if (summary === msg && pb === playback && trackView?.isConnected) trackView.appendChild(ov);
+    };
+    const wait = (pb.summaryAt ?? 0) - performance.now();
+    if (wait > 0) setTimeout(open, wait); else open();
     ov.addEventListener('click', e => {
       const pick = e.target.closest('[data-summary-car]');
       if (pick && ov.contains(pick)) { show(+pick.dataset.summaryCar); return; }
@@ -3167,9 +3229,10 @@
     const m = selected === 1 && result.other
       ? { ...result, ...result.other, qualification: result.other.qualification || null }
       : { ...result, cost: result.other ? result.cost - (result.other.cost || 0) : result.cost };
-    const reference = entry?.msg || pb.msg, personal = entry?.sec?.personal;
-    const own = reference?.kind === 'practice' && !reference.weekend && personal?.some(x => x > 0) ? personal : null;
-    const race = m.kind === 'race',q=m.qualification,fin=mods.TIMING.finalSectorColours(m.laps,reference?.timing_field,own);
+    const reference = entry?.msg || pb.msg;
+    const practice = isPracticeSession(reference);
+    const teammate = !practice && result.other ? (selected === 1 ? result.laps : result.other.laps) : [];
+    const race = m.kind === 'race',q=m.qualification,fin=mods.TIMING.finalSectorColours(m.laps,practice ? null : reference?.timing_field,null,teammate);
     const rows = m.laps.map((l, i) => {
       const cells = l.sectors.map((s, n) => `<span class="ap-sc ${fin[i + ':' + n] || ''}">${secStr(s)}</span>`).join('');
       return `<tr class="${l.valid ? (m.best && l.time === m.best.time ? 'best' : '') : 'inv'}"><td>${l.out ? _t('ap_out') : race ? i + 1 : i}</td><td>${lapStr(l.time)}${!l.valid && !l.out ? ' <small class="ap-lap-deleted">'+esc(_t('ap_invalid'))+'</small>' : ''}${l.pen ? ` <small>+${l.pen}s</small>` : ''}${l.pit ? ' 🅿' : ''}</td>
@@ -3187,7 +3250,7 @@
          <div class="ap-big"><small>${esc(_t('ap_points'))}</small><b>${m.best ? m.best.points : 0}</b></div>`;
     return `<div class="ap-sum-in">
       <h2>${m.weekend ? esc(_t('ap_round',{n:m.weekend.round}))+' · '+esc(_t('ap_phase_'+m.weekend.phase))+' · ' : ''}${q ? '⏱ '+esc(_t('ap_qual_result')) : race ? '🏁 ' + esc(_t('ap_race_result')) : '🧪 ' + esc(_t('ap_result'))}</h2>
-      ${m.dnf ? `<div class="ap-dnfbar">${esc(m.dnf === 'fuel' ? _t('ap_dnf_fuel') : m.dnf === 'crash' ? _t('ap_dnf_crash') : m.dnf === 'recovery' ? _t('ap_dnf_recovery') : _t('ap_dnf_failure', { part: _t('ap_part_' + (m.failed || 'engine')) }))}</div>` : ''}
+      ${m.dnf ? `<div class="ap-dnfbar">${esc(m.dnf === 'failure' ? _t('ap_dnf_failure', { part: _t('ap_part_' + (m.failed || 'engine')) }) : _t('ap_dnf_' + m.dnf))}</div>` : ''}
       ${q ? `<p class="ap-hint">${esc(_t('ap_qual_result_hint'))}</p><p class="ap-hint">${esc(m.career?.licensed ? _t('ap_license_ready') : _t('ap_license_progress',{n:m.career?.qualifications || 0,s:m.career?.silver_sessions ? 1 : 0}))}</p>` : ''}
       ${m.cheat ? `<div class="ap-dnfbar">${esc(_t('ap_cheat'))}</div>` : ''}
       <div class="ap-sum-top">${top}<div class="ap-big"><small>${esc(_t('ap_spent_h'))}</small><b class="ap-bad">−${money(m.cost)}</b></div></div>
@@ -3249,8 +3312,8 @@
   }
 
   // ── messages from the room (registered at load time) ──
-  mp.on('ap_cfg', m => { cfg.laps = m.cfg.laps; cfg.hour = m.cfg.hour; cfg.hourSet = true; multi = !!m.multi; board = m.board || []; if (root && screen === 'garage' && gview === 'setup' && G && !over) paintSession(); });
-  mp.on('ap_board', m => { board = m.board || []; if (root && screen === 'garage' && gview === 'setup' && multi && G && !over) paintGarage(); });
+  mp.on('ap_cfg', m => { cfg.laps = m.cfg.laps; cfg.hour = m.cfg.hour; cfg.hourSet = true; multi = !!m.multi; board = m.board || []; if (root && screen === 'setup' && G && !over) paintSession(); });
+  mp.on('ap_board', m => { board = m.board || []; if (root && screen === 'setup' && multi && G && !over) paintSetup(); });
   mp.on('ap_career_reset', async () => {
     nameIdentities.clear();
     if(divisionPlayback){divisionPlayback.destroy();divisionPlayback=null;}
@@ -3261,7 +3324,7 @@
     await load();
   });
   mp.on('ap_go',async m => { await namesReady; receiveGo(displayNames(m)); });
-  mp.on('ap_err', async m => { clearTimeout(resumeTimer);resumeBusy=false;busy = false; notifyGame(careerError(m.code)); await load2();if(screen==='division')paintDivision();if(screen==='team')paintTeam(); if (screen === 'garage') paintGarage(); });
+  mp.on('ap_err', async m => { clearTimeout(resumeTimer);resumeBusy=false;busy = false; notifyGame(careerError(m.code)); await load2();if(screen==='division')paintDivision();if(screen==='team')paintTeam();if(screen==='setup')paintSetup();if(screen==='garage')paintGarage(); });
   mp.on('ap_pit_ok', m => { if (m.budget != null && G) { G.driver.budget = m.budget; paintStatus(); } if (pitAck) { pb.lastAck = m; pitAck(!!m.ok); pitAck = null; } });
   mp.on('ap_summary', m => { if (root) onSummary(displayNames(m)); });
   mp.on('ap_pos', m => {

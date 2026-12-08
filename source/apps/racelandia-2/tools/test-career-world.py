@@ -391,6 +391,31 @@ with tempfile.TemporaryDirectory() as tmp:
     c.close()
     print('PASS solo kart, 5 laps, skill gains, allowance and idempotent finish',flush=True)
 
+    payload,error=d.start_kart('kart','bg')
+    assert not error, error
+    session = payload['session']
+    race = d.race_engine.Race(payload['race_config'])
+    pilot = selected['id']
+    while race.by_id[pilot]['laps'] < 1 and not race.done:
+        race.step()
+    at = round(race.t + .1, 1)
+    assert not d.race_retire_command('kart', session, at, 'unknown')
+    assert d.race_retire_command('kart', session, at, pilot)
+    assert d.race_retire_command('kart', session, at, pilot)
+    assert not d.race_retire_command('kart', session, at + 1, pilot)
+    commands = d.kart_session('kart')['race_commands']
+    assert commands == [dict(t=at, car=pilot, retire=True)]
+    result = d.race_engine.simulate_python(payload['race_config'], commands)
+    assert result['classification'][0]['dnf'] == 'retired'
+    assert result['classification'][0]['laps'] == 1
+    c = d._connect()
+    with c:
+        c.execute('UPDATE career_session SET started=started-10000 WHERE id=?', (session,))
+    c.close()
+    output,error = d.finish_kart('kart', session, result, 'bg')
+    assert not error and output['classification'][0]['laps'] == 1
+    print('PASS kart retirement survives a reload and settles completed laps', flush=True)
+
     pid = 'upgraded-team'
     saved = d.get_driver(pid, 'Manager', 'bg', 'Europe/Sofia')
     drivers = settle_starting_auction(d, saved)

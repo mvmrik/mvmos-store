@@ -285,6 +285,7 @@ function mount(host,options={}){
   if(!st.premium&&window.mvmOS?.premiumGate)window.mvmOS.premiumGate(label,t('aiPremiumNeeded'));
   input.onchange=()=>run(async()=>{try{await api('/translation','PUT',{enabled:input.checked},true);box.querySelector('.mp-error').textContent='';await refresh()}catch(e){input.checked=!input.checked;box.querySelector('.mp-error').textContent=e.message}});
  }
+ const annotationOption=()=>`<label class="mp-check wide"><input type="checkbox" name="strip_annotations" checked><span>${esc(t('aiStripAnnotations'))}</span></label>`;
  async function translateDialog(){
   const i=s.current;if(!i)return;const adm=!!options.desktop,call=(path,method,body)=>api(path,method,body,adm);
   const server=(await call('/media/'+i.id+'/translate/sources','GET')).sources.filter(x=>!x.unsupported);
@@ -295,9 +296,12 @@ function mount(host,options={}){
   const two=c=>({eng:'en',bul:'bg',fre:'fr',fra:'fr',ger:'de',deu:'de',spa:'es',jpn:'ja',por:'pt',rus:'ru',chi:'zh',zho:'zh'}[c]||String(c).slice(0,2).toLowerCase());
   const target=l=>{const from=two(list[0].language);return (s.languages||[]).find(x=>x===lang&&two(x)!==from)||(s.languages||[]).find(x=>two(x)!==from)||lang};
   const name=x=>`${x.kind==='embedded'?t('aiEmbedded')+' · ':''}${x.title} · ${languageName(x.language)}`;
-  const box=dialog(t('aiTranslateTitle'),`<form class="mp-form"><label>${esc(t('aiFrom'))}<select name="source">${list.map(x=>`<option value="${esc(x.id)}">${esc(name(x))}</option>`).join('')}</select></label><label>${esc(t('aiTo'))}<select name="language">${(s.languages||[]).map(l=>`<option value="${l}" ${l===target()?'selected':''}>${esc(languageName(l))}</option>`).join('')}</select></label><p class="mp-muted wide" data-quote role="status"></p><p class="mp-muted wide">${esc(t('aiNote'))}</p><progress max="100" value="0" hidden class="wide"></progress><p class="mp-error wide" role="alert"></p><div class="mp-actions wide"><button class="mp-btn primary" type="submit" data-go disabled>${esc(t('aiStart'))}</button><button class="mp-btn" type="button" data-stop hidden>${esc(t('aiStop'))}</button></div></form>`);
+  const box=dialog(t('aiTranslateTitle'),`<form class="mp-form"><label>${esc(t('aiFrom'))}<select name="source">${list.map(x=>`<option value="${esc(x.id)}">${esc(name(x))}</option>`).join('')}</select></label><label>${esc(t('aiTo'))}<select name="language">${(s.languages||[]).map(l=>`<option value="${l}" ${l===target()?'selected':''}>${esc(languageName(l))}</option>`).join('')}</select></label>${annotationOption()}<p class="mp-muted wide" data-quote role="status"></p><p class="mp-muted wide">${esc(t('aiNote'))}</p><progress max="100" value="0" hidden class="wide"></progress><p class="mp-error wide" role="alert"></p><div class="mp-actions wide"><button class="mp-btn primary" type="submit" data-go disabled>${esc(t('aiStart'))}</button><button class="mp-btn" type="button" data-stop hidden>${esc(t('aiStop'))}</button></div></form>`);
   const form=box.querySelector('form'),quote=box.querySelector('[data-quote]'),go=box.querySelector('[data-go]'),stop=box.querySelector('[data-stop]'),bar=box.querySelector('progress'),err=box.querySelector('.mp-error');
-  let job='',gen=0,resolved='',reading=null;const body=()=>({source:resolved||form.elements.source.value,language:form.elements.language.value});
+  const {source,language,strip_annotations:stripAnnotations}=form.elements;
+  let job='',gen=0,resolved='',reading=null;
+  const body=()=>({source:resolved||source.value,language:language.value,strip_annotations:stripAnnotations.checked});
+  const lockOptions=locked=>{source.disabled=language.disabled=stripAnnotations.disabled=locked};
   const fill=(text,n)=>Object.entries(n).reduce((a,[k,v])=>a.replace('{'+k+'}',v),text);
   async function price(){
    const g=++gen;go.disabled=true;err.textContent='';quote.textContent='…';
@@ -308,7 +312,8 @@ function mount(host,options={}){
     else{const enough=q.balance>=q.total;quote.textContent=lines+' · '+fill(t('aiPrice'),{total:q.total,each:q.price_each,balance:q.balance});go.disabled=!enough;if(!enough)err.textContent=t('noCredits')}
    }catch(e){if(g===gen){quote.textContent='';err.textContent=e.message}}
   }
-  form.elements.source.onchange=form.elements.language.onchange=price;price();
+  source.onchange=()=>{resolved='';price()};
+  language.onchange=stripAnnotations.onchange=price;price();
   async function poll(){
    while(!s.dead&&modal===box.closest('.mp-modal')){
     await new Promise(r=>setTimeout(r,1500));
@@ -337,12 +342,12 @@ function mount(host,options={}){
     resolved=(await call('/media/'+i.id+'/translate/cues','POST',{number:pick.number,title:pick.title,language:pick.language,cues})).id;
    }finally{reading=null;stop.hidden=true;bar.hidden=true}
   }
-  form.onsubmit=e=>{e.preventDefault();run(async()=>{err.textContent='';go.disabled=true;form.elements.source.disabled=form.elements.language.disabled=true;
+  form.onsubmit=e=>{e.preventDefault();run(async()=>{err.textContent='';go.disabled=true;lockOptions(true);
    if(!resolved&&form.elements.source.value.startsWith('web:')){
-    try{await readEmbedded()}catch(x){modal._busy=false;form.elements.source.disabled=form.elements.language.disabled=false;quote.textContent='';if(x.name!=='AbortError'&&!s.dead)err.textContent=x.message==='Failed to fetch'?t('subReadFailed'):x.message;else quote.textContent=t('aiCancelled');go.disabled=false;return}
+    try{await readEmbedded()}catch(x){modal._busy=false;lockOptions(false);quote.textContent='';if(x.name!=='AbortError'&&!s.dead)err.textContent=x.message==='Failed to fetch'?t('subReadFailed'):x.message;else quote.textContent=t('aiCancelled');go.disabled=false;return}
     if(s.dead||modal?.querySelector('form')!==form)return;await refresh();const cur=itemById(i.id);if(cur&&s.current?.id===i.id){s.current=cur;updateNow()}
    }
-   try{job=(await call('/media/'+i.id+'/translate','POST',body())).id}catch(x){form.elements.source.disabled=form.elements.language.disabled=false;err.textContent=x.message;price();return}
+   try{job=(await call('/media/'+i.id+'/translate','POST',body())).id}catch(x){lockOptions(false);await price();if(!err.textContent)err.textContent=x.message;return}
    modal._busy=true;bar.hidden=false;stop.hidden=false;startedAt=Date.now();quote.textContent=progressText(0,1);await poll()})};
   stop.onclick=()=>run(async()=>{stop.disabled=true;if(reading){reading.abort();return}await call('/translate/'+job+'/cancel','POST')});
  }
@@ -436,7 +441,7 @@ function mount(host,options={}){
   const explain=c=>window.MP_I18N.en[c]?t(c):t('error');
   const langs=s.languages||[];
   const row=i=>`<div class="mp-bulk-row" data-ep="${i.id}"><label class="mp-bulk-pick"><input type="checkbox" data-pick ${i.id===preId?'checked':''}><strong>${esc(code(i))} · ${esc(i.title)}</strong></label><select data-src disabled><option>${esc(t('loading'))}</option></select><div class="mp-bulk-prog"><div class="mp-bulk-bar"><span data-fill></span></div><small data-mark></small></div></div>`;
-  const box=dialog(t('aiBulkTitle'),`<form class="mp-form mp-bulk"><div class="mp-bulk-top"><p class="mp-muted">${esc(name)}</p><label>${esc(t('aiTo'))}<select name="language">${langs.map(l=>`<option value="${l}" ${l===lang?'selected':''}>${esc(languageName(l))}</option>`).join('')}</select></label><label class="mp-check"><input type="checkbox" data-all><span>${esc(t('selectAll'))}</span></label></div><div class="mp-bulk-list">${eps.map(row).join('')}</div><div class="mp-bulk-foot"><p class="mp-muted" data-quote role="status"></p><div class="mp-bulk-total"><progress max="100" value="0"></progress><small data-overall></small></div><p class="mp-muted mp-bulk-note">${esc(t('aiNote'))}</p><p class="mp-error" role="alert"></p><div class="mp-actions"><button class="mp-btn primary" type="submit" data-go disabled>${esc(t('aiStart'))}</button><button class="mp-btn" type="button" data-stop hidden>${esc(t('aiStop'))}</button></div></div></form>`);
+  const box=dialog(t('aiBulkTitle'),`<form class="mp-form mp-bulk"><div class="mp-bulk-top"><p class="mp-muted">${esc(name)}</p><label>${esc(t('aiTo'))}<select name="language">${langs.map(l=>`<option value="${l}" ${l===lang?'selected':''}>${esc(languageName(l))}</option>`).join('')}</select></label><label class="mp-check"><input type="checkbox" data-all><span>${esc(t('selectAll'))}</span></label>${annotationOption()}</div><div class="mp-bulk-list">${eps.map(row).join('')}</div><div class="mp-bulk-foot"><p class="mp-muted" data-quote role="status"></p><div class="mp-bulk-total"><progress max="100" value="0"></progress><small data-overall></small></div><p class="mp-muted mp-bulk-note">${esc(t('aiNote'))}</p><p class="mp-error" role="alert"></p><div class="mp-actions"><button class="mp-btn primary" type="submit" data-go disabled>${esc(t('aiStart'))}</button><button class="mp-btn" type="button" data-stop hidden>${esc(t('aiStop'))}</button></div></div></form>`);
   box.querySelector('.mp-dialog').classList.add('mp-bulk-dialog');
   const form=box.querySelector('form'),quote=box.querySelector('[data-quote]'),go=box.querySelector('[data-go]'),stop=box.querySelector('[data-stop]'),bar=box.querySelector('progress'),overall=box.querySelector('[data-overall]'),err=box.querySelector('.mp-error'),all=box.querySelector('[data-all]');
   const rows=[...box.querySelectorAll('.mp-bulk-row')];
@@ -445,10 +450,16 @@ function mount(host,options={}){
   const chosen=()=>rows.filter(r=>r.querySelector('[data-pick]').checked&&!r.querySelector('[data-src]').disabled);
   const pool=async(list,fn)=>{const q=[...list];await Promise.all([0,1,2].map(async()=>{for(let x=q.shift();x;x=q.shift())await fn(x)}))};
   const setRow=(r,pct,text)=>{r.querySelector('[data-fill]').style.width=pct+'%';r.querySelector('[data-mark]').textContent=text;r.classList.toggle('mp-translated',pct>=100)};
-  const qkey=r=>r.dataset.ep+'|'+r.querySelector('[data-src]').value+'|'+target();
+  const stripAnnotations=form.elements.strip_annotations;
+  const requestBody=r=>({source:r.querySelector('[data-src]').value,language:target(),strip_annotations:stripAnnotations.checked});
+  const qkey=(r,body=requestBody(r))=>r.dataset.ep+'|'+body.source+'|'+body.language+'|'+body.strip_annotations;
   async function rowQuote(r){
-   const sel=r.querySelector('[data-src]');if(sel.disabled)return null;const key=qkey(r);
-   if(!quotes.has(key)){try{quotes.set(key,await call('/media/'+r.dataset.ep+'/translate/quote','POST',{source:sel.value,language:target()}))}catch(e){return null}}
+   if(r.querySelector('[data-src]').disabled)return null;
+   const body=requestBody(r),key=qkey(r,body);
+   if(!quotes.has(key)){
+    try{quotes.set(key,await call('/media/'+r.dataset.ep+'/translate/quote','POST',body))}
+    catch(e){return {error:e.message}}
+   }
    return quotes.get(key);
   }
   // What the bar of an episode shows when nothing runs: finished, how much of it is already translated, or nothing yet.
@@ -481,7 +492,7 @@ function mount(host,options={}){
    try{
     let segments=0,each=0,balance=null;
     for(const r of picks){
-     const q=await rowQuote(r);if(g!==gen||s.dead||!box.isConnected)return;if(!q)throw Error(t('error'));
+     const q=await rowQuote(r);if(g!==gen||s.dead||!box.isConnected)return;if(!q||q.error)throw Error(q?.error||t('error'));
      segments+=q.segments;each=q.price_each;balance=q.balance;
     }
     const lines=fill(t('aiBulkSummary'),{n:picks.length,segments});
@@ -493,13 +504,13 @@ function mount(host,options={}){
   all.onchange=()=>{rows.forEach(r=>{const c=r.querySelector('[data-pick]');if(!c.disabled)c.checked=all.checked&&!translated(r)});if(all.checked&&!chosen().length)all.checked=false;price()};
   form.addEventListener('change',e=>{
    if(running||e.target===all)return;
-   if(e.target===form.elements.language){rows.forEach(paint);paintAll().then(()=>{if(!running)price()})}
+   if(e.target===form.elements.language||e.target===stripAnnotations){rows.forEach(paint);paintAll().then(()=>{if(!running)price()})}
    else if(e.target.matches('[data-src]')){const r=e.target.closest('.mp-bulk-row');rowQuote(r).then(()=>{if(!running){paint(r);price()}})}
    syncAll();price();
   });
   rows.forEach(r=>setRow(r,0,''));loadSources().then(()=>{syncAll();price()});
   async function runOne(r,n,total,onFrac){
-   const id=r.dataset.ep,body={source:r.querySelector('[data-src]').value,language:target()};
+   const id=r.dataset.ep,body=requestBody(r);
    const q0=quotes.get(qkey(r)),before=q0?q0.resumed:0,started=Date.now();
    r.scrollIntoView({block:'nearest'});
    job=(await call('/media/'+id+'/translate','POST',body)).id;

@@ -2,6 +2,8 @@
 
 The start screen groups recent chats by project and has a **New chat** button for each project and for chats without a project. With a project open, the start screen lists that project’s conversations.
 
+Administrators can choose a supported reasoning level in the chat's model picker for Claude CLI and Codex CLI. The setting is saved with the conversation. Claude's picker shows the model versions reported by the CLI, and replies show the model that answered.
+
 ## Browser extension
 
 Download the Chrome or Firefox build from the mvmAI window in mvmOS. Open the extension and connect your Apps Hub profile. To share a tab, open the extension on that tab and choose Browser → Connect this tab. The Browser panel lists shared tabs, shows when sharing is paused and lets you disconnect a tab. Review requested browser actions in the extension. You can enable **Without confirmation** for a shared tab on its current site. That setting applies only to the site you shared.

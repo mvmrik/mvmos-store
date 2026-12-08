@@ -154,6 +154,94 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual(self.pub('GET','/translate/'+failed).json()['status'],'failed')
             self.assertEqual(len(refunds),1);self.assertEqual(refunds[0][2],3)
 
+    def test_translation_can_strip_annotations_before_counting_and_translating(self):
+        mid = self.upload('Example.webm')
+        endpoint = '/media/' + mid
+        dialogue = "[Alex] Hello (again)!\n- [sighs]\n- I'm here.\n♪ Keep singing ♪"
+        notes = "[indistinct\nnoises]"
+        srt = ''.join(
+            f'{i + 1}\n00:00:{i:02d},000 --> 00:00:{i:02d},500\n{text}\n\n'
+            for i, text in enumerate([notes, dialogue, 'Bye.'] + ['［music］'] * 38)
+        )
+        subtitle = self.admin('POST', endpoint + '/subtitles?language=en', content=srt.encode()).json()['id']
+        original = self.pub('GET', endpoint + '/subtitles/' + subtitle).text
+        spec = importlib.util.spec_from_file_location('test_player_premium_notes', SOURCE / 'premium/backend.py')
+        premium = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(premium)
+        premium._base = lambda: self.mod
+        charges = []
+        prompts = []
+
+        def credit_api(app, method, *args, units=1):
+            if method == 'credit_quote':
+                return {'price': 2, 'balance': 99}
+            if method == 'credit_charge':
+                charges.append(units)
+                return 2 * units
+
+        def echo_numbered_cues(prompt):
+            prompts.append(prompt)
+            return '\n'.join(line for line in prompt.splitlines() if premium.S._LINE.match(line))
+
+        premium._hub = lambda: types.SimpleNamespace(call_app_api=credit_api)
+        with patch.object(self.mod, 'premium', return_value=premium), \
+                patch.object(self.mod, 'translation_available', return_value=True), \
+                patch.object(premium, '_ask', return_value=echo_numbered_cues), \
+                patch.object(premium.threading, 'Thread', side_effect=lambda target, args, **kw:
+                             types.SimpleNamespace(start=lambda: target(*args))):
+            body = {'source': 'db:' + subtitle, 'language': 'bg'}
+            for strip, cue_count, segments in ((False, 41, 2), (True, 2, 1)):
+                body['strip_annotations'] = strip
+                q = self.pub('POST', endpoint + '/translate/quote', json=body).json()
+                self.assertEqual((q['cues'], q['segments'], q['total']), (cue_count, segments, 2 * segments))
+                job = self.pub('POST', endpoint + '/translate', json=body).json()['id']
+                result = self.pub('GET', '/translate/' + job).json()
+                self.assertEqual(result['status'], 'done')
+                self.assertEqual(charges[-1], segments)
+                translated = self.pub('GET', endpoint + '/subtitles/' + result['subtitle_id']).content
+                if strip:
+                    self.assertIn('grammatical gender', prompts[-1])
+                    self.assertIn('Do not copy these labels: 1: Alex', prompts[-1])
+                    self.assertNotIn('[sighs]', prompts[-1])
+                    self.assertEqual(premium.S.parse_file(translated), [
+                        (1000, 2000, "Hello (again)!\n- I'm here.\n♪ Keep singing ♪"),
+                        (2000, 2500, 'Bye.'),
+                    ])
+                else:
+                    self.assertIn(dialogue, translated.decode())
+
+            notes_track = self.pub('POST', endpoint + '/translate/cues', json={
+                'number': 1, 'language': 'en', 'cues': [[0, 1, notes]]
+            }).json()['id']
+            body['source'] = notes_track
+            for route in ('/translate/quote', '/translate'):
+                r = self.pub('POST', endpoint + route, json=body)
+                self.assertEqual((r.status_code, r.json()['detail']), (400, 'aiAnnotationsOnly'))
+            self.assertEqual(charges, [2, 1])
+            self.assertEqual(len(prompts), 3)
+        self.assertEqual(self.pub('GET', endpoint + '/subtitles/' + subtitle).text, original)
+
+    def test_subtitle_reading_time_preserves_order_and_handles_overlaps(self):
+        spec = importlib.util.spec_from_file_location('subtitle_reader', SOURCE / 'premium/subtitles.py')
+        reader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reader)
+        long_line = 'Тази реплика е прекалено дълга, за да се прочете за половин секунда.'
+        cues = [
+            (12000, 12500, long_line),
+            (0, 500, long_line),
+            (3500, 3900, 'Да.'),
+            (1000, 1900, long_line),
+            (1700, 2000, long_line),
+            (5000, 5500, long_line),
+            (5000, 5200, long_line),
+        ]
+        result = reader.extend_reading_time(cues)
+        self.assertEqual([(a, b) for a, b, _ in result], [
+            (12000, 13300), (0, 1000), (3500, 3900), (1000, 1900),
+            (1700, 2800), (5000, 5500), (5000, 5200),
+        ])
+        self.assertEqual([text for _, _, text in result], [text for _, _, text in cues])
+
     def test_interrupted_translation_continues_and_charges_only_the_rest(self):
         mid=self.upload('Example.webm')
         srt=''.join('%d\n00:00:%02d,000 --> 00:00:%02d,500\nLine %d\n\n'%(n,n%60,n%60,n) for n in range(1,91))

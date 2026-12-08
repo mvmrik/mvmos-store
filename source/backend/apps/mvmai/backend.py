@@ -1275,16 +1275,14 @@ async def browse_dirs(path: str = "/", x_pub_token: str = Header(default=None), 
 
 # ── CLI providers ────────────────────────────────────────────────────────────────
 CLI_PROVIDERS = [
-    # Claude CLI has no command that lists models, but it takes these aliases,
-    # which always point at the newest model of each family.
-    {"id": "claude-cli",  "name": "Claude CLI",  "cmd": "claude",  "args": ["--print"], "supports_model": True,  "model_choices": ["fable", "opus", "sonnet", "haiku"]},
+    {"id": "claude-cli",  "name": "Claude CLI",  "cmd": "claude",  "args": ["--print"], "supports_model": True,  "model_choices": ["fable", "opus", "sonnet", "haiku"], "model_discovery": "claude", "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"]},
     {"id": "gemini-cli",  "name": "Gemini CLI",  "cmd": "gemini",  "args": ["--prompt"], "supports_model": True,  "model_choices": []},
     {"id": "ollama-cli",  "name": "Ollama CLI",  "cmd": "ollama",  "args": ["run"],      "supports_model": True,  "model_choices": [], "model_discovery": "ollama"},
     {"id": "sgpt-cli",    "name": "shell-gpt",   "cmd": "sgpt",    "args": [],           "supports_model": False, "model_hint": "", "model_choices": []},
     {"id": "aichat-cli",  "name": "aichat",      "cmd": "aichat",  "args": [],           "supports_model": False, "model_hint": "", "model_choices": []},
     {"id": "llm-cli",     "name": "llm",         "cmd": "llm",     "args": [],           "supports_model": False, "model_hint": "", "model_choices": []},
     {"id": "gpt4all-cli", "name": "GPT4All CLI", "cmd": "gpt4all", "args": [],           "supports_model": False, "model_hint": "", "model_choices": []},
-    {"id": "codex-cli",   "name": "Codex CLI",   "cmd": "codex",   "args": [],           "supports_model": True,  "model_choices": [], "model_discovery": "codex"},
+    {"id": "codex-cli",   "name": "Codex CLI",   "cmd": "codex",   "args": [],           "supports_model": True,  "model_choices": [], "model_discovery": "codex", "reasoning_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]},
     {"id": "mods-cli",    "name": "mods",        "cmd": "mods",    "args": [],           "supports_model": False, "model_hint": "", "model_choices": []},
     {"id": "tgpt-cli",    "name": "tgpt",        "cmd": "tgpt",    "args": [],           "supports_model": False, "model_hint": "", "model_choices": []},
 ]
@@ -1701,10 +1699,54 @@ def _read_cli_usage(provider: str, user: str, home: str, cmd_bin: str,
         return read_usage(sys.modules[__name__], provider, user, home, cmd_bin, force, model)
 
 
-def _discover_cli_models(provider: dict, cmd_bin: str, eu: str, home: str) -> list[str]:
+def _discover_cli_models(provider: dict, cmd_bin: str, eu: str, home: str,
+                         reasoning_by_model: dict[str, list[str]] | None = None,
+                         model_aliases: dict[str, str] | None = None) -> list[str]:
     discovery = provider.get("model_discovery")
     env = {**os.environ, "HOME": home, "USER": eu, "LOGNAME": eu, "PATH": _cli_search_path(home)}
     try:
+        if discovery == "claude":
+            # The SDK initialization handshake returns its model picker without a prompt.
+            request_id = "mvmai-models"
+            request = {"type": "control_request", "request_id": request_id, "request": {"subtype": "initialize"}}
+            proc = subprocess.run(
+                _wrap_as_user([cmd_bin, "--print", "--verbose", "--input-format", "stream-json",
+                               "--output-format", "stream-json", "--no-session-persistence", "--safe-mode",
+                               "--setting-sources", "user", "--settings", '{"disableAllHooks":true}',
+                               "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'], eu),
+                input=json.dumps(request) + "\n", capture_output=True, text=True, timeout=8, env=env, cwd=home,
+            )
+            if proc.returncode == 0:
+                options = []
+                for line in proc.stdout.splitlines():
+                    event = json.loads(line)
+                    response = event.get("response") or {}
+                    if event.get("type") == "control_response" and response.get("request_id") == request_id:
+                        options = (response.get("response") or {}).get("models") or []
+                        break
+                choices = {}
+                for option in options:
+                    value = option.get("value")
+                    if not isinstance(value, str) or not value:
+                        continue
+                    alias = "" if value == "default" else value
+                    resolved = option.get("resolvedModel")
+                    if not isinstance(resolved, str) or not resolved:
+                        resolved = value
+                    model = value if value.endswith("[1m]") else resolved
+                    if model_aliases is not None and model != value:
+                        model_aliases[alias] = model
+                    if alias:
+                        choices[model] = None
+                    if reasoning_by_model is not None and "supportsEffort" in option:
+                        levels = option.get("supportedEffortLevels") or []
+                        if option["supportsEffort"] and not levels:
+                            continue
+                        supported = [level for level in levels if level in provider["reasoning_efforts"]]
+                        reasoning_by_model[alias] = supported
+                        reasoning_by_model[model] = supported
+                if choices:
+                    return list(choices)
         if discovery == "codex":
             proc = subprocess.run(
                 _wrap_as_user([cmd_bin, "debug", "models"], eu),
@@ -1713,10 +1755,19 @@ def _discover_cli_models(provider: dict, cmd_bin: str, eu: str, home: str) -> li
             if proc.returncode != 0:
                 return []
             data = json.loads(proc.stdout)
-            return list(dict.fromkeys(
-                model["slug"] for model in data.get("models", [])
+            models = {
+                model["slug"]: model for model in data.get("models", [])
                 if model.get("slug") and model.get("visibility") != "hide"
-            ))
+            }
+            if reasoning_by_model is not None:
+                supported = provider["reasoning_efforts"]
+                for slug, model in models.items():
+                    if "supported_reasoning_levels" in model:
+                        reasoning_by_model[slug] = [
+                            level["effort"] for level in model["supported_reasoning_levels"] or []
+                            if level.get("effort") in supported
+                        ]
+            return list(models)
         if discovery == "ollama":
             proc = subprocess.run(
                 _wrap_as_user([cmd_bin, "list"], eu),
@@ -1728,7 +1779,7 @@ def _discover_cli_models(provider: dict, cmd_bin: str, eu: str, home: str) -> li
             return list(dict.fromkeys(parts[0] for parts in lines if parts and parts[0].upper() != "NAME"))
     except Exception:
         pass
-    return [] if discovery else list(provider.get("model_choices") or [])
+    return list(provider.get("model_choices") or [])
 
 
 def _detected_cli_providers(eu: str):
@@ -1739,7 +1790,9 @@ def _detected_cli_providers(eu: str):
             continue
         cli_user, home, cmd_bin = runtime
         item = dict(provider)
-        item["model_choices"] = _discover_cli_models(provider, cmd_bin, cli_user, home)
+        aliases = {}
+        item["model_choices"] = _discover_cli_models(provider, cmd_bin, cli_user, home, model_aliases=aliases)
+        item["model_aliases"] = aliases
         item["models_dynamic"] = bool(provider.get("model_discovery"))
         item.pop("model_discovery", None)
         detected.append(item)
@@ -1845,6 +1898,9 @@ async def _run_cli_chat(
     provider = next((p for p in CLI_PROVIDERS if p["id"] == body.provider_id), None)
     if not provider:
         return JSONResponse({"error": f"Unknown CLI provider: {body.provider_id}"}, status_code=400)
+    effort = (cfg or {}).get("reasoning_effort") or ""
+    if effort and effort not in provider.get("reasoning_efforts", ()):
+        return JSONResponse({"error": "invalid_reasoning_effort"}, status_code=400)
     runtime = await asyncio.to_thread(_resolve_cli_runtime, provider, (session or {}).get("effective_user"), persist=True, cfg=cfg)
     if not runtime:
         return JSONResponse({"error": f"'{provider['cmd']}' not found in PATH"}, status_code=400)
@@ -2085,6 +2141,8 @@ async def _run_cli_chat(
                 if persist:
                     session_args = ["--resume", resume_id] if resume_id else ["--session-id", new_session]
                 cmd = [cmd_bin] + (["--model", model] if model else []) + safety_args + ([] if native_compact else ["--disable-slash-commands"]) + session_args + ["--print"]
+                if effort:
+                    cmd += ["--effort", effort]
                 if (persist or stream_output) and not images:
                     cmd += ["--output-format", "stream-json", "--verbose", "--include-partial-messages"] if stream_output else ["--output-format", "json"]
                 stdin_input = "/compact" if native_compact else conversation_prompt
@@ -2120,6 +2178,8 @@ async def _run_cli_chat(
                     safety_args = ["-c", 'sandbox_mode="read-only"', "-c", 'web_search="disabled"', "-c", "features.shell_tool=false"]
                 else:
                     safety_args = ["--sandbox", "read-only", "-c", 'web_search="disabled"', "-c", "features.shell_tool=false"]
+                if effort:
+                    safety_args += ["-c", f'model_reasoning_effort="{effort}"']
                 if resume_id:
                     cmd = [cmd_bin, "exec", "resume", "--skip-git-repo-check", "--json"] + safety_args + (["--model", model] if model else [])
                 else:
@@ -2180,8 +2240,8 @@ async def _run_cli_chat(
                 return JSONResponse({"error": err}, status_code=502)
             content = (answer or "").strip()
         elif pid == "claude-cli" and (images or persist or stream_output):
-            # json / stream-json: the answer is the "result" entry, which also
-            # names the model that really answered.
+            # Use the model of the main assistant, even when a subagent
+            # accounts for more of the usage reported by the result.
             result = None
             for chunk in ([raw_out] if not images and not stream_output else raw_out.splitlines()):
                 try:
@@ -2189,8 +2249,16 @@ async def _run_cli_chat(
                 except Exception:
                     continue
                 for item in (event if isinstance(event, list) else [event]):
-                    if isinstance(item, dict) and item.get("type") == "result":
+                    if not isinstance(item, dict):
+                        continue
+                    if item.get("type") == "result":
                         result = item
+                    elif item.get("type") == "assistant" and not (
+                        item.get("parent_tool_use_id") or item.get("agent_id") or item.get("error")
+                    ):
+                        answered_by = (item.get("message") or {}).get("model")
+                        if isinstance(answered_by, str) and answered_by and not answered_by.startswith("<"):
+                            model_used = answered_by
             if result is None and proc.returncode != 0:
                 err = proc.stderr.strip() or raw_out or f"exit code {proc.returncode}"
                 logging.getLogger(__name__).error("mvmai CLI provider %s failed (exit %s): %s", pid, proc.returncode, err)
@@ -2199,8 +2267,10 @@ async def _run_cli_chat(
                 return JSONResponse({"error": proc.stderr.strip() or f"exit code {proc.returncode}"}, status_code=502)
             content = ((result or {}).get("result") or "").strip()
             usage = (result or {}).get("modelUsage") or {}
-            if usage:
+            if not model_used and usage:
                 model_used = max(usage, key=lambda name: (usage[name] or {}).get("costUSD") or 0)
+            if model_used:
+                model_used = (usage.get(model_used) or {}).get("canonicalModel") or model_used
         else:
             if proc.returncode != 0 and not raw_out:
                 err = proc.stderr.strip() or f"exit code {proc.returncode}"

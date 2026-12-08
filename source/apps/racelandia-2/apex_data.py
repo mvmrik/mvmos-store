@@ -2080,9 +2080,10 @@ def finish_kart(pid, token, report, language):
         if session['status'] == 1:
             return payload['outcome'], None
         cfg = payload['race_config']
-        if not race_engine.check_result(cfg, [], report, time.time() - session['started'], 0):
+        commands = payload.get('race_commands', [])
+        if not race_engine.check_result(cfg, commands, report, time.time() - session['started'], 0):
             return None, 'session'
-        race = race_engine.Race(cfg)
+        race = race_engine.Race(cfg, commands)
         while not race.done:
             race.step()
         if time.time() - session['started'] < race.t * .88 - 5:
@@ -2091,8 +2092,11 @@ def finish_kart(pid, token, report, language):
         current = conn.execute("SELECT payload,status FROM career_session WHERE id=? AND player_id=?", (token, pid)).fetchone()
         if not current or current['status'] not in (0, 1):
             return None, 'session'
+        current_payload = json.loads(current['payload'])
         if current['status'] == 1:
-            return json.loads(current['payload'])['outcome'], None
+            return current_payload['outcome'], None
+        if current_payload.get('race_commands', []) != commands:
+            return None, 'session'
         state = _academy_state(conn, pid, language, time.time())
         gains = {p['id']: kart.train(race, p, payload['coach'], training_rules)
                  for p in state['roster'] if p['id'] in race.by_id}
@@ -2698,7 +2702,7 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
         rows.append(dict(n=len(rows),time=round(tm,3),valid=valid,out=out,pen=pen,pit=bool(l.get("pit")),sectors=sectors,points=0))
     elapsed=time.time()-started;total=sum(l["time"] for l in rows)
     if not run.get("weekend") and total/90>elapsed+2:cheat=True
-    dnf=msg.get("dnf") if msg.get("dnf") in ("crash","failure","recovery","fuel") else None
+    dnf=msg.get("dnf") if msg.get("dnf") in ("crash","failure","recovery","fuel","retired") else None
     duration=_f(msg.get("duration"),0,4000)
     if (kind=="qualifying" or run.get("duration")) and not dnf:
         # Finish the lap that was in progress at expiry; no extra flying laps.
@@ -3172,6 +3176,7 @@ def race_pit_command(player_id,token,at,compound,set_id=None,wing=False,car='pla
         if service:command['service']=dict(service)
         if car!='player':command['car']=car
         if commands and command==commands[-1]:return True
+        if any(c.get('retire') for c in mine):return False
         if stamp+.2<payload.get('progress',{}).get('t',0):return False
         if compound:
             tyre=next((x for x in entry.get('tyres',[]) if x['id']==set_id),None)
@@ -3195,6 +3200,42 @@ def race_pit_command(player_id,token,at,compound,set_id=None,wing=False,car='pla
     finally:conn.close()
 
 
+def race_retire_command(player_id, token, at, car):
+    """Schedule an owned entry to retire at its box and retain its completed laps."""
+    if not isinstance(car, str) or isinstance(at, bool) or not isinstance(at, (int, float)):
+        return False
+    if not 0 <= at <= RACE_MAX_TIME:
+        return False
+    stamp = round(at, 1)
+    conn = _connect()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute("SELECT payload FROM career_session WHERE id=? AND player_id=? AND status=0 AND kind IN ('d5_race','academy_race')",
+                           (token, player_id)).fetchone()
+        if not row:
+            return False
+        payload = json.loads(row['payload'])
+        if car not in payload.get('entries', {}):
+            return False
+        commands = payload.setdefault('race_commands', [])
+        command = dict(t=stamp, car=car, retire=True)
+        prior = next((c for c in commands if c.get('retire') and c.get('car') == car), None)
+        if prior:
+            return prior == command
+        checkpoint = payload.get('progress', {}).get('t', 0)
+        if len(commands) >= 30 or stamp + .2 < checkpoint or (commands and stamp < commands[-1]['t']):
+            return False
+        commands.append(command)
+        if payload['kind'] == 'd5_race':
+            checkpoint = max(checkpoint, stamp)
+            payload['progress'] = dict(t=checkpoint, pbt=checkpoint, armed=False, inputs=[])
+        conn.execute('UPDATE career_session SET payload=? WHERE id=?', (json.dumps(payload), token))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
 def save_progress(player_id,token,progress):
     """Remember how far a running session got and what the player decided, so a reload can continue it."""
     if not isinstance(progress,dict):return False
@@ -3206,7 +3247,7 @@ def save_progress(player_id,token,progress):
         clean.append(x)
     try:t=float(progress.get('t'));pbt=float(progress.get('pbt'))
     except (TypeError,ValueError):return False
-    if not (0<=t<=20000 and 0<=pbt<=t+1):return False
+    if not (0<=t<=20000 and 0<=pbt<=20001):return False
     entry={'t':t,'pbt':pbt,'armed':bool(progress.get('armed')),'pass':bool(progress.get('pass')),'inputs':clean}
     # the other car of a weekend session saves its own clock and decisions
     cars=progress.get('cars')
@@ -3219,6 +3260,7 @@ def save_progress(player_id,token,progress):
             if not 0<=ct<=20000:return False
             saved[str(ck)]={'t':ct,'armed':bool(cv.get('armed')),'pass':bool(cv.get('pass')),'inputs':cv['inputs']}
         entry['cars']=saved
+    if pbt > max([t]+[c['t'] for c in entry.get('cars', {}).values()])+1:return False
     raw=json.dumps(entry)
     if len(raw)>60000:return False
     conn=_connect()

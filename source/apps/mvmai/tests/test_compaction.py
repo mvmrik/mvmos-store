@@ -119,7 +119,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_owned_current_session_only_and_failure_keeps_state(self):
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
-        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '')")
+        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '', reasoning_effort DEFAULT '')")
         conn.execute("CREATE TABLE pub_messages (session_id, role, content, tool_calls, seq)")
         ns = {"ChatRequest": object, "asyncio": asyncio, "json": json, "hashlib": hashlib,
               "_AGENT_CONTEXT": contextvars.ContextVar("test_agent_context", default=None),
@@ -175,7 +175,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_cli_session_restarts_after_cache_time_or_summary_change(self):
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
-        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '')")
+        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '', reasoning_effort DEFAULT '')")
         conn.execute("CREATE TABLE pub_messages (session_id, role, content, tool_calls, seq)")
         ns = {"ChatRequest": object, "asyncio": asyncio, "json": json, "hashlib": hashlib,
               "_AGENT_CONTEXT": contextvars.ContextVar("test_agent_context2", default=None),
@@ -214,6 +214,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
             conn.execute("DELETE FROM pub_sessions")
             conn.execute("INSERT INTO pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
                          ("a" * 32, "owner", None, None, "claude-cli", "haiku", json.dumps(state), None, "chat", None))
+            conn.execute("UPDATE pub_sessions SET reasoning_effort='low'")
             conn.commit()
             body = types.SimpleNamespace(session_id="a" * 32, no_persist=False, compact_cli=False, compact_last=None,
                                          project_id=None, section_id=None, project_model=None, app_id=None, lang="en", elapsed_ms=0,
@@ -222,6 +223,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
             calls.clear()
             await ns["_chat_unlocked"](body, None, "", None, {"id": "owner", "is_admin": False})
             self.assertEqual(bool(calls[0]["cli_resume"]["session_id"]), resumes, age_minutes)
+            self.assertEqual(calls[0]["cfg"]["reasoning_effort"], "low")
             if not resumes:
                 self.assertEqual(calls[0]["messages"][0]["content"], "[Conversation summary]:\nBefore")
         conn.close()

@@ -739,13 +739,16 @@
       </div>`);
       const listEl = ov.querySelector('#tk-todo-list');
       const input = ov.querySelector('#tk-todo-add-input');
-      let currentItems = [];
+      const copyButton = ov.querySelector('#tk-todo-copy');
+      let unfinishedItems = [];
+      copyButton.disabled = true;
 
       async function reload() {
         let items;
         try { items = await api(`/tasks/${task.id}/items`); } catch (e) { items = []; }
         if (!ov.isConnected) return;
-        currentItems = items;
+        unfinishedItems = items.filter(item => !item.completed_at);
+        copyButton.disabled = !unfinishedItems.length;
         listEl.innerHTML = items.length ? items.map(renderTodoItem).join('') : `<div class="tk-empty">${esc(t('tk_todo_no_items'))}</div>`;
         listEl.querySelectorAll('.tk-todo-item').forEach(row => {
           const id = row.dataset.id;
@@ -780,14 +783,8 @@
       ov.querySelector('#tk-todo-add-btn').onclick = addItem;
       input.addEventListener('keydown', e => { if (e.key === 'Enter') addItem(); });
       ov.querySelector('#tk-todo-close').onclick = () => ov.remove();
-      ov.querySelector('#tk-todo-copy').onclick = async () => {
-        // Plain text has no strike-through, so checked items get a combining
-        // long stroke (U+0336) after every character — it survives pasting
-        // into chats, notes and mail.
-        const text = currentItems.map((item, i) => {
-          const title = item.completed_at ? Array.from(item.title).map(ch => ch + '\u0336').join('') : item.title;
-          return `${i + 1}. ${title}`;
-        }).join('\n');
+      copyButton.onclick = async () => {
+        const text = unfinishedItems.map((item, i) => `${i + 1}. ${item.title}`).join('\n');
         if (await copyText(text)) toast(t('tk_todo_copied'));
         else toast(t('tk_error'), 'bad');
       };

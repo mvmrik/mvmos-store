@@ -332,6 +332,24 @@
     return result + mdBlocks(source.slice(cursor));
   }
 
+  function chatAtEnd(list) {
+    return list.scrollHeight - list.clientHeight - list.scrollTop <= 2;
+  }
+
+  var changingChatLists = new WeakSet();
+  function updateChatList(list, update) {
+    if (!list || changingChatLists.has(list)) return update();
+    // Measure before changing the layout. Nested updates keep the outer decision.
+    var follow = chatAtEnd(list);
+    changingChatLists.add(list);
+    try {
+      return update();
+    } finally {
+      changingChatLists.delete(list);
+      if (follow) list.scrollTop = list.scrollHeight;
+    }
+  }
+
   var stylesInjected = false;
   function injectStyles() {
     if (stylesInjected) return;
@@ -821,6 +839,7 @@
       .mvmai-model-dialog .mvmai-model-fields{gap:.85rem;flex-shrink:0}
       .mvmai-model-dialog .mvmai-model-fields[hidden],.mvmai-model-dialog .mvmai-pub-dialog-actions[hidden]{display:none}
       .mvmai-model-dialog .mvmai-model-fields label{gap:.4rem;font-size:.8rem;font-weight:600}
+      .mvmai-model-dialog .mvmai-model-fields label[hidden]{display:none}
       .mvmai-model-dialog .mvmai-model-fields select{min-height:2.75rem;border-radius:.55rem;padding:.55rem .7rem}
       .mvmai-model-branch-status{color:var(--pub-fg,#cdd6f4);overflow-wrap:anywhere}
       .mvmai-model-dialog .mvmai-pub-dialog-actions{display:block}
@@ -896,6 +915,7 @@
     var chatLabel = null;
     var chatProvider = null;
     var chatModel = null;
+    var chatReasoningEffort = '';
     var newProjectModel = null; // Confirmed choice for the next new chat.
     var projects = [];
     var activeProject = null;   // {id, name, path} — fixed at session creation
@@ -985,10 +1005,8 @@
       return !!(me.has_api_bridge || (isDesktop && !me.bridge_premium && window.mvmOS && window.mvmOS.premiumGate));
     }
 
-    // An open chat keeps the provider it started with; a new one takes the
-    // one chosen in the settings.
-    function currentLabel() {
-      return me && me.is_admin ? (chatLabel || (newProjectModel && newProjectModel.label) || me.provider_label || null) : null;
+    function modelWithReasoning(label, effort) {
+      return effort === undefined ? label : label + ' · ' + t('mvmai_pub_reasoning_' + (effort || 'default'));
     }
 
     function messagePlaceholder() {
@@ -1191,10 +1209,15 @@
       // In a project with no chat opened, the composer stays hidden until an
       // existing chat is opened or a new one gets its model chosen.
       function projectStartState() { return !!(me.is_admin && !sessionId && !newProjectModel); }
-      // The last model chosen for a new chat is remembered per project, and once for chats without a project.
-      function lastModelKey() { return 'mvmai_last_model_' + (activeProject ? 'p_' + activeProject.id : 'none'); }
+      // Remember the latest chat configuration separately for each project and for chats without a project.
+      function lastModelKey(project) { return 'mvmai_last_model_' + (project ? 'p_' + project.id : 'none'); }
       function readLastModel() {
-        try { var v = JSON.parse(localStorage.getItem(lastModelKey()) || 'null'); return v && typeof v.provider === 'string' ? v : null; } catch (_) { return null; }
+        try { var v = JSON.parse(localStorage.getItem(lastModelKey(activeProject)) || 'null'); return v && typeof v.provider === 'string' ? v : null; } catch (_) { return null; }
+      }
+      function rememberModel(project, provider, model, effort) {
+        try {
+          localStorage.setItem(lastModelKey(project), JSON.stringify({provider: provider, model: model, reasoning_effort: effort}));
+        } catch (_) {}
       }
       function currentUsageProvider() {
         return chatProvider || (newProjectModel && newProjectModel.provider) || me.provider || null;
@@ -1204,6 +1227,38 @@
         if (newProjectModel) return newProjectModel.model || '';
         return me.model || '';
       }
+      var claudeAliases = {};
+      var claudeCatalogRequest;
+      function loadClaudeModels() {
+        if (!claudeCatalogRequest) {
+          claudeCatalogRequest = api('/model-options/cli-models', {
+            method: 'POST', body: JSON.stringify({provider: 'claude-cli'})
+          }).then(function (data) {
+            claudeAliases = data.model_aliases || {};
+            return data;
+          });
+        }
+        return claudeCatalogRequest;
+      }
+      // An open chat keeps the provider it started with; a new one takes the
+      // one chosen in the settings.
+      function currentLabel() {
+        if (!me || !me.is_admin) return null;
+        var label = chatLabel || (newProjectModel && newProjectModel.label) || me.provider_label || null;
+        if (label && currentUsageProvider() === 'claude-cli') {
+          var model = currentUsageModel();
+          var suffix = model ? ' · ' + model : '';
+          if (label === 'Claude CLI' + suffix) {
+            var resolved = claudeAliases[model];
+            if (typeof resolved === 'string') return 'Claude CLI · ' + resolved;
+            if (!claudeCatalogRequest && (sessionId || newProjectModel)) {
+              loadClaudeModels().then(refreshComposer).catch(function () {});
+            }
+          }
+        }
+        return label;
+      }
+
       function resetCountdown(timestamp) {
         var total = Math.max(0, Math.ceil((Number(timestamp) * 1000 - Date.now()) / 60000));
         var days = Math.floor(total / 1440);
@@ -1349,7 +1404,10 @@
             var canChoose = me.is_admin && !archivedSession;
             var labelEl = document.createElement(canChoose ? 'button' : 'span');
             labelEl.className = 'mvmai-composer-label' + (canChoose ? ' mvmai-model-change' : '');
-            labelEl.textContent = label;
+            var effort = ['codex-cli', 'claude-cli'].includes(currentUsageProvider())
+              ? (chatProvider ? chatReasoningEffort : newProjectModel && newProjectModel.reasoning_effort)
+              : undefined;
+            labelEl.textContent = modelWithReasoning(label, effort);
             if (canChoose) {
               labelEl.type = 'button';
               labelEl.title = t(sessionId ? 'mvmai_pub_model_change_title' : 'mvmai_pub_model_confirm_title');
@@ -1670,7 +1728,9 @@
           '<div class="mvmai-model-fields" hidden>' +
           (sections.length ? '<label>' + esc(t('mvmai_pub_section_pick')) + '<select class="mvmai-model-section"></select></label>' : '') +
           '<label>' + esc(t('mvmai_pub_model_provider')) + '<select class="mvmai-model-provider"></select></label>' +
-          '<label>' + esc(t('mvmai_pub_model_model')) + '<select class="mvmai-model-select"></select></label><div class="mvmai-model-branch" hidden></div></div>' +
+          '<label>' + esc(t('mvmai_pub_model_model')) + '<select class="mvmai-model-select"></select></label>' +
+          '<label class="mvmai-model-effort" hidden>' + esc(t('mvmai_pub_reasoning_effort')) + '<select></select></label>' +
+          '<div class="mvmai-model-branch" hidden></div></div>' +
           '<div class="mvmai-pub-dialog-hint mvmai-model-status" hidden></div>' +
           '<div class="mvmai-pub-dialog-hint mvmai-model-branch-status" role="status" hidden></div>' +
           '<div class="mvmai-pub-dialog-actions" hidden>' +
@@ -1681,6 +1741,8 @@
         var actionsEl = backdrop.querySelector('.mvmai-pub-dialog-actions');
         var providerSel = backdrop.querySelector('.mvmai-model-provider');
         var modelSel = backdrop.querySelector('.mvmai-model-select');
+        var effortField = backdrop.querySelector('.mvmai-model-effort');
+        var effortSel = effortField.querySelector('select');
         var statusEl = backdrop.querySelector('.mvmai-model-status');
         var confirmBtn = backdrop.querySelector('.mvmai-model-confirm');
         var catalog, requestSeq = 0;
@@ -1744,26 +1806,40 @@
         function labelFor(provider, model) {
           var option = providerSel.selectedOptions[0];
           var name = option ? option.textContent : provider;
+          if (provider === 'claude-cli' && Object.hasOwn(claudeAliases, model)) model = claudeAliases[model];
           return name + (model ? ' · ' + model : '');
         }
-        function addModel(value) {
-          var o = document.createElement('option'); o.value = value; o.textContent = value || t('mvmai_pub_model_default');
-          modelSel.appendChild(o);
-        }
-        function loadModels(current) {
+        function loadModels(current, effort) {
           var seq = ++requestSeq, provider = providerSel.value;
           setLoading(true);
           statusEl.hidden = true;
           modelSel.innerHTML = '';
-          addModel('');
           var cli = (catalog.cli_providers || []).filter(function (p) { return p.id === provider; })[0];
-          function finish(models, failed) {
+          function finish(models, failed, reasoningByModel = {}, aliases = {}) {
             if (seq !== requestSeq || !backdrop.isConnected) return;
+            if (!switching && current && Object.hasOwn(aliases, current)) current = aliases[current];
+            function addModel(value) {
+              var label = value || t('mvmai_pub_model_default');
+              if (Object.hasOwn(aliases, value)) label += ' · ' + aliases[value];
+              modelSel.add(new Option(label, value));
+            }
             modelSel.innerHTML = '';
             addModel('');
             models.forEach(addModel);
             if (current && !models.includes(current)) addModel(current);
             modelSel.value = current || '';
+            function updateEfforts(selected) {
+              var levels = Object.hasOwn(reasoningByModel, modelSel.value)
+                ? reasoningByModel[modelSel.value] : (cli && cli.reasoning_efforts) || [];
+              effortSel.replaceChildren(new Option(t('mvmai_pub_reasoning_default'), ''));
+              levels.forEach(function (level) {
+                effortSel.add(new Option(t('mvmai_pub_reasoning_' + level), level));
+              });
+              effortSel.value = levels.includes(selected) ? selected : '';
+              effortField.hidden = !levels.length;
+            }
+            modelSel.onchange = function () { updateEfforts(effortSel.value); };
+            updateEfforts(effort);
             setLoading(false);
             statusEl.textContent = failed ? t('mvmai_pub_model_failed') : '';
             statusEl.hidden = !failed;
@@ -1773,8 +1849,10 @@
             return;
           }
           var path = cli ? '/model-options/cli-models' : '/model-options/models';
-          api(path, {method: 'POST', body: JSON.stringify({provider: provider})}).then(function (data) {
-            finish(data.models || [], data.__status !== 200 || (cli && !(data.models || []).length));
+          var request = provider === 'claude-cli' ? loadClaudeModels()
+            : api(path, {method: 'POST', body: JSON.stringify({provider: provider})});
+          request.then(function (data) {
+            finish(data.models || [], data.__status !== 200 || (cli && !(data.models || []).length), data.reasoning_by_model, data.model_aliases);
           }).catch(function () {
             finish([], true);
           });
@@ -1802,15 +1880,17 @@
           if (last && !knownProvider(last.provider)) last = null;
           var selectedProvider = switching ? chatProvider : (newProjectModel ? newProjectModel.provider : (last ? last.provider : data.provider));
           var selectedModel = switching ? chatModel : (newProjectModel ? newProjectModel.model : (last ? last.model || '' : data.model));
+          var selectedEffort = switching ? chatReasoningEffort : ((newProjectModel || last || {}).reasoning_effort || '');
           providerSel.value = selectedProvider;
           if (!providerSel.value && providerSel.options.length) providerSel.selectedIndex = 0;
           providerSel.onchange = function () { loadModels(''); };
-          loadModels(providerSel.value === selectedProvider ? selectedModel : '');
+          loadModels(providerSel.value === selectedProvider ? selectedModel : '', providerSel.value === selectedProvider ? selectedEffort : '');
           confirmBtn.onclick = function () {
             var provider = providerSel.value;
             var model = modelSel.value;
+            var effort = effortSel.value;
             if (switching) {
-              if (provider === chatProvider && model === (chatModel || '')) {
+              if (provider === chatProvider && model === (chatModel || '') && effort === chatReasoningEffort) {
                 backdrop.remove();
                 inputEl.focus();
                 return;
@@ -1819,7 +1899,7 @@
               var switchId = sessionId;
               confirmBtn.disabled = true;
               api('/sessions/' + encodeURIComponent(switchId) + '/model', {method: 'POST', body: JSON.stringify({
-                provider: provider, model: model, messages: switchContext.history
+                provider: provider, model: model, reasoning_effort: effort, messages: switchContext.history
               })}).then(function (result) {
                 if (result.__status !== 200) {
                   statusEl.textContent = t(result.error === 'chat_busy' || result.error === 'chat_changed' ? 'mvmai_pub_model_change_busy' : 'mvmai_pub_model_change_failed');
@@ -1830,11 +1910,15 @@
                   if (switchContext === chatContext) inputEl.focus();
                   return;
                 }
-                switchContext.history.push(result.marker);
-                addModelSwitchNote(result.marker, switchContext);
+                if (result.marker) {
+                  switchContext.history.push(result.marker);
+                  addModelSwitchNote(result.marker, switchContext);
+                }
                 switchContext.chatProvider = result.provider;
                 switchContext.chatModel = result.model;
+                switchContext.chatReasoningEffort = result.reasoning_effort || '';
                 switchContext.chatLabel = result.provider_label;
+                rememberModel(switchContext.activeProject, result.provider, result.model, switchContext.chatReasoningEffort);
                 backdrop.remove();
                 syncChatContext(switchContext);
                 refreshSessionList();
@@ -1854,8 +1938,8 @@
                 currentBranch = '';
               }
               if (target) currentBranch = checkout || folderBranch || currentBranch;
-              newProjectModel = {provider: provider, model: model, label: labelFor(provider, model), branch: pickedBranch};
-              try { localStorage.setItem(lastModelKey(), JSON.stringify({provider: provider, model: model})); } catch (_) {}
+              newProjectModel = {provider: provider, model: model, reasoning_effort: effort, label: labelFor(provider, model), branch: pickedBranch};
+              rememberModel(target, provider, model, effort);
               applyScopeChrome();
               backdrop.remove(); refreshComposer(); showWelcome(); inputEl.focus();
             };
@@ -2406,6 +2490,7 @@
         chatLabel = null;
         chatProvider = null;
         chatModel = null;
+        chatReasoningEffort = '';
         history = [];
         if (termPanel) termPanel.setChat(null);
         refreshComposer();
@@ -2433,6 +2518,7 @@
         chatLabel = null;
         chatProvider = null;
         chatModel = null;
+        chatReasoningEffort = '';
         history = [];
         if (termPanel) termPanel.setChat(null);
         var modelDialog = root.querySelector('.mvmai-model-dialog');
@@ -2459,6 +2545,7 @@
         chatLabel = null;
         chatProvider = null;
         chatModel = null;
+        chatReasoningEffort = '';
         history = [];
         if (termPanel) termPanel.setChat(null);
         refreshComposer();
@@ -3112,7 +3199,7 @@
             api('/sessions/' + encodeURIComponent(s.id), {method: 'DELETE'}).then(function (data) {
               if (data.__status !== 200) return;
               if (s.id === sessionId) {
-                sessionId = null; archivedSession = false; chatLabel = null; chatProvider = null; chatModel = null; history = [];
+                sessionId = null; archivedSession = false; chatLabel = null; chatProvider = null; chatModel = null; chatReasoningEffort = ''; history = [];
                 if (termPanel) termPanel.setChat(null);
                 refreshComposer(); showWelcome();
               }
@@ -3134,7 +3221,7 @@
         removal.then(function (data) {
           if (data.__status !== 200) return;
           if (archivedSession && (viewScope === 'all' || doomed.some(function (s) { return s.id === sessionId; }))) {
-            sessionId = null; archivedSession = false; chatLabel = null; chatProvider = null; chatModel = null; history = [];
+            sessionId = null; archivedSession = false; chatLabel = null; chatProvider = null; chatModel = null; chatReasoningEffort = ''; history = [];
             if (termPanel) termPanel.setChat(null);
             refreshComposer(); showWelcome();
           }
@@ -3435,6 +3522,7 @@
           chatLabel = data.provider_label || null;
           chatProvider = data.provider || null;
           chatModel = data.model || null;
+          chatReasoningEffort = data.reasoning_effort || '';
           refreshComposer();
           var row = sessionsCache.filter(function (s) { return s.id === id; })[0];
           var pid = row && row.project_id;
@@ -3469,7 +3557,7 @@
                     pic.className = 'mvmai-tool-card';
                     pic.innerHTML = '<div class="mvmai-tool-head">🖼 ' + esc(t('mvmai_pub_image_done')) + '</div>';
                     listEl.appendChild(pic);
-                    showGeneratedImage(pic, made.image_id, function () {});
+                    showGeneratedImage(pic, made.image_id);
                     any = true;
                   }
                 } catch (e) { /* not a picture */ }
@@ -3496,6 +3584,7 @@
         chatLabel = null;
         chatProvider = null;
         chatModel = null;
+        chatReasoningEffort = '';
         refreshComposer();
         history = [];
         showWelcome();
@@ -3542,7 +3631,7 @@
             if (isDesktop) headers['X-MvmAI-Surface'] = 'desktop';
             fetch(API + '/download?path=' + encodeURIComponent(f.path), {headers: headers})
               .then(function (r) { if (!r.ok) throw new Error('gone'); return r.blob(); })
-              .then(function (blob) {
+              .then(async function (blob) {
                 var type = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif'}[ext[1].toLowerCase()];
                 var img = makeThumb(URL.createObjectURL(new Blob([blob], {type: type})));
                 img.classList.add('mvmai-genimg');
@@ -3550,8 +3639,8 @@
                 var wrap = document.createElement('div');
                 wrap.style.flex = '0 0 100%';
                 wrap.appendChild(img);
-                row.insertBefore(wrap, row.firstChild);
-                scrollDown();
+                await img.decode().catch(() => {});
+                updateChatList(row.closest('.mvmai-list'), () => row.prepend(wrap));
               }).catch(function () {});
           }
           var b = document.createElement('button');
@@ -3620,10 +3709,13 @@
               fetch(API + '/attachment?path=' + encodeURIComponent(path), {headers: {'X-Pub-Token': token}}).then(function (r) {
                 if (!r.ok) throw new Error('gone');
                 return r.blob();
-              }).then(function (blob) {
-                if (!box.parentNode) el.appendChild(box);
-                box.appendChild(makeThumb(URL.createObjectURL(blob)));
-                scrollDown();
+              }).then(async function (blob) {
+                var img = makeThumb(URL.createObjectURL(blob));
+                await img.decode().catch(() => {});
+                updateChatList(el.closest('.mvmai-list'), () => {
+                  box.appendChild(img);
+                  if (!box.parentNode) el.appendChild(box);
+                });
               }).catch(function () {});
             })(m[1]);
           }
@@ -3674,8 +3766,7 @@
           }
           el.appendChild(meta);
         }
-        targetList.appendChild(el);
-        targetList.scrollTop = targetList.scrollHeight;
+        updateChatList(targetList, () => targetList.appendChild(el));
         return el;
       }
 
@@ -3684,14 +3775,13 @@
         var el = document.createElement('div');
         el.className = 'mvmai-msg system-note';
         el.textContent = text;
-        targetList.appendChild(el);
-        targetList.scrollTop = targetList.scrollHeight;
+        updateChatList(targetList, () => targetList.appendChild(el));
       }
 
       function addModelSwitchNote(message, ctx) {
         try {
           var details = JSON.parse(message.content || '{}');
-          addNote(t('mvmai_pub_model_changed', {model: details.to || ''}), ctx);
+          addNote(t('mvmai_pub_model_changed', {model: modelWithReasoning(details.to || '', details.reasoning_effort)}), ctx);
         } catch (e) {}
       }
 
@@ -3710,14 +3800,13 @@
           function sync() {
             toggle.textContent = (body.hidden ? '▸ ' : '▾ ') + t(body.hidden ? 'mvmai_pub_view_summary' : 'mvmai_pub_show_less');
           }
-          toggle.onclick = function () { body.hidden = !body.hidden; sync(); scrollDown(); };
+          toggle.onclick = () => updateChatList(el.closest('.mvmai-list'), () => { body.hidden = !body.hidden; sync(); });
           sync();
           el.appendChild(document.createElement('br'));
           el.appendChild(toggle);
           el.appendChild(body);
         }
-        listEl.appendChild(el);
-        scrollDown();
+        updateChatList(listEl, () => listEl.appendChild(el));
       }
 
       // Shows only a short single-line preview of a command/output block by
@@ -3741,7 +3830,7 @@
         function sync() {
           toggle.textContent = (details.hidden ? '▸ ' : '▾ ') + t(details.hidden ? 'mvmai_pub_show_more' : 'mvmai_pub_show_less');
         }
-        toggle.onclick = function () { details.hidden = !details.hidden; sync(); scrollDown(); };
+        toggle.onclick = () => updateChatList(card.closest('.mvmai-list'), () => { details.hidden = !details.hidden; sync(); });
         sync();
         card.appendChild(toggle);
         card.appendChild(details);
@@ -3797,7 +3886,7 @@
         current.gitPanels = current.gitPanels || {};
         return current.gitLast = Promise.all(targets.map(function (tg) {
           return api('/projects/'+encodeURIComponent(project.id)+'/git-status?stats=true&since='+since+(tg.key ? '&section_id='+encodeURIComponent(tg.key) : '')).then(function (git) { return {tg: tg, git: git}; });
-        })).then(function(results){
+        })).then(results => updateChatList(ctx.listEl, () => {
           if(version!==current.gitVersion)return;
           var counts = {};
           results.forEach(function (r) {
@@ -3824,8 +3913,7 @@
             var diffProject = multi ? withSection(raw, key) : project;
             files.forEach(function(path){var button=document.createElement('button');button.type='button';button.className='mvmai-git-file';button.textContent=path;var count=(git.stats||{})[path];if(count && !count.binary && !count.unavailable){var plus=document.createElement('span'),minus=document.createElement('span');plus.className='mvmai-git-plus';minus.className='mvmai-git-minus';plus.textContent=' +'+count.added;minus.textContent=' −'+count.deleted;button.appendChild(plus);button.appendChild(minus);}button.onclick=function(){openGitDiff(diffProject,path);};entry.body.appendChild(button);});
           });
-          if(ctx.turn===current)ctx.listEl.scrollTop=ctx.listEl.scrollHeight;
-        }).catch(function(){}).finally(function(){if(version===current.gitVersion)current.gitPending=false;});
+        })).catch(function(){}).finally(function(){if(version===current.gitVersion)current.gitPending=false;});
       }
 
       // A change of section, by the AI's work or by the person: shown in the chat and kept in its history.
@@ -3842,8 +3930,7 @@
         el.className = 'mvmai-msg system-note';
         el.textContent = sectionNoteText(marker);
         var ref = current && current.livePanel ? current.livePanel : (current && current.typing && current.typing.isConnected ? current.typing : null);
-        if (ref && ref.parentNode === targetList) targetList.insertBefore(el, ref); else targetList.appendChild(el);
-        targetList.scrollTop = targetList.scrollHeight;
+        updateChatList(targetList, () => targetList.insertBefore(el, ref?.parentNode === targetList ? ref : null));
       }
       // Writes a note about a section into the chat and its history. With visit, the chat's own section is untouched.
       function recordSectionNote(ctx, raw, fromId, toId, by, visit, current) {
@@ -3922,7 +4009,7 @@
           current.liveTimer=null;
           if(current.stopped || !ctx.listEl.isConnected)return;
           var key=current.liveQueue.shift(),event=current.livePending[key];delete current.livePending[key];
-          if(event){renderLiveEvent(event,current,ctx,typing);ctx.listEl.scrollTop=ctx.listEl.scrollHeight;}
+          if (event) updateChatList(ctx.listEl, () => renderLiveEvent(event, current, ctx, typing));
           // Keep the cooldown even after the last item so two poll batches cannot burst.
           current.liveTimer=setTimeout(function(){current.liveTimer=null;if(current.liveQueue.length)next();},350);
         }
@@ -4028,8 +4115,7 @@
           pen.beginPath(); pen.arc(98, reducedMotion ? baseline : samples[49], active ? 1.8 : 1, 0, Math.PI * 2);
           pen.fillStyle = pen.strokeStyle; pen.fill();
         }
-        targetList.appendChild(el);
-        targetList.scrollTop = targetList.scrollHeight;
+        updateChatList(targetList, () => targetList.appendChild(el));
         draw();
         var timer = setInterval(function () {
           if (!root.isConnected || (ctx && ctx.turn !== current)) { clearInterval(timer); return; }
@@ -4048,8 +4134,6 @@
 
       function runToolCall(call, ctx) {
         ctx = ctx || saveChatContext();
-        var listEl = ctx.listEl, activeProject = ctx.activeProject;
-        function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
         var name = call.function && call.function.name;
         var args = parseArgs(call.function && call.function.arguments);
 
@@ -4217,8 +4301,7 @@
       async function reviewToolCall(call, name, args, pv, ctx) {
         if (window.mvmOS && window.mvmOS.dateTimePicker) await window.mvmOS.dateTimePicker.ready();
         ctx = ctx || saveChatContext();
-        var listEl = ctx.listEl, activeProject = ctx.activeProject;
-        function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
+        var listEl = ctx.listEl;
         return new Promise(function (resolve) {
           var form = buildReview(pv);
           var card = form.card;
@@ -4228,8 +4311,7 @@
             '<button class="mvmai-confirm-no">' + esc(t('mvmai_pub_review_cancel')) + '</button>';
           card.appendChild(row);
           card.appendChild(form.state);
-          listEl.appendChild(card);
-          scrollDown();
+          updateChatList(listEl, () => listEl.appendChild(card));
 
           row.querySelector('.mvmai-confirm-no').addEventListener('click', function () {
             form.lock();
@@ -4254,8 +4336,7 @@
       async function reviewBatch(items, ctx) {
         if (window.mvmOS && window.mvmOS.dateTimePicker) await window.mvmOS.dateTimePicker.ready();
         ctx = ctx || saveChatContext();
-        var listEl = ctx.listEl, activeProject = ctx.activeProject;
-        function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
+        var listEl = ctx.listEl;
         return new Promise(function (resolve) {
           var box = document.createElement('div');
           box.className = 'mvmai-tool-card mvmai-review mvmai-batch';
@@ -4289,7 +4370,6 @@
           var state = document.createElement('div');
           state.className = 'mvmai-review-state';
           box.appendChild(state);
-          listEl.appendChild(box);
 
           var cur = 0;
           var yes = row.querySelector('.mvmai-confirm-yes');
@@ -4318,7 +4398,7 @@
           nav.querySelector('.mvmai-batch-prev').onclick = function () { show(cur - 1); };
           nav.querySelector('.mvmai-batch-next').onclick = function () { show(cur + 1); };
           show(0);
-          scrollDown();
+          updateChatList(listEl, () => listEl.appendChild(box));
 
           function lockAll() {
             pages.forEach(function (p) { p.form.lock(); p.check.disabled = true; });
@@ -4363,8 +4443,6 @@
       // user's review are gathered into one paged card when there are several.
       function runToolCalls(calls, ctx) {
         ctx = ctx || saveChatContext();
-        var listEl = ctx.listEl, activeProject = ctx.activeProject;
-        function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
         var plain = function (c) {
           var n = c.function && c.function.name;
           return n === 'run_command' || n === 'inspect_server' || n === 'browser_tab';
@@ -4392,19 +4470,27 @@
 
       // A picture the generator made, shown in a card; it is fetched with the
       // token, so it is a blob here and never a link anyone could share.
-      function showGeneratedImage(card, imageId, scrollDown) {
+      function showGeneratedImage(card, imageId) {
         var box = document.createElement('div');
         box.className = 'mvmai-gen';
-        card.appendChild(box);
+        updateChatList(card.closest('.mvmai-list'), () => card.appendChild(box));
         fetch(API + '/generated/' + encodeURIComponent(imageId), {headers: {'X-Pub-Token': token}}).then(function (r) {
           if (!r.ok) throw new Error('missing');
           return r.blob();
-        }).then(function (blob) {
+        }).then(async function (blob) {
           var url = URL.createObjectURL(blob);
-          box.innerHTML = '<img class="mvmai-gen-img" alt="" src="' + url + '"><a class="mvmai-gen-dl" download="' + esc(imageId) + '" href="' + url + '">⬇ ' + esc(t('mvmai_pub_image_download')) + '</a>';
-          box.querySelector('img').addEventListener('load', scrollDown);
-          scrollDown();
-        }).catch(function () { box.textContent = t('mvmai_pub_image_failed'); });
+          var img = document.createElement('img');
+          img.className = 'mvmai-gen-img';
+          img.alt = '';
+          img.src = url;
+          await img.decode().catch(() => {});
+          updateChatList(box.closest('.mvmai-list'), () => {
+            box.innerHTML = '<a class="mvmai-gen-dl" download="' + esc(imageId) + '" href="' + url + '">⬇ ' + esc(t('mvmai_pub_image_download')) + '</a>';
+            box.prepend(img);
+          });
+        }).catch(function () {
+          updateChatList(box.closest('.mvmai-list'), () => { box.textContent = t('mvmai_pub_image_failed'); });
+        });
       }
       function imageErrorText(code) {
         if (code === 'insufficient_credits') return t('mvmai_pub_image_credits');
@@ -4415,24 +4501,22 @@
 
       function readToolCall(call, name, args, ctx) {
         ctx = ctx || saveChatContext();
-        var listEl = ctx.listEl, activeProject = ctx.activeProject;
-        function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
+        var listEl = ctx.listEl;
         var card = document.createElement('div');
         card.className = 'mvmai-tool-card';
         card.innerHTML = name === 'generate_image'
           ? '<div class="mvmai-tool-head">🖼 ' + esc(t('mvmai_pub_image_making')) + '</div>'
           : '<div class="mvmai-tool-head">🔧 ' + esc(t('mvmai_pub_using_tool', {name: name})) + '</div>';
-        listEl.appendChild(card);
-        scrollDown();
+        updateChatList(listEl, () => listEl.appendChild(card));
 
         return api('/tool-call', {method: 'POST', body: JSON.stringify({name: name, arguments: args, lang: uiLang()})})
-          .then(function (data) {
+          .then(data => updateChatList(listEl, () => {
             var content;
             if (name === 'generate_image') {
               var head = card.querySelector('.mvmai-tool-head');
               if (data.__status === 200 && data.result && data.result.image_id) {
                 if (head) head.textContent = '🖼 ' + t('mvmai_pub_image_done');
-                showGeneratedImage(card, data.result.image_id, scrollDown);
+                showGeneratedImage(card, data.result.image_id);
                 content = JSON.stringify(data.result);
               } else {
                 if (head) head.textContent = '🖼 ' + imageErrorText(data.error);
@@ -4450,20 +4534,18 @@
               card.appendChild(out);
             }
             return {role: 'tool', tool_call_id: call.id, content: content};
-          });
+          }));
       }
 
       function inspectServerCall(args, ctx) {
         ctx = ctx || saveChatContext();
         var listEl = ctx.listEl, activeProject = ctx.activeProject;
-        function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
         var card = document.createElement('div');
         card.className = 'mvmai-tool-card';
         var fullCmd = args.command || '';
         card.innerHTML =
           '<div class="mvmai-tool-head">🔎 ' + esc(t('mvmai_pub_using_tool', {name: 'inspect_server'})) + '</div>' +
           '<div class="mvmai-tool-cmd">' + esc(shortPreview(fullCmd)) + '</div>';
-        listEl.appendChild(card);
         var details = addDetailsToggle(card);
         if (fullCmd !== shortPreview(fullCmd)) {
           var fullCmdEl = document.createElement('div');
@@ -4471,7 +4553,7 @@
           fullCmdEl.textContent = fullCmd;
           details.appendChild(fullCmdEl);
         }
-        scrollDown();
+        updateChatList(listEl, () => listEl.appendChild(card));
         return api('/inspect', {method: 'POST', body: JSON.stringify({
           command: args.command || '', reason: args.reason || '', project_id: activeProject ? activeProject.id : null,
           section_id: activeProject ? activeProject.section_id || '' : null
@@ -4480,8 +4562,7 @@
           var out = document.createElement('div');
           out.className = 'mvmai-tool-out';
           out.textContent = data.__status === 200 ? JSON.stringify(data.result, null, 2) : (data.error || 'forbidden');
-          details.appendChild(out);
-          scrollDown();
+          updateChatList(listEl, () => details.appendChild(out));
           return content;
         });
       }
@@ -4489,7 +4570,6 @@
       function runCommandCall(args, ctx) {
         ctx = ctx || saveChatContext();
         var listEl = ctx.listEl, activeProject = ctx.activeProject;
-        function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
         var card = document.createElement('div');
         card.className = 'mvmai-tool-card';
         var fullCmd = args.command || '';
@@ -4498,7 +4578,6 @@
           '<div class="mvmai-tool-cmd">' + esc(shortPreview(fullCmd)) + '</div>' +
           (args.reason ? '<div style="color:var(--pub-dim,#6c7086);font-size:.76rem;margin-bottom:.3rem">' +
             esc(t('mvmai_pub_reason_label')) + ': ' + esc(args.reason) + '</div>' : '');
-        listEl.appendChild(card);
         var details = addDetailsToggle(card);
         if (fullCmd !== shortPreview(fullCmd)) {
           var fullCmdEl = document.createElement('div');
@@ -4506,7 +4585,7 @@
           fullCmdEl.textContent = fullCmd;
           details.appendChild(fullCmdEl);
         }
-        scrollDown();
+        updateChatList(listEl, () => listEl.appendChild(card));
 
         function exec(confirmed) {
           return api('/exec', {method: 'POST', body: JSON.stringify({command: args.command, confirmed: confirmed, project_id: activeProject ? activeProject.id : null, section_id: activeProject ? activeProject.section_id || '' : null})});
@@ -4531,7 +4610,7 @@
 
         return exec(false).then(function (data) {
           if (data.pending) {
-            return new Promise(function (resolve) {
+            return new Promise(resolve => updateChatList(listEl, () => {
               var row = document.createElement('div');
               row.className = 'mvmai-confirm-row';
               if (data.is_dangerous) {
@@ -4552,10 +4631,9 @@
               row.appendChild(yes);
               row.appendChild(no);
               card.appendChild(row);
-              scrollDown();
               yes.onclick = function () {
                 row.remove();
-                exec(true).then(function (result) { resolve(renderResult(result)); });
+                exec(true).then(result => resolve(updateChatList(listEl, () => renderResult(result))));
               };
               no.onclick = function () {
                 row.remove();
@@ -4564,9 +4642,9 @@
                 card.appendChild(cancelled);
                 resolve(t('mvmai_pub_cancelled'));
               };
-            });
+            }));
           }
-          return renderResult(data);
+          return updateChatList(listEl, () => renderResult(data));
         });
       }
 
@@ -4626,21 +4704,18 @@
           var recent = nonSummary.slice(nonSummary.length - keepRecent);
           history = [{role: 'summary', content: data.message.content}].concat(recent);
           compactedChat.history = history;
-          // Match what's actually stored from here on -- the summarized bubbles
-          // are gone from the persisted history the moment the next real
-          // message is sent, so keep the screen in sync now rather than lie.
-          listEl.innerHTML = '';
-          recent.forEach(function (m) {
-            if (m.role === 'model_switch') addModelSwitchNote(m);
-            else if (m.role === 'section_switch') addSectionNote(m, null, null);
-            else if ((m.role === 'user' || m.role === 'assistant') && m.content) addBubble(m.role, m.content, null, m.created_at, null, m.provider_label, m.duration_ms, m.place);
+          updateChatList(listEl, () => {
+            // Keep older bubbles visible while the user is reading them.
+            if (chatAtEnd(listEl)) {
+              listEl.innerHTML = '';
+              recent.forEach(function (m) {
+                if (m.role === 'model_switch') addModelSwitchNote(m);
+                else if (m.role === 'section_switch') addSectionNote(m, null, null);
+                else if ((m.role === 'user' || m.role === 'assistant') && m.content) addBubble(m.role, m.content, null, m.created_at, null, m.provider_label, m.duration_ms, m.place);
+              });
+            }
+            addCompactedNote(data.message.content);
           });
-          // Rendered after the recent bubbles (even though it summarizes the
-          // older ones) so it lands as the newest, bottom-most item -- the
-          // user is scrolled to the bottom mid-conversation and should see
-          // it without having to scroll up looking for it.
-          addCompactedNote(data.message.content);
-          scrollDown();
         }).catch(function () {
           if (chatContext === compactedChat) addBubble('assistant', t('mvmai_pub_compact_failed'));
         });
@@ -5061,7 +5136,7 @@
         if (!chatContext) chatContext = {listEl: listEl};
         Object.assign(chatContext, {history: history, sessionId: sessionId, sending: sending, turn: turn,
           queue: queue, activeProject: activeProject, archivedSession: archivedSession,
-          chatLabel: chatLabel, chatProvider: chatProvider, chatModel: chatModel,
+          chatLabel: chatLabel, chatProvider: chatProvider, chatModel: chatModel, chatReasoningEffort: chatReasoningEffort,
           newProjectModel: newProjectModel, chosenApp: chosenApp, pending: pending, draft: inputEl.value});
         if (sessionId) chatContexts[sessionId] = chatContext;
         return chatContext;
@@ -5071,6 +5146,7 @@
         history = ctx.history; sessionId = ctx.sessionId; queue = ctx.queue;
         turn = ctx.turn; sending = ctx.sending; archivedSession = ctx.archivedSession;
         chatLabel = ctx.chatLabel; chatProvider = ctx.chatProvider; chatModel = ctx.chatModel;
+        chatReasoningEffort = ctx.chatReasoningEffort || '';
         newProjectModel = ctx.newProjectModel;
         stopEl.hidden = !sending;
         refreshComposer(); renderQueue();
@@ -5133,12 +5209,14 @@
             recordSectionNote(ctx, raw, Object.keys(finishing.visited)[0], own, 'back', true, null);
           });
         }
-        collapseGitPanels(ctx.turn);
-        collapseLiveProgress(ctx.turn, ctx);
-        if (ctx.turn && ctx.turn.activityCleanup) ctx.turn.activityCleanup();
-        if (ctx.turn && ctx.turn.sidebarCanvas) ctx.turn.sidebarCanvas.remove();
-        ctx.turn = null; ctx.sending = false;
-        syncChatContext(ctx);
+        updateChatList(ctx.listEl, () => {
+          collapseGitPanels(ctx.turn);
+          collapseLiveProgress(ctx.turn, ctx);
+          if (ctx.turn && ctx.turn.activityCleanup) ctx.turn.activityCleanup();
+          if (ctx.turn && ctx.turn.sidebarCanvas) ctx.turn.sidebarCanvas.remove();
+          ctx.turn = null; ctx.sending = false;
+          syncChatContext(ctx);
+        });
         refreshSessionList();
         if (ctx === chatContext && !ctx.queue.length && !ctx.archivedSession) maybeCompact();
         if (ctx.queue.length) {
@@ -5250,9 +5328,9 @@
           }
           api('/chat', {method: 'POST', signal: current.controller ? current.controller.signal : undefined,
             body: JSON.stringify({messages: history, session_id: ctx.sessionId, project_id: ctx.activeProject ? ctx.activeProject.id : null, section_id: ctx.activeProject ? ctx.activeProject.section_id || '' : null,
-              project_model: ctx.newProjectModel && firstRequest ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, branch: ctx.newProjectModel.branch || ''} : null,
+              project_model: ctx.newProjectModel && firstRequest ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, reasoning_effort: ctx.newProjectModel.reasoning_effort, branch: ctx.newProjectModel.branch || ''} : null,
               app_id: ctx.chosenApp ? ctx.chosenApp.id : null, turn_id: current.id, lang: uiLang(),
-              elapsed_ms: Math.max(0, Date.now() - current.startedAt)})}).then(awaitTurn).then(function (data) {
+              elapsed_ms: Math.max(0, Date.now() - current.startedAt)})}).then(awaitTurn).then(data => updateChatList(ctx.listEl, () => {
             if (current.stopped) return;
             typing.remove();
             // The model has seen the images; they are not sent again.
@@ -5277,6 +5355,7 @@
             if (data.session_id) { ctx.sessionId = data.session_id; chatContexts[ctx.sessionId] = ctx; }
             if (data.provider_label) {
               ctx.chatLabel = data.provider_label; ctx.chatProvider = data.provider || null; ctx.chatModel = data.model || null;
+              ctx.chatReasoningEffort = data.reasoning_effort || '';
               ctx.newProjectModel = null;
               if (ctx === chatContext) updateUsage(true);
             }
@@ -5297,12 +5376,12 @@
             } else {
               finishTurn(ctx);
             }
-          }).catch(function () {
+          })).catch(() => updateChatList(ctx.listEl, () => {
             if (current.stopped) return;
             typing.remove();
             addNote(t('mvmai_pub_err'), ctx);
             finishTurn(ctx);
-          });
+          }));
         }
         // Settings can change while this widget remains mounted in the
         // desktop app. Refresh the admin/provider metadata before the turn so

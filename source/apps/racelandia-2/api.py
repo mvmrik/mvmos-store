@@ -302,6 +302,18 @@ def academy_race(request: Request):
     return JSONResponse(result) if result else JSONResponse({"error": "session"}, status_code=404)
 
 
+@router.post("/race/retire")
+async def race_retire(request: Request):
+    user = _user(request)
+    if not user:
+        return JSONResponse({"error": "signin"}, status_code=401)
+    body = await _body(request)
+    token = str(body.get("session", ""))
+    if len(token) != 32 or not await run_in_threadpool(data.race_retire_command, user["id"], token, body.get("t"), body.get("car")):
+        return JSONResponse({"error": "session"}, status_code=400)
+    return {"ok": True}
+
+
 _kart_settlements = {}
 _kart_worker = asyncio.Semaphore(1)
 

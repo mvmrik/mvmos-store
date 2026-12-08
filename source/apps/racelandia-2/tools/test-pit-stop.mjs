@@ -73,3 +73,22 @@ const automatic = makeRun(4.6, false);
 driveUntil(automatic, () => automatic.pits.length === 1 && automatic.pitState === null, 600);
 assert.ok(automatic.events.some(e => e.type === 'pit-stop'));
 console.log('PASS: automated pit service and exit');
+
+const retired = makeRun(0);
+driveUntil(retired, () => retired.waiting === 'service', 600);
+const lapsBeforeRetirement = retired.laps.slice();
+retired.service({ retire: true });
+assert.equal(retired.dnf, 'retired');
+assert.equal(retired.done, true);
+assert.equal(retired.waiting, null);
+assert.deepEqual(retired.laps, lapsBeforeRetirement);
+const replayed = makeRun(0);
+replayed.restoreBegin(retired.inputs, retired.t, false);
+while (!replayed.restoreStep(100)) {}
+assert.equal(replayed.dnf, 'retired');
+assert.deepEqual(replayed.laps, lapsBeforeRetirement);
+const teammate = makeRun(0);
+const group = new S.RunGroup([retired, teammate]);
+group.step();
+assert.ok(teammate.t > 0);
+console.log('PASS: retirement preserves recorded laps, releases the pit box and survives replay');

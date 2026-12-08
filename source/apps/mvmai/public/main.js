@@ -830,13 +830,15 @@ mvmOS.registerApp({
         refs.cliInp.style.display = 'none';
         const cliInfo = cliProviders.find(p => p.id === provider);
         const choices = (cliInfo && cliInfo.model_choices) || [];
+        const aliases = cliInfo?.model_aliases || {};
         refs.cliSel.style.display = '';
         refs.cliSel.innerHTML = `<option value="">${_ait('model_tool_default')}</option>`;
+        if (aliases['']) refs.cliSel.options[0].textContent += ' · ' + aliases[''];
         const values = current && !choices.includes(current) ? [current, ...choices] : choices;
         values.forEach(m => {
           const option = document.createElement('option');
           option.value = m;
-          option.textContent = m;
+          option.textContent = Object.hasOwn(aliases, m) ? m + ' · ' + aliases[m] : m;
           refs.cliSel.appendChild(option);
         });
         refs.cliSel.value = current || '';

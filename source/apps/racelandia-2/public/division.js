@@ -174,6 +174,8 @@ function phoneHudRestore(view,ph){
   view.querySelector(':scope > .ap-phone-switch')?.remove();
   view.classList.remove('ap-has-laps','ap-has-team');
   view.style.removeProperty('--ap-team-height');
+  view.style.removeProperty('--ap-phone-radio-bottom');
+  view.style.removeProperty('--ap-phone-radio-room');
   ph.remove();view.classList.remove('ap-menu-open','ap-tw-open','ap-hud-open');
 }
 // the first three letters of a name, without its flag and never cutting a character in half
@@ -250,16 +252,25 @@ export function fitHud(view,t){
   // a phone shows only the head of the classification; a big screen may show most of it
   const room=Math.min(hud.clientHeight-left.offsetHeight-bottom-top-8,hud.clientHeight*(innerWidth<=860?.3:.7));
   tower.style.maxHeight=Math.max(130,room)+'px';
-  // on a phone the fuel, energy and weather row sits right above the speed strip
+  // On a phone the weather row, car switch and radio stack above the speed strip.
   const gauges=hud.querySelector('.ap-gauges');
-  if(gauges&&phone)gauges.style.bottom=(parseFloat(left.style.bottom)+left.offsetHeight+6)+'px';
+  const gaugesBottom=parseFloat(left.style.bottom)+left.offsetHeight+6;
+  if(gauges&&phone)gauges.style.bottom=gaugesBottom+'px';
   else if(gauges)gauges.style.removeProperty('bottom');
   const switcher=view.querySelector(':scope > .ap-phone-switch');
-  if(phone&&switcher){
-    const anchor=view.querySelector('.ap-radio')||view.querySelector('[data-race-wx]')||view.querySelector('.ap-hud-t');
+  const radio=phone && view.querySelector('.ap-radio');
+  if(radio){
+    const switchBottom=gaugesBottom+(gauges ? gauges.offsetHeight+6 : 0);
+    if(switcher)switcher.style.bottom=switchBottom+'px';
+    const radioBottom=switchBottom+(switcher ? switcher.offsetHeight+6 : 0);
+    const timer=hud.querySelector('.ap-hud-t');
+    const timerBottom=timer ? timer.offsetTop+timer.offsetHeight : 0;
+    view.style.setProperty('--ap-phone-radio-bottom',radioBottom+'px');
+    view.style.setProperty('--ap-phone-radio-room',Math.max(32,hud.clientHeight-radioBottom-timerBottom-6)+'px');
+  }else if(phone&&switcher){
+    const anchor=view.querySelector('[data-race-wx]')||view.querySelector('.ap-hud-t');
     const rect=view.getBoundingClientRect();
     const floor=left.getBoundingClientRect().top-rect.top-switcher.offsetHeight-8;
-    if(anchor?.classList.contains('ap-radio'))anchor.style.maxHeight=Math.max(0,floor-(anchor.getBoundingClientRect().top-rect.top)-8)+'px';
     const a=anchor?.getBoundingClientRect();
     switcher.style.top=Math.max(0,Math.min(floor,Math.max(156,a&&a.height?a.bottom-rect.top+6:156)))+'px';
   }
@@ -425,7 +436,7 @@ function kartResults(m, t, time, personName) {
   }).join('');
 }
 
-export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onGarage,RaceModel,sound,saveProgress,recordDates,recordTrackName,personName=p=>p?.name||''}){
+export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,confirmRetire,onFinish,onGarage,RaceModel,sound,saveProgress,recordDates,recordTrackName,personName=p=>p?.name||''}){
   const race=new RaceModel(payload.race_config,payload.race_commands||[]),L=race.length,kart=!!payload.race_config.kart;
   // a reloaded page runs the race again, with the stored pit calls, up to where it was
   const checkpointKey='racelandia-2:race:'+payload.session;
@@ -472,11 +483,52 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
   let soundEnabled=sound?.enabled!==false,engine=null;
   const ensureSound=()=>{if(soundEnabled&&!engine){try{engine=sound?.factory({enabled:true,context:sound.context?.()});}catch(_){}}};ensureSound();
   const paintSound=bindSoundButton(q('[data-race-sound]'),{engine:()=>engine,enabled:()=>soundEnabled,t,set:value=>{soundEnabled=value;ensureSound();engine?.setEnabled(value);sound?.changed(value);}});
-  if(kart) for(const selector of ['[data-race-box]','[data-race-through]','[data-race-gear]']) q(selector).style.display='none';
+  if(kart) for(const selector of ['[data-race-through]','[data-race-gear]']) q(selector).style.display='none';
   let pitDialog=null;
   const closePitDialog=()=>{pitDialog?.remove();pitDialog=null;};
+  const retireButton=()=>`<button class="ap-btn ap-ghost ap-pit-retire" data-plan-retire>${esc(t('ap_pit_retire'))}</button>`;
+  function bindRetirement(dialog, car) {
+    const button=dialog.querySelector('[data-plan-retire]');
+    button.onclick=async()=>{
+      if(pending||race.done||car.dnf||car.finish!==null)return;
+      pending=true;
+      button.disabled=true;
+      try {
+        if(!await confirmRetire()||dead||!dialog.isConnected)return;
+        const command={t:Math.round((race.t+.1)*10)/10,car:car.e.id,retire:true};
+        if(await sendRetire(command)){
+          if(dead)return;
+          race.commands.push(command);
+          closePitDialog();
+          checkpoint(true);
+          return;
+        }
+        dialog.querySelector('[data-plan-error]').textContent=t('ap_pit_retire_failed');
+      } catch {
+        dialog.querySelector('[data-plan-error]').textContent=t('ap_pit_retire_failed');
+      } finally {
+        pending=false;
+        button.disabled=false;
+      }
+    };
+  }
   q('[data-race-box]').addEventListener('click',()=>{
-    const c=ownCar();if(pending||pitDialog||race.done||c.dnf||c.finish!==null||c.request||c.pit||race.commands.some(x=>x.t>race.t))return;
+    const c=ownCar();
+    if(pending||pitDialog||race.done||c.dnf||c.finish!==null||c.retire_requested||
+       (c.pit&&c.serviced)||race.commands.some(x=>x.t>race.t))return;
+    if(kart||c.request||c.pit){
+      const ov=document.createElement('div');pitDialog=ov;ov.className='ap-pitpanel';
+      if(c.pit)ov.dataset.pauseAtBox='1';
+      ov.innerHTML=`<div class="ap-pit-in" role="dialog" aria-modal="true" aria-labelledby="ap-race-plan-title">
+        <h2 id="ap-race-plan-title">${esc(t('ap_pit_title'))}</h2><p>${esc(personName(c.e))}</p>
+        <p data-plan-error class="ap-warn" role="status"></p>
+        <button class="ap-btn ap-ghost" data-plan-cancel>${esc(t('ap_cancel'))}</button>${retireButton()}</div>`;
+      q('.ap-view').appendChild(ov);
+      ov.querySelector('[data-plan-cancel]').onclick=()=>{if(!pending)closePitDialog();};
+      bindRetirement(ov,c);
+      ov.querySelector('[data-plan-cancel]').focus();
+      return;
+    }
     const available=free().sort((a,b)=>'HMSIW'.indexOf(a.compound)-'HMSIW'.indexOf(b.compound)||wearOf(a)-wearOf(b));
     let selected=null;
     const PART_ORDER=['frontWing','rearWing','floor','suspension','brakes','engine','gearbox','battery'];
@@ -484,7 +536,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
     const spares=part=>(payload.spares||[]).filter(u=>u.part===part&&u.wear<.98&&!used().has(u.id));
     const spareOptions=part=>spares(part).map(u=>`<option value="${esc(u.id)}">${esc(t('ap_pit_spare',{ver:u.ver||1,left:Math.round((1-u.wear)*100)}))}</option>`).join('');
     const ov=document.createElement('div');pitDialog=ov;ov.className='ap-pitpanel';
-    ov.innerHTML=`<div class="ap-pit-in" role="dialog" aria-modal="true" aria-labelledby="ap-race-plan-title"><h2 id="ap-race-plan-title">${esc(t('ap_pit_plan'))}</h2><p class="ap-hint">${esc(t('ap_pit_plan_hint'))}</p>
+    ov.innerHTML=`<div class="ap-pit-in" role="dialog" aria-modal="true" aria-labelledby="ap-race-plan-title"><h2 id="ap-race-plan-title">${esc(t('ap_pit_plan'))}</h2><p class="ap-pit-car">${esc(personName(c.e))}</p><p class="ap-hint">${esc(t('ap_pit_plan_hint'))}</p>
       <h3>${esc(t('ap_tyres'))}</h3><div class="ap-setrow"><button class="ap-setchip on" data-plan-set="">${esc(t('ap_pit_keep'))}</button>${available.map(x=>`<button class="ap-setchip" data-plan-set="${esc(x.id)}"><i class="ap-tyre-badge tyre-${x.compound}">${x.compound}</i><b>${esc(x.id)}</b><small>${x.runs?Math.round((1-wearOf(x))*100)+'%':esc(t('ap_set_new'))}</small></button>`).join('')}</div>
       <h3>${esc(t('ap_pit_wing'))}</h3><p class="ap-hint">${esc(t('ap_pit_wing_hint'))}</p>
       <label class="ap-service-option">${esc(t('ap_pit_wing_state',{n:Math.round((1-(c.wing||0))*100)}))} <select data-plan-wing><option value="">${esc(t('ap_pit_keep'))}</option>${spareOptions('frontWing')}</select></label>
@@ -492,7 +544,8 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
       <p class="ap-hint">${esc(t('ap_pit_service_hint'))}</p>
       <div data-plan-parts hidden>${PART_ORDER.map(k=>`<div class="ap-set"><div class="ap-set-h"><label>${esc(t('ap_part_'+k))}</label><output>${k==='frontWing'?Math.round((1-(c.wing||0))*100):Math.round((1-(payload.parts?.[k]||0))*100)}%</output></div>${spares(k).length?`<label class="ap-service-option"><select data-plan-swap="${k}"><option value="">${esc(t('ap_pit_keep'))}</option>${spareOptions(k)}</select><b>${M.RACE.SWAP_SECONDS[k]} s</b></label>`:`<p class="ap-hint">${esc(t('ap_pit_no_spare'))}</p>`}</div>`).join('')}</div>
       <p data-plan-time class="ap-hint"></p><p data-plan-error class="ap-warn" role="status"></p>
-      <div class="ap-plan-actions"><button class="ap-btn ap-ghost" data-plan-cancel>${esc(t('ap_cancel'))}</button><button class="ap-btn" data-plan-confirm disabled>${esc(t('ap_box'))}</button></div></div>`;
+      <div class="ap-plan-actions"><button class="ap-btn ap-ghost" data-plan-cancel>${esc(t('ap_cancel'))}</button><button class="ap-btn" data-plan-confirm disabled>${esc(t('ap_box'))}</button></div>
+      ${retireButton()}</div>`;
     q('.ap-view').appendChild(ov);
     const confirm=ov.querySelector('[data-plan-confirm]'),wing=ov.querySelector('[data-plan-wing]'),service=ov.querySelector('[data-plan-service]'),parts=ov.querySelector('[data-plan-parts]');
     const swaps=()=>service.checked?Object.fromEntries([...ov.querySelectorAll('[data-plan-swap]')].filter(i=>i.value).map(i=>[i.dataset.planSwap,i.value])):{};
@@ -504,9 +557,11 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
       ov.querySelector('[data-plan-time]').textContent=seconds?t('ap_pit_time',{n:seconds.toFixed(1)}):'';
     };
     ov.querySelectorAll('[data-plan-set]').forEach(button=>button.onclick=()=>{selected=available.find(x=>x.id===button.dataset.planSet)||null;ov.querySelectorAll('[data-plan-set]').forEach(b=>b.classList.toggle('on',b===button));update();});
-    wing.onchange=update;service.onchange=update;ov.querySelectorAll('[data-plan-swap]').forEach(i=>i.onchange=update);ov.querySelector('[data-plan-cancel]').onclick=closePitDialog;
+    wing.onchange=update;service.onchange=update;ov.querySelectorAll('[data-plan-swap]').forEach(i=>i.onchange=update);ov.querySelector('[data-plan-cancel]').onclick=()=>{if(!pending)closePitDialog();};
+    bindRetirement(ov,c);
     confirm.onclick=async()=>{
-      if(pending||race.done||c.dnf||c.finish!==null){closePitDialog();return;}
+      if(pending)return;
+      if(race.done||c.dnf||c.finish!==null){closePitDialog();return;}
       const swap=swaps(),quick=wing.value;
       pending=true;update();ov.querySelectorAll('button,select,input').forEach(b=>b.disabled=true);
       const command={t:Math.round((race.t+.1)*10)/10,compound:selected?.compound||null,set:selected?.id||null,...(quick?{wing:true,wing_unit:quick}:{}),...(Object.keys(swap).length?{service:swap}:{}),...(watched!=='player'?{car:watched}:{})};
@@ -538,6 +593,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
     return {x:path.x[i]*(1-k)+path.x[j]*k+(track.nx[i]*(1-k)+track.nx[j]*k)*off,y:path.y[i]*(1-k)+path.y[j]*k+(track.ny[i]*(1-k)+track.ny[j]*k)*off,psi:path.psi[i]+headingChange*k,delta,idx:i};
   };
   const gapText=(leader,c)=>{const gap=M.RACE.raceGap(leader,c,L);return gap.laps?esc(t(gap.laps===1?'ap_gap_lap':'ap_gap_laps',{n:gap.laps})):'+'+gap.seconds.toFixed(1);};
+  const followedRetirements=new Set();
   const bounds={minX:Math.min(...track.x),maxX:Math.max(...track.x),minY:Math.min(...track.y),maxY:Math.max(...track.y)};
   // The classification: every car has its own row, which slides to its new place when the order changes.
   // The right-hand column is the gap to the leader, or (after a click on its head) the interval to the car ahead.
@@ -595,7 +651,12 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
   }
   function draw(dt){
     if(dead)return;
-    if(!paused&&!pending&&!race.done)playback.advance(dt*speed);
+    if(!paused&&!pending&&!pitDialog?.dataset.pauseAtBox&&!race.done)playback.advance(dt*speed);
+    if(ownCar().dnf==='retired'&&!followedRetirements.has(watched)){
+      followedRetirements.add(watched);
+      const teammate=ownIds.find(id=>!race.by_id[id].dnf&&race.by_id[id].finish===null);
+      if(teammate)setWatched(teammate);
+    }
     const rendered=race.cars.map((_,i)=>playback.sample(i));
     const own=ownCar(),oi=ownIndex(),visual=rendered[oi],p=pose(visual),neutral=race.t<race.sc_until;
     const speedNow = visual.v;
@@ -641,9 +702,9 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,onFinish,onG
         ${left==null?'':`<div class="ap-wheel-footer"><span>${esc(t('ap_rt_left',{n:left}))}</span></div>`}`;
       const box=q('[data-race-tyres]');if(box._html!==html){box.innerHTML=html;box._html=html;}
       if(race.t-weatherAt>3){weatherAt=race.t;{const hf=(payload.hour||12)+race.t/3600,w=q('[data-race-wx]'),h=weatherShort(M,payload.forecast,hf,t,10,payload.wx_half);if(w._h!==h){w.innerHTML=h;w._h=h;}}view.setConditions(M.SIM.condAt(payload.forecast,(payload.hour||12)+race.t/3600),(payload.hour||12)+race.t/3600);}
-      q('[data-race-box]').disabled=race.commands.some(x=>x.t>race.t)||pending||!!own.request||own.pit||!!own.dnf||own.finish!==null||race.done;
+      q('[data-race-box]').disabled=race.commands.some(x=>x.t>race.t)||pending||!!own.retire_requested||(own.pit&&own.serviced)||!!own.dnf||own.finish!==null||race.done;
       q('[data-race-box]').textContent=own.pit?t('ap_pit_lane'):own.request?t('ap_box_armed'):t('ap_box');
-      q('[data-race-through]').disabled=q('[data-race-box]').disabled||!!pitDialog;
+      q('[data-race-through]').disabled=q('[data-race-box]').disabled||!!own.request||own.pit||!!pitDialog;
       const canvas=q('[data-race-map]'),g=canvas.getContext('2d'),scale=Math.min(150/(bounds.maxX-bounds.minX),100/(bounds.maxY-bounds.minY)),xy=p=>[10+(p.x-bounds.minX)*scale,110-(p.y-bounds.minY)*scale];
       g.clearRect(0,0,170,120);g.strokeStyle='#c2cad7';g.lineWidth=2;g.beginPath();for(let i=0;i<track.N;i+=4){const [x,y]=xy({x:track.x[i],y:track.y[i]});i?g.lineTo(x,y):g.moveTo(x,y);}g.closePath();g.stroke();for(const c of race.cars){if(c===own)continue;const [x,y]=xy(pose(c));g.fillStyle=c.dnf?'#888':c.e.mine?'#ffd166':c.pit?'rgba(111,168,255,.55)':'#6fa8ff';g.beginPath();g.arc(x,y,3.6,0,7);g.fill();g.strokeStyle='rgba(8,12,20,.9)';g.lineWidth=1.2;g.stroke();}{const [x,y]=xy(pose(own));g.fillStyle='rgba(255,76,84,.28)';g.beginPath();g.arc(x,y,9+2*Math.sin(performance.now()/260),0,7);g.fill();g.fillStyle='#ff3b3b';g.beginPath();g.arc(x,y,5.2,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=2;g.stroke();}
     }

@@ -424,11 +424,16 @@ class Race:
             cmd=self.commands[self.command_index];self.command_index+=1
             player=self.by_id.get(cmd.get('car') or 'player')
             if not player or not player['e'].get('mine'):continue
+            if cmd.get('retire') is True:
+                player['retire_requested']=True
+                player['request']=player['compound']
+                player['request_pass']=False
+                continue
             player['request']=cmd.get('compound') or player['compound'];player['request_pass']=cmd.get('pass') is True;player['request_set']=cmd.get('set');player['request_tyres']=bool(cmd.get('compound'));player['request_wing']=cmd.get('wing') is True;player['request_wing_unit']=cmd.get('wing_unit');player['request_service']=cmd.get('service') or {}
         for i,event in enumerate(self.cfg['incidents']):
             if i in self.triggered:continue
             c=next(c for c in self.cars if c['e']['id']==event['id'])
-            if c['p']>=event['distance']*L and not c['finish']:
+            if c['p']>=event['distance']*L and not c['finish'] and c['dnf']!='retired':
                 self.triggered.add(i);c['dnf']='crash';c['v']=0
                 end=t+event['clearance'];self.sc_until=max(self.sc_until,end)
                 self.safety_cars.append(dict(t=t,end=end,id=event['id']))
@@ -474,6 +479,9 @@ class Race:
                     (o['stop_until']>0 or o['serviced'] and o['p']<o['box']+12 or not o['serviced'] and (o['p']-o['box']>old-c['box']+.001 or abs(o['p']-o['box']-(old-c['box']))<.001 and o['e']['grid']<e['grid'])) for o in self.cars)
                 if busy and not c['serviced']:target=min(target,math.sqrt(2*9*max(0,c['box']-6-old)))
                 if not c['serviced'] and not busy and old>=c['box']-1 and (not boxes or not modern or c['lane']<-PIT_LANE+.35):
+                    if c.get('retire_requested'):
+                        c['dnf']='retired';c['v']=0;c['clear_at']=t
+                        continue
                     if c['stop_until']==0:c['stop_until']=t+pit_duration(e,c['stops'],c['request_tyres'],c['request_wing'],c.get('request_service'))+c['pen_due'];c['stop_pen']=c['pen_due'];c['v']=0
                     if t<c['stop_until']:continue
                     if c['request_tyres']:
@@ -579,7 +587,7 @@ class Race:
                     service_stops={i:c.get('service_stops',[]) for i,c in self.by_id.items() if c['e'].get('mine')})
 
 
-DNF_REASONS=(None,'crash','failure','recovery','fuel','dsq')
+DNF_REASONS=(None,'crash','failure','recovery','fuel','dsq','retired')
 
 
 def _number(value,low,high):
@@ -617,6 +625,7 @@ def check_result(cfg,commands,claimed,elapsed,floor_lap):
     duration=_number(claimed.get('duration'),1,limit)
     if duration is None or elapsed<duration*.9-5:return None
     seen=set();classification=[];finish_times=[];dnfs=0;ended_finishers=False
+    retirements={c.get('car') or 'player' for c in commands if c.get('retire') is True}
     for i,row in enumerate(rows):
         if not isinstance(row,dict) or row.get('id') not in entries or row['id'] in seen or row.get('position')!=i+1:return None
         seen.add(row['id'])
@@ -625,6 +634,7 @@ def check_result(cfg,commands,claimed,elapsed,floor_lap):
         penalty=_number(row.get('penalty',0),0,600)
         pen_due=_number(row.get('pen_due',0),0,600)
         dnf=row.get('dnf')
+        if dnf=='retired' and row['id'] not in retirements:return None
         if None in (laps,stops,penalty,pen_due) or dnf not in DNF_REASONS or int(laps)!=laps or int(stops)!=stops:return None
         time_=row.get('time')
         clean=time_ is not None and not dnf
