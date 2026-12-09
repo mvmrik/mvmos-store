@@ -1,91 +1,137 @@
 {
-  "summary": "Use mvmAI to prefill a medication form from text or a photo.",
+  "summary": "Use mvmAI to fill the medication form from text or a photo and to work with your intakes from the chat.",
   "features": [
     {
       "id": "ai",
       "title": "Fill from text or photo",
       "short": "Review the extracted details before saving.",
       "description": "Extract clearly stated details from text or a photo and review them in the medication form before saving. An image or text can prefill product details. The intake schedule is entered separately."
+    },
+    {
+      "id": "chat",
+      "title": "Use it from the mvmAI chat",
+      "short": "Ask about your intakes or add a daily medication.",
+      "description": "Ask mvmAI what is scheduled for a day, record an intake as taken or skipped, or add a medication with a daily schedule. Changes are shown for your confirmation before they are saved."
     }
   ],
   "i18n": {
     "es": {
-      "summary": "Usa mvmAI para rellenar automáticamente un formulario de medicamento a partir de un texto o una foto.",
+      "summary": "Usa mvmAI para rellenar el formulario de medicación a partir de texto o de una foto y gestionar tus tomas desde el chat.",
       "features": [
         {
           "title": "Rellena a partir de un texto o una foto",
           "short": "Revisa los datos extraídos antes de guardar.",
           "description": "Extrae los datos que aparecen de forma explícita en un texto o una foto y revísalos en el formulario del medicamento antes de guardar. Una imagen o un texto permiten rellenar automáticamente los datos del producto. El horario de las tomas se introduce por separado."
+        },
+        {
+          "title": "Úsalo desde el chat de mvmAI",
+          "short": "Consulta tus tomas o añade un medicamento diario.",
+          "description": "Pregunta a mvmAI qué hay programado para un día, registra una toma como realizada u omitida o añade un medicamento con un horario diario. Los cambios se muestran para que los confirmes antes de guardarlos."
         }
       ]
     },
     "fr": {
-      "summary": "Utilisez mvmAI pour préremplir une fiche de médicament à partir d’un texte ou d’une photo.",
+      "summary": "Utilisez mvmAI pour remplir le formulaire de médicament à partir d’un texte ou d’une photo et gérer vos prises depuis le chat.",
       "features": [
         {
           "title": "Préremplir à partir d’un texte ou d’une photo",
           "short": "Vérifiez les informations extraites avant de les enregistrer.",
           "description": "Extrayez les informations explicitement indiquées dans un texte ou sur une photo et vérifiez-les dans la fiche du médicament avant de les enregistrer. Une image ou un texte peut servir à préremplir les informations sur le produit. Les horaires de prise sont saisis séparément."
+        },
+        {
+          "title": "Utilisez l’application depuis le chat mvmAI",
+          "short": "Posez des questions sur vos prises ou ajoutez un médicament à prendre chaque jour.",
+          "description": "Demandez à mvmAI quelles prises sont prévues pour une journée, indiquez qu’une prise a été effectuée ou ignorée, ou ajoutez un médicament avec un programme de prise quotidien. Les modifications vous sont présentées pour confirmation avant d’être enregistrées."
         }
       ]
     },
     "zh-CN": {
-      "summary": "使用 mvmAI，根据文字或照片预填药物信息表单。",
+      "summary": "使用 mvmAI 根据文字或照片填写用药表单，并通过聊天管理服药记录。",
       "features": [
         {
           "title": "根据文字或照片填写",
           "short": "保存前核对提取的信息。",
           "description": "从文字或照片中提取明确列出的信息，并在保存前于药物信息表单中核对。图片或文字可用于预填产品信息。服用计划需另行输入。"
+        },
+        {
+          "title": "通过 mvmAI 聊天使用",
+          "short": "询问服药情况或添加每日服用的药品。",
+          "description": "询问 mvmAI 某一天的用药安排，将一次服药标记为已服用或已跳过，或添加按每日计划服用的药品。所有更改都会在保存前显示，供您确认。"
         }
       ]
     },
     "pt-BR": {
-      "summary": "Use o mvmAI para preencher automaticamente um formulário de medicamento a partir de um texto ou de uma foto.",
+      "summary": "Use o mvmAI para preencher o formulário de medicamento a partir de um texto ou de uma foto e gerenciar suas doses pelo chat.",
       "features": [
         {
           "title": "Preencha a partir de texto ou foto",
           "short": "Revise os dados extraídos antes de salvar.",
           "description": "Extraia dados claramente indicados em um texto ou em uma foto e revise-os no formulário de medicamento antes de salvar. Uma imagem ou um texto pode preencher automaticamente os dados do produto. Os horários de uso são inseridos separadamente."
+        },
+        {
+          "title": "Use pelo chat do mvmAI",
+          "short": "Pergunte sobre suas doses ou adicione um medicamento de uso diário.",
+          "description": "Pergunte ao mvmAI o que está agendado para um dia, registre uma dose como tomada ou ignorada ou adicione um medicamento com agendamento diário. As alterações são exibidas para sua confirmação antes de serem salvas."
         }
       ]
     },
     "bg": {
-      "summary": "Използвайте mvmAI, за да попълните предварително формуляр за лекарство от текст или снимка.",
+      "summary": "Използвайте mvmAI, за да попълвате формуляра за лекарство от текст или снимка и да управлявате приемите си от чата.",
       "features": [
         {
           "title": "Попълване от текст или снимка",
           "short": "Прегледайте извлечените данни, преди да ги запазите.",
           "description": "Извлечете ясно посочените данни от текст или снимка и ги прегледайте във формуляра за лекарството, преди да ги запазите. Данните за продукта могат да бъдат попълнени предварително от изображение или текст. Графикът на приема се въвежда отделно."
+        },
+        {
+          "title": "Използвайте го от чата с mvmAI",
+          "short": "Задавайте въпроси за приемите си или добавяйте лекарство за ежедневен прием.",
+          "description": "Попитайте mvmAI какво е планирано за даден ден, отбележете прием като извършен или пропуснат или добавете лекарство с ежедневен график. Промените се показват за потвърждение, преди да бъдат запазени."
         }
       ]
     },
     "de": {
-      "summary": "Nutze mvmAI, um ein Medikamentenformular anhand eines Textes oder Fotos vorauszufüllen.",
+      "summary": "Nutze mvmAI, um das Medikamentenformular anhand eines Textes oder Fotos auszufüllen und deine Einnahmen im Chat zu verwalten.",
       "features": [
         {
           "title": "Aus Text oder Foto ausfüllen",
           "short": "Prüfe die erkannten Angaben vor dem Speichern.",
           "description": "Übernimm eindeutig angegebene Details aus einem Text oder Foto und prüfe sie vor dem Speichern im Medikamentenformular. Mit einem Bild oder Text lassen sich Produktangaben vorausfüllen. Der Einnahmeplan wird separat eingegeben."
+        },
+        {
+          "title": "Nutze die Funktion im mvmAI-Chat",
+          "short": "Stelle Fragen zu deinen Einnahmen oder füge ein täglich einzunehmendes Medikament hinzu.",
+          "description": "Frage mvmAI, was für einen bestimmten Tag geplant ist, dokumentiere eine Einnahme als eingenommen oder übersprungen oder füge ein Medikament mit einem täglichen Einnahmeplan hinzu. Änderungen werden dir vor dem Speichern zur Bestätigung angezeigt."
         }
       ]
     },
     "ja": {
-      "summary": "mvmAIを使って、テキストや写真から薬の入力フォームに情報を自動入力できます。",
+      "summary": "mvmAIでテキストや写真から薬の情報をフォームに入力し、チャットから服薬を管理できます。",
       "features": [
         {
           "title": "テキストや写真から入力",
           "short": "抽出された情報を確認してから保存できます。",
           "description": "テキストや写真に明記された情報を抽出し、薬の入力フォームで内容を確認してから保存できます。画像やテキストから製品情報を自動入力できます。服用スケジュールは別途入力します。"
+        },
+        {
+          "title": "mvmAIチャットから使う",
+          "short": "服薬について質問したり、毎日服用する薬を追加したりできます。",
+          "description": "mvmAIに指定した日の服薬予定を尋ねたり、服薬済みやスキップを記録したり、毎日の服薬スケジュールで薬を追加したりできます。変更内容は保存前に表示され、確認できます。"
         }
       ]
     },
     "ru": {
-      "summary": "Используйте mvmAI для предварительного заполнения карточки лекарства по тексту или фото.",
+      "summary": "Используйте mvmAI, чтобы заполнять форму препарата по тексту или фотографии и управлять приёмом лекарств в чате.",
       "features": [
         {
           "title": "Заполнение по тексту или фото",
           "short": "Проверьте распознанные сведения перед сохранением.",
           "description": "Извлекайте явно указанные сведения из текста или фото и проверяйте их в карточке лекарства перед сохранением. По изображению или тексту можно предварительно заполнить сведения о средстве. Расписание приёма вводится отдельно."
+        },
+        {
+          "title": "Используйте приложение из чата mvmAI",
+          "short": "Задавайте вопросы о приёме лекарств или добавляйте препарат для ежедневного приёма.",
+          "description": "Спросите mvmAI, что запланировано на определённый день, отметьте приём лекарства как выполненный или пропущенный либо добавьте препарат с ежедневным расписанием приёма. Перед сохранением изменения отображаются для вашего подтверждения."
         }
       ]
     }

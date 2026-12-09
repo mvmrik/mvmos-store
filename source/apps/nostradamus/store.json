@@ -19,7 +19,8 @@
     "Mute and unmute people while retaining the rest of the Nostr mute list.",
     "New notification highlights and the related post context.",
     "Improved profile, contact-list and feed loading across relays.",
-    "Optional Premium post explanations, questions, reviewed comment drafts and continuation in mvmAI."
+    "Optional Premium post explanations, questions, reviewed comment drafts and continuation in mvmAI.",
+    "Notification filters that mute people you don't follow or who don't follow you, and settings organised into sections."
   ],
   "integrations": [
     {
@@ -62,7 +63,8 @@
         "Заглушавайте хора и отменяйте заглушаването им, като запазвате останалата част от списъка за заглушаване в Nostr.",
         "Открояване на новите известия и показване на контекста на свързаната публикация.",
         "Подобрено зареждане на профили, списъци с контакти и емисии от релейните сървъри.",
-        "Незадължителни функции на Premium за обяснения на публикации, въпроси, чернови на коментари с преглед преди публикуване и продължаване в mvmAI."
+        "Незадължителни функции на Premium за обяснения на публикации, въпроси, чернови на коментари с преглед преди публикуване и продължаване в mvmAI.",
+        "Филтри за известия, които заглушават хора, които не следваш или които не те следват, и настройки, подредени в раздели."
       ],
       "integrations": [
         {
@@ -98,7 +100,8 @@
         "Personen stummschalten und die Stummschaltung aufheben, während der Rest der Nostr-Stummschaltungsliste erhalten bleibt.",
         "Hervorhebung neuer Benachrichtigungen mit dem Kontext des zugehörigen Beitrags.",
         "Verbessertes Laden von Profilen, Kontaktlisten und Feeds über mehrere Relays hinweg.",
-        "Optionale Premium-Funktionen für Beitragserklärungen, Fragen, überprüfbare Kommentarentwürfe und die Fortsetzung in mvmAI."
+        "Optionale Premium-Funktionen für Beitragserklärungen, Fragen, überprüfbare Kommentarentwürfe und die Fortsetzung in mvmAI.",
+        "Benachrichtigungsfilter für Personen, denen du nicht folgst oder die dir nicht folgen, und in Bereiche gegliederte Einstellungen."
       ],
       "integrations": [
         {
@@ -134,7 +137,8 @@
         "Silencia y deja de silenciar a personas conservando el resto de la lista de silenciamiento de Nostr.",
         "Notificaciones nuevas destacadas y contexto de la publicación relacionada.",
         "Carga mejorada de perfiles, listas de contactos y feeds entre relés.",
-        "Explicaciones de publicaciones, preguntas, borradores de comentarios sujetos a revisión y continuación en mvmAI, disponibles de forma opcional con Premium."
+        "Explicaciones de publicaciones, preguntas, borradores de comentarios sujetos a revisión y continuación en mvmAI, disponibles de forma opcional con Premium.",
+        "Filtros de notificaciones para silenciar a quienes no sigues o no te siguen, y ajustes organizados en secciones."
       ],
       "integrations": [
         {
@@ -170,7 +174,8 @@
         "Masquez et réaffichez des personnes tout en conservant le reste de la liste de masquage Nostr.",
         "Mise en évidence des nouvelles notifications et contexte de la publication concernée.",
         "Chargement amélioré des profils, des listes de contacts et du fil à partir des différents relais.",
-        "Avec Premium, explications de publications, questions, brouillons de commentaires à relire et poursuite dans mvmAI, en option."
+        "Avec Premium, explications de publications, questions, brouillons de commentaires à relire et poursuite dans mvmAI, en option.",
+        "Des filtres de notifications pour les personnes que tu ne suis pas ou qui ne te suivent pas, et des réglages organisés en sections."
       ],
       "integrations": [
         {
@@ -206,7 +211,8 @@
         "Nostrミュートリストのほかの内容を保持したまま、ユーザーをミュート・解除できます。",
         "新しい通知の強調表示と、関連する投稿の表示。",
         "複数リレーにまたがるプロフィール、連絡先リスト、フィードの読み込みを改善。",
-        "オプションのPremium機能として、投稿の解説、質問、確認してから公開できるコメント下書き、mvmAIでの会話の継続に対応。"
+        "オプションのPremium機能として、投稿の解説、質問、確認してから公開できるコメント下書き、mvmAIでの会話の継続に対応。",
+        "フォローしていない人や自分をフォローしていない人をミュートする通知フィルターと、セクションに整理された設定。"
       ],
       "integrations": [
         {
@@ -242,7 +248,8 @@
         "Silencie pessoas e remova o silenciamento preservando o restante da lista de silenciamento do Nostr.",
         "Destaques para novas notificações e contexto da publicação relacionada.",
         "Carregamento aprimorado de perfis, listas de contatos e feeds entre relays.",
-        "Recursos Premium opcionais de explicações de publicações, perguntas, rascunhos de comentários sujeitos a revisão e continuação no mvmAI."
+        "Recursos Premium opcionais de explicações de publicações, perguntas, rascunhos de comentários sujeitos a revisão e continuação no mvmAI.",
+        "Filtros de notificações para silenciar quem você não segue ou quem não segue você, e configurações organizadas em seções."
       ],
       "integrations": [
         {
@@ -278,7 +285,8 @@
         "Скрытие пользователей и отмена скрытия с сохранением остального содержимого списка скрытых пользователей Nostr.",
         "Выделение новых уведомлений и отображение связанной публикации.",
         "Улучшенная загрузка профилей, списков контактов и ленты с разных ретрансляторов.",
-        "Дополнительные возможности Premium: объяснения публикаций, ответы на вопросы и черновики комментариев от ИИ с проверкой перед публикацией, а также продолжение обсуждения в mvmAI."
+        "Дополнительные возможности Premium: объяснения публикаций, ответы на вопросы и черновики комментариев от ИИ с проверкой перед публикацией, а также продолжение обсуждения в mvmAI.",
+        "Фильтры уведомлений от тех, на кого вы не подписаны или кто не подписан на вас, и настройки, разделённые на разделы."
       ],
       "integrations": [
         {
@@ -314,7 +322,8 @@
         "屏蔽和取消屏蔽用户，同时保留 Nostr 屏蔽列表中的其他内容。",
         "突出显示新通知，并展示相关帖子的上下文。",
         "改进跨中继服务器的个人资料、联系人列表和动态加载。",
-        "可选的 Premium 功能：解释帖子、回答问题、提供可审阅的评论草稿，以及在 mvmAI 中继续讨论。"
+        "可选的 Premium 功能：解释帖子、回答问题、提供可审阅的评论草稿，以及在 mvmAI 中继续讨论。",
+        "通知筛选可静音你未关注或未关注你的人，设置也按分区整理。"
       ],
       "integrations": [
         {

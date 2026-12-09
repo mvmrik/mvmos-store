@@ -2,9 +2,12 @@
   "tagline": "Your daily pillbox and intake diary",
   "description": "Organize medications and supplements in a visual daily pillbox. Give each item a shape and color, then open a scheduled intake to record or skip it.\n\nSet up repeating schedules, one-time intakes or items you take as needed. Private reminders in Apps Hub Community let you record an intake or acknowledge a purchase reminder.\n\nReview your history and statistics, and optionally share a summary with Health.",
   "capabilities": [
-    "Daily pillbox with customizable item icons and colors.",
-    "Recurring schedules, private reminders and an intake diary.",
-    "Optional integration with Health."
+    "Daily pillbox split into morning, afternoon, evening and night, with a shape, icon and color for every item.",
+    "Daily, weekday, interval, hourly, one-time and as-needed schedules, with optional purchase reminders.",
+    "Private reminders in Apps Hub Community where you can record or skip an intake.",
+    "Intake history and statistics for the last 7, 30 or 90 days.",
+    "Optional summary shared with Health, switched on by each profile.",
+    "Premium: fill the form from a label text or photo, and work with your intakes from the mvmAI chat."
   ],
   "i18n": {
     "es": {
@@ -12,9 +15,12 @@
       "tagline": "Tu pastillero diario y diario de tomas",
       "description": "Organiza medicamentos y suplementos en un pastillero diario visual. Asigna una forma y un color a cada uno y abre una toma programada para registrarla u omitirla.\n\nConfigura horarios recurrentes, tomas puntuales o productos que tomas según los necesites. Los recordatorios privados de Apps Hub Community te permiten registrar una toma o confirmar que has visto un recordatorio de compra.\n\nConsulta tu historial y tus estadísticas y, si quieres, comparte un resumen con Health.",
       "capabilities": [
-        "Pastillero diario con iconos y colores personalizables para cada producto.",
-        "Horarios recurrentes, recordatorios privados y un diario de tomas.",
-        "Integración opcional con Health."
+        "Pastillero diario dividido en mañana, tarde, noche y madrugada, con una forma, un icono y un color para cada elemento.",
+        "Horarios diarios, por días de la semana, por intervalos, por horas, de una sola toma y según sea necesario, con recordatorios de compra opcionales.",
+        "Recordatorios privados en Apps Hub Community donde puedes registrar u omitir una toma.",
+        "Historial de tomas y estadísticas de los últimos 7, 30 o 90 días.",
+        "Resumen opcional compartido con Health, que se activa en cada perfil.",
+        "Premium: rellena el formulario a partir del texto o de una foto de una etiqueta y gestiona tus tomas desde el chat de mvmAI."
       ]
     },
     "fr": {
@@ -22,9 +28,12 @@
       "tagline": "Votre pilulier quotidien et votre journal des prises",
       "description": "Organisez vos médicaments et compléments alimentaires dans un pilulier quotidien visuel. Attribuez une forme et une couleur à chaque produit, puis ouvrez une prise programmée pour l’enregistrer ou l’ignorer.\n\nConfigurez des prises récurrentes, ponctuelles ou à la demande. Les rappels privés dans Apps Hub Community vous permettent d’enregistrer une prise ou de confirmer que vous avez vu un rappel d’achat.\n\nConsultez votre historique et vos statistiques, et partagez un récapitulatif avec Health si vous le souhaitez.",
       "capabilities": [
-        "Pilulier quotidien avec des icônes et des couleurs personnalisables pour chaque produit.",
-        "Horaires récurrents, rappels privés et journal des prises.",
-        "Intégration facultative avec Health."
+        "Pilulier quotidien réparti entre le matin, l’après-midi, le soir et la nuit, avec une forme, une icône et une couleur pour chaque élément.",
+        "Prises programmées chaque jour, certains jours de la semaine, à intervalles réguliers, toutes les heures, de façon ponctuelle ou selon les besoins, avec des rappels d’achat facultatifs.",
+        "Rappels privés dans Apps Hub Community pour enregistrer ou ignorer une prise.",
+        "Historique et statistiques des prises sur les 7, 30 ou 90 derniers jours.",
+        "Récapitulatif facultatif partagé avec Health, à activer pour chaque profil.",
+        "Premium : remplissez le formulaire à partir du texte d’une étiquette ou d’une photo, et gérez vos prises depuis le chat mvmAI."
       ]
     },
     "zh-CN": {
@@ -32,9 +41,12 @@
       "tagline": "你的每日药盒与服用日记",
       "description": "用直观的每日药盒管理药物与营养补充剂。为每个项目设置形状和颜色，再打开计划中的服用记录，记录本次服用或将其跳过。\n\n设置重复服用计划、单次服用安排，或按需服用的项目。通过 Apps Hub Community 中的私密提醒，你可以记录服用情况，或确认已收到购买提醒。\n\n查看历史记录与统计数据，还可选择与 Health 分享摘要。",
       "capabilities": [
-        "每日药盒，支持自定义项目图标与颜色。",
-        "重复服用计划、私密提醒与服用日记。",
-        "可选择与 Health 集成。"
+        "每日药盒分为早晨、下午、傍晚和夜间，每种药品都有对应的形状、图标和颜色。",
+        "支持每日、每周指定日期、按间隔、每小时、一次性和按需用药计划，并可选择开启购药提醒。",
+        "在 Apps Hub Community 中接收私密提醒，并可记录服药或跳过本次服药。",
+        "查看过去 7 天、30 天或 90 天的服药记录和统计数据。",
+        "可选择将摘要分享至 Health，由各个个人档案分别开启。",
+        "Premium：根据标签文字或照片填写用药表单，并通过 mvmAI 聊天管理服药记录。"
       ]
     },
     "pt-BR": {
@@ -42,9 +54,12 @@
       "tagline": "Seu porta-comprimidos diário e diário de uso",
       "description": "Organize medicamentos e suplementos em um porta-comprimidos diário visual. Escolha uma forma e uma cor para cada item e abra uma dose programada para registrar que a tomou ou pulou.\n\nConfigure horários recorrentes, doses únicas ou itens que você toma conforme a necessidade. Os lembretes privados no Apps Hub Community permitem registrar uma dose ou confirmar o recebimento de um lembrete de compra.\n\nConsulte seu histórico e suas estatísticas e, se quiser, compartilhe um resumo com o Health.",
       "capabilities": [
-        "Porta-comprimidos diário com ícones e cores personalizáveis para cada item.",
-        "Horários recorrentes, lembretes privados e um diário de uso.",
-        "Integração opcional com o Health."
+        "Organizador diário de medicamentos dividido em manhã, tarde, noite e madrugada, com formato, ícone e cor para cada item.",
+        "Agendamentos diários, por dia da semana, por intervalo, por hora, de dose única e conforme necessário, com lembretes de compra opcionais.",
+        "Lembretes privados no Apps Hub Community, onde você pode registrar uma dose como tomada ou ignorada.",
+        "Histórico de doses e estatísticas dos últimos 7, 30 ou 90 dias.",
+        "Resumo opcional compartilhado com Health, ativado individualmente em cada perfil.",
+        "Premium: preencha o formulário a partir do texto ou de uma foto do rótulo e gerencie suas doses pelo chat do mvmAI."
       ]
     },
     "bg": {
@@ -52,9 +67,12 @@
       "tagline": "Вашият дневен органайзер за лекарства и дневник на приема",
       "description": "Подредете лекарствата и добавките си в нагледен дневен органайзер. Задайте форма и цвят за всеки продукт, след което отворете планиран прием, за да го отбележите като изпълнен или пропуснат.\n\nНастройте повтарящи се графици, еднократни приеми или продукти, които приемате при нужда. Личните напомняния в Apps Hub Community ви позволяват да отбележите прием или да потвърдите напомняне за покупка.\n\nПреглеждайте историята и статистиката си и по желание споделяйте обобщение с Health.",
       "capabilities": [
-        "Дневен органайзер за лекарства с персонализируеми икони и цветове за всеки продукт.",
-        "Повтарящи се графици, лични напомняния и дневник на приема.",
-        "Интеграция с Health по желание."
+        "Дневна кутия за лекарства, разделена на сутрин, следобед, вечер и нощ, с форма, икона и цвят за всяко лекарство.",
+        "Графици за прием всеки ден, в определени дни от седмицата, през определен интервал, на всеки час, еднократно и при нужда, с възможност за напомняния за покупка.",
+        "Лични напомняния в Apps Hub Community, където можете да отбележите или пропуснете прием.",
+        "История и статистика на приемите за последните 7, 30 или 90 дни.",
+        "Възможност за споделяне на обобщение с Health, която се включва за всеки профил поотделно.",
+        "Premium: попълвайте формуляра от текст или снимка на етикет и управлявайте приемите си от чата с mvmAI."
       ]
     },
     "de": {
@@ -62,9 +80,12 @@
       "tagline": "Deine tägliche Pillenbox und dein Einnahmetagebuch",
       "description": "Organisiere Medikamente und Nahrungsergänzungsmittel in einer übersichtlichen täglichen Pillenbox. Weise jedem Eintrag eine Form und Farbe zu und öffne dann eine geplante Einnahme, um sie zu protokollieren oder zu überspringen.\n\nErstelle wiederkehrende Einnahmepläne, einmalige Einnahmen oder Einträge für Mittel, die du bei Bedarf einnimmst. Mit privaten Erinnerungen in Apps Hub Community kannst du eine Einnahme protokollieren oder eine Kauferinnerung bestätigen.\n\nSieh dir deinen Verlauf und deine Statistiken an und teile auf Wunsch eine Zusammenfassung mit Health.",
       "capabilities": [
-        "Tägliche Pillenbox mit individuell anpassbaren Symbolen und Farben für jeden Eintrag.",
-        "Wiederkehrende Einnahmepläne, private Erinnerungen und ein Einnahmetagebuch.",
-        "Optionale Integration mit Health."
+        "Tägliche Pillenbox, unterteilt in morgens, nachmittags, abends und nachts, mit einer Form, einem Symbol und einer Farbe für jeden Eintrag.",
+        "Einnahmepläne für die tägliche Einnahme, bestimmte Wochentage, feste Intervalle, stündliche oder einmalige Einnahmen sowie die Einnahme bei Bedarf, mit optionalen Erinnerungen zum Nachkaufen.",
+        "Private Erinnerungen in Apps Hub Community, über die du eine Einnahme dokumentieren oder überspringen kannst.",
+        "Einnahmeverlauf und Statistiken für die letzten 7, 30 oder 90 Tage.",
+        "Optionale Zusammenfassung, die mit Health geteilt und für jedes Profil einzeln aktiviert wird.",
+        "Premium: Fülle das Formular anhand eines Etikettentextes oder Fotos aus und verwalte deine Einnahmen im mvmAI-Chat."
       ]
     },
     "ja": {
@@ -72,9 +93,12 @@
       "tagline": "毎日のピルケースと服用日誌",
       "description": "薬やサプリメントを、ひと目でわかる毎日のピルケースで管理。それぞれに形と色を設定し、予定された服用を開いて、服用済みやスキップを記録できます。\n\n繰り返しの服用スケジュール、1回だけの服用、必要に応じて服用するものを設定できます。Apps Hub Communityの自分だけに届くリマインダーから、服用を記録したり、購入リマインダーを確認済みにしたりできます。\n\n履歴や統計を振り返り、必要に応じて概要をHealthと共有できます。",
       "capabilities": [
-        "薬やサプリメントのアイコンと色を自由に設定できる、毎日のピルケース。",
-        "繰り返しのスケジュール、自分だけに届くリマインダー、服用日誌。",
-        "必要に応じてHealthと連携。"
+        "朝・昼・夕方・夜に分かれた毎日のピルケース。各アイテムに形状、アイコン、色を設定できます。",
+        "毎日、曜日指定、日数間隔、時間間隔、1回限り、必要時の服薬スケジュールに対応。購入リマインダーも任意で設定できます。",
+        "Apps Hub Community内の非公開リマインダーから、服薬済みやスキップを記録できます。",
+        "過去7日間、30日間、90日間の服薬履歴と統計。",
+        "Healthへのサマリー共有は任意で、プロフィールごとに有効にできます。",
+        "Premium：ラベルのテキストや写真から薬の情報をフォームに入力し、mvmAIチャットから服薬を管理できます。"
       ]
     },
     "ru": {
@@ -82,9 +106,12 @@
       "tagline": "Ваша таблетница на день и дневник приёма",
       "description": "Организуйте приём лекарств и добавок с наглядной таблетницей на день. Выберите для каждого средства форму и цвет значка, а затем откройте запланированный приём, чтобы отметить его выполнение или пропуск.\n\nНастройте регулярный или разовый приём либо добавьте средства, которые принимаете по необходимости. Личные напоминания в Apps Hub Community позволяют отмечать приём или подтверждать напоминание о покупке.\n\nПросматривайте историю и статистику и при желании делитесь сводкой с Health.",
       "capabilities": [
-        "Таблетница на день с настраиваемыми значками и цветами для каждого средства.",
-        "Регулярное расписание, личные напоминания и дневник приёма.",
-        "Интеграция с Health по желанию."
+        "Ежедневная таблетница с разделами для утра, дня, вечера и ночи, с формой, значком и цветом для каждого препарата.",
+        "Расписания приёма: ежедневно, по дням недели, через заданные интервалы, по часам, однократно и по необходимости, с возможностью включить напоминания о покупке.",
+        "Личные напоминания в Apps Hub Community, где можно отметить приём или пропустить его.",
+        "История и статистика приёма за последние 7, 30 или 90 дней.",
+        "Возможность передавать сводку в Health включается отдельно для каждого профиля.",
+        "Premium: заполняйте форму по тексту или фотографии этикетки и управляйте приёмом лекарств в чате mvmAI."
       ]
     }
   }

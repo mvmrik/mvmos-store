@@ -17,7 +17,8 @@
     "Profile with real totals from your whole history: overall place and points, solo and multiplayer games, multiplayer wins and win rate, and a table by game.",
     "Player against player: head-to-head record with a verdict, recent form and streaks, the chance of winning the next game, a per-game breakdown and a side-by-side comparison of every number with a rating chart. The game history loads only when you open it.",
     "Games with their own picture icon show it in the library, game pages, history and statistics, with emoji for games that do not declare a picture.",
-    "Shared personal and team-name catalogue, with native and Latin spellings, gender-aware family names, administrator additions, search and previews."
+    "Shared personal and team-name catalogue, with native and Latin spellings, gender-aware family names, administrator additions, search and previews.",
+    "Game invitations in the Apps Hub Community feed, with buttons to open the room or decline (mvmOS 1.37.0 or later)."
   ],
   "integrations": [
     {
@@ -50,7 +51,8 @@
         "Профил с действителни обобщени данни от цялата ви история: общо място и точки, брой самостоятелни и мултиплейър игри, победи и процент победи в мултиплейър и таблица по игри.",
         "Играч срещу играч: статистика за преките двубои с извод кой има предимство, представяне в последните игри и поредици от резултати, вероятност за победа в следващата игра, разбивка по игри и съпоставка на всеки показател с диаграма на рейтинга. Историята на игрите се зарежда едва когато я отворите.",
         "Игрите със собствена графична икона я показват в библиотеката, страниците на игрите, историята и статистиката, а за игрите без зададено изображение се използват емоджита.",
-        "Общ каталог с лични и отборни имена, с изписване на оригиналната азбука и на латиница, фамилии според пола, добавяне на записи от администратор, търсене и предварителен преглед."
+        "Общ каталог с лични и отборни имена, с изписване на оригиналната азбука и на латиница, фамилии според пола, добавяне на записи от администратор, търсене и предварителен преглед.",
+        "Покани за игра в Общност на Apps Hub с бутони за отваряне на стаята или отказ (mvmOS 1.37.0 или по-нова версия)."
       ],
       "integrations": [
         {
@@ -80,7 +82,8 @@
         "Profil mit tatsächlichen Gesamtwerten aus deinem gesamten Spielverlauf: Gesamtplatzierung und Punkte, Einzelspieler- und Mehrspielerpartien, Mehrspielersiege und Siegquote sowie eine Tabelle nach Spiel.",
         "Spieler gegen Spieler: Direkter Vergleich mit einer Einschätzung, aktueller Form und Serien, der Gewinnchance für die nächste Partie, einer Aufschlüsselung nach Spiel und einer Gegenüberstellung aller Kennzahlen mit Wertungsdiagramm. Der Spielverlauf wird erst beim Öffnen geladen.",
         "Spiele mit eigenem Bildsymbol zeigen es in der Bibliothek, auf Spielseiten, im Verlauf und in den Statistiken. Für Spiele ohne eigenes Bild werden Emojis verwendet.",
-        "Gemeinsamer Katalog für Personen- und Teamnamen mit ursprünglichen und lateinischen Schreibweisen, geschlechtsspezifischen Nachnamen, Ergänzungen durch Administratoren, Suche und Vorschau."
+        "Gemeinsamer Katalog für Personen- und Teamnamen mit ursprünglichen und lateinischen Schreibweisen, geschlechtsspezifischen Nachnamen, Ergänzungen durch Administratoren, Suche und Vorschau.",
+        "Spieleinladungen im Community-Feed des Apps Hub mit Schaltflächen zum Öffnen des Raums oder Ablehnen (ab mvmOS 1.37.0)."
       ],
       "integrations": [
         {
@@ -110,7 +113,8 @@
         "Perfil con los totales reales de todo tu historial: posición y puntos en la clasificación general, partidas individuales y multijugador, victorias y porcentaje de victorias en multijugador, y una tabla por juego.",
         "Jugador contra jugador: historial de enfrentamientos con un balance, rendimiento reciente y rachas, probabilidad de ganar la próxima partida, desglose por juego y comparación de todas las métricas en paralelo con un gráfico de puntuaciones. El historial de partidas solo se carga al abrirlo.",
         "Los juegos que tienen un icono de imagen propio lo muestran en la biblioteca, las páginas de los juegos, el historial y las estadísticas. Los que no especifican una imagen utilizan un emoji.",
-        "Catálogo compartido de nombres de personas y equipos, con escritura en el alfabeto original y en el latino, apellidos adaptados al género, entradas añadidas por administradores, búsqueda y vistas previas."
+        "Catálogo compartido de nombres de personas y equipos, con escritura en el alfabeto original y en el latino, apellidos adaptados al género, entradas añadidas por administradores, búsqueda y vistas previas.",
+        "Invitaciones a partidas en Comunidad de Apps Hub, con botones para abrir la sala o rechazar (mvmOS 1.37.0 o posterior)."
       ],
       "integrations": [
         {
@@ -140,7 +144,8 @@
         "Профиль с итогами за всю историю игр: общее место и очки, количество одиночных и многопользовательских партий, победы в многопользовательском режиме и их доля, а также таблица по играм.",
         "Игрок против игрока: статистика личных встреч с итоговым выводом, результаты последних партий и серии побед и поражений, вероятность победы в следующей партии, разбивка по играм и сопоставление всех показателей с графиком рейтинга. История игр загружается только при её открытии.",
         "Собственные значки игр отображаются в библиотеке, на страницах игр, в истории и статистике. Для игр без значка используются эмодзи.",
-        "Общий каталог личных имён и названий команд: написание на языке оригинала и латиницей, формы фамилий с учётом пола, добавление записей администратором, поиск и предварительный просмотр."
+        "Общий каталог личных имён и названий команд: написание на языке оригинала и латиницей, формы фамилий с учётом пола, добавление записей администратором, поиск и предварительный просмотр.",
+        "Приглашения в игру в ленте сообщества Apps Hub с кнопками открытия комнаты и отказа (mvmOS 1.37.0 или новее)."
       ],
       "integrations": [
         {
@@ -170,7 +175,8 @@
         "全履歴を集計した実際の数値をプロフィールに表示。総合順位とポイント、ソロプレイとマルチプレイのプレイ回数、マルチプレイの勝利数と勝率、ゲーム別の集計表を確認できます。",
         "プレイヤー同士を比較。直接対決の成績と優劣の判定、直近の調子と連勝・連敗、次の対戦で勝つ確率、ゲーム別の内訳、すべての数値を並べた比較とレーティングのグラフを確認できます。対戦履歴は開いたときだけ読み込みます。",
         "独自の画像アイコンがあるゲームは、ライブラリ、ゲームページ、履歴、統計にそのアイコンを表示。画像が設定されていないゲームには絵文字を表示します。",
-        "人名とチーム名の共通カタログ。現地の文字とラテン文字での表記、性別に応じた姓の表記、管理者による追加、検索、プレビューに対応。"
+        "人名とチーム名の共通カタログ。現地の文字とラテン文字での表記、性別に応じた姓の表記、管理者による追加、検索、プレビューに対応。",
+        "Apps Hub のコミュニティにゲームの招待が届き、ルームを開くか辞退するかをボタンで選べます（mvmOS 1.37.0 以降）。"
       ],
       "integrations": [
         {
@@ -200,7 +206,8 @@
         "Perfil com totais reais de todo o seu histórico: posição e pontuação gerais, partidas individuais e multijogador, vitórias e taxa de vitórias no modo multijogador, além de uma tabela por jogo.",
         "Jogador contra jogador: histórico de confrontos diretos com indicação de quem leva a melhor, desempenho recente e sequências de resultados, chance de vencer a próxima partida, detalhamento por jogo e comparação de cada indicador lado a lado, com um gráfico de pontuação. O histórico de partidas só é carregado quando você o abre.",
         "Jogos com um ícone próprio em imagem o exibem na biblioteca, nas páginas dos jogos, no histórico e nas estatísticas. Jogos que não fornecem uma imagem usam emojis.",
-        "Catálogo compartilhado de nomes de pessoas e equipes, com grafias no alfabeto original e no alfabeto latino, sobrenomes adaptados ao gênero, entradas adicionadas por administradores, busca e pré-visualizações."
+        "Catálogo compartilhado de nomes de pessoas e equipes, com grafias no alfabeto original e no alfabeto latino, sobrenomes adaptados ao gênero, entradas adicionadas por administradores, busca e pré-visualizações.",
+        "Convites para jogos na Comunidade do Apps Hub, com botões para abrir a sala ou recusar (mvmOS 1.37.0 ou posterior)."
       ],
       "integrations": [
         {
@@ -230,7 +237,8 @@
         "个人档案汇总完整历史记录中的真实数据：综合排名与积分、单人和多人游戏场次、多人游戏获胜场次与胜率，以及按游戏分类的统计表。",
         "玩家对决：查看双方交锋记录及优劣势结论、近期表现与连胜连败走势、下一局的获胜概率、各款游戏的详细数据，以及各项指标的并排对比和评分图表。对局历史仅在打开时加载。",
         "拥有专属图片图标的游戏会在游戏库、游戏页面、历史记录和统计中显示该图标；未提供图片的游戏则使用表情符号。",
-        "共用人名与队名库，支持原文和拉丁字母拼写、符合性别规则的姓氏形式、管理员添加条目，以及搜索和预览。"
+        "共用人名与队名库，支持原文和拉丁字母拼写、符合性别规则的姓氏形式、管理员添加条目，以及搜索和预览。",
+        "游戏邀请会出现在 Apps Hub 社区中，可通过按钮进入房间或拒绝（需要 mvmOS 1.37.0 或更高版本）。"
       ],
       "integrations": [
         {
@@ -260,7 +268,8 @@
         "Un profil avec des totaux calculés sur l’ensemble de votre historique : place et points au classement général, parties en solo et en multijoueur, victoires et taux de victoire en multijoueur, ainsi qu’un tableau par jeu.",
         "Joueur contre joueur : bilan des confrontations avec un verdict, forme récente et séries de résultats, probabilité de remporter la prochaine partie, détail par jeu et comparaison côte à côte de chaque indicateur, avec un graphique d’évolution du classement. L’historique des parties ne se charge que lorsque vous l’ouvrez.",
         "Les jeux disposant de leur propre icône illustrée l’affichent dans la bibliothèque, les pages des jeux, l’historique et les statistiques. Des émojis sont utilisés pour les jeux qui ne fournissent pas d’image.",
-        "Catalogue partagé de noms de personnes et d’équipes, avec écriture d’origine et transcription latine, noms de famille adaptés au genre, ajouts par les administrateurs, recherche et aperçus."
+        "Catalogue partagé de noms de personnes et d’équipes, avec écriture d’origine et transcription latine, noms de famille adaptés au genre, ajouts par les administrateurs, recherche et aperçus.",
+        "Invitations à jouer dans la Communauté d’Apps Hub, avec des boutons pour ouvrir la salle ou refuser (mvmOS 1.37.0 ou version ultérieure)."
       ],
       "integrations": [
         {

@@ -22,6 +22,7 @@ Documentation for individual Store applications lives in this repository. Update
 - [mvmAI](apps/mvmai.md)
 - [mvmAudio](apps/mvmaudio.md)
 - [mvmCloud](apps/mvmcloud.md)
+- [Medications](apps/medications.md)
 - [mvmDesign](apps/mvmdesign.md)
 - [mvmFonts](apps/mvmfonts.md)
 - [mvmOffice](apps/mvmoffice.md)

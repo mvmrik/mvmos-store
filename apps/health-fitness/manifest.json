@@ -81,6 +81,33 @@
         "ru": "Питание",
         "zh-CN": "饮食"
       }
+    },
+    {
+      "id": "medications",
+      "name": "Medications",
+      "icon": "💊",
+      "category": "Health & Fitness",
+      "version": "1.0.0",
+      "description": "Organize medications and supplements in a daily pillbox with flexible schedules, reminders and an intake diary.",
+      "tags": [
+        "medications",
+        "supplements",
+        "reminders"
+      ],
+      "min_core_version": "1.37.0",
+      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/health-fitness/medications-1.0.0.zip",
+      "premium": true,
+      "name_i18n": {
+        "en": "Medications",
+        "bg": "Медикаменти",
+        "de": "Medikamente",
+        "es": "Medicamentos",
+        "fr": "Médicaments",
+        "ja": "服薬管理",
+        "pt-BR": "Medicamentos",
+        "ru": "Препараты",
+        "zh-CN": "用药记录"
+      }
     }
   ]
 }
