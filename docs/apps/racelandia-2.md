@@ -25,3 +25,7 @@ Private tests have their own start allowance. The test screen shows how many are
 ## Career notifications
 
 Open **Notifications** from the menu in the upper-right corner to see your team's and rival teams' activity over the past seven days. The menu badge counts unread entries. Opening the history marks them as read while highlighting the new entries on that visit. Events simulated while you were away show when they happened in the career.
+
+## Kart results and timing
+
+A watched academy kart race is settled from the lap times and telemetry the browser reports, after the server checks that they are consistent with the race configuration, so the recorded result matches what was on screen. The classification keeps each driver's last sector bars until a new split is crossed, and the second timing line shows the elapsed lap time.

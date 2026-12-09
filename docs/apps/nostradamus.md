@@ -21,3 +21,7 @@ Use the sparkle menu to explain a post, ask one question or suggest a comment. R
 The ⚡ button under a post sends a Lightning zap: pick one of your saved amounts or type your own, optionally add a message, and pay the invoice with any Lightning wallet by scanning it, opening it in a wallet app or copying it. The app waits for the payment and confirms it. Each profile can edit its own list of zap amounts and their messages. A Zaps view shows the zaps you received and sent, and received zaps also appear in notifications.
 
 Which notifications you have already read is saved per Nostr identity on the server, so it is the same on every device and a device that is behind never marks anything unread again.
+
+## Settings sections and notification filters
+
+Profile settings are split into Profile, Identities, Zaps, Notifications and, when translation or AI is available, Translation and AI. Under **Notifications** you can mute people you do not follow and people who do not follow you. Both switches are off by default, are saved per Apps Hub profile and apply to the list and the unread badge. Whether someone follows you is read from their published contact list, so a notification appears once that list has been checked.

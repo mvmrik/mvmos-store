@@ -2086,18 +2086,21 @@ def _chat_reply(desk, is_admin, sid, msg, pin, model_used):
     return JSONResponse(out)
 
 
-async def _chat(body: ChatRequest, x_pub_token, x_mvmai_surface, os_session, me=None, browser_proof=""):
+async def _chat(body: ChatRequest, x_pub_token, x_mvmai_surface, os_session, me=None, browser_proof="", stateless_images=()):
     try:
         # Serialize turns and validate a compaction request against the latest saved reply.
         if body.session_id and (not body.no_persist or body.compact_cli or body.compact_last is not None):
             async with _CHAT_LOCKS.setdefault(body.session_id, asyncio.Lock()):
-                return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me, browser_proof)
-        return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me, browser_proof)
+                return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me, browser_proof,
+                                            stateless_images=stateless_images)
+        return await _chat_unlocked(body, x_pub_token, x_mvmai_surface, os_session, me, browser_proof,
+                                            stateless_images=stateless_images)
 
     except HTTPException as exc:
         return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
-async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_session, me=None, browser_proof=""):
+async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_session, me=None,
+                         browser_proof="", *, stateless_images=()):
     request_started = time.monotonic()
     agent_context = _AGENT_CONTEXT.get()
     me = me or _resolve(x_pub_token)
@@ -2249,7 +2252,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         app_prompt = (app_prompt + " " + _IMAGE_PROMPT).strip()
     if not body.no_persist:
         app_prompt = (app_prompt + " " + _language_prompt(body.lang) + " " + _CHART_PROMPT).strip()
-    images = [] if body.no_persist else _clean_images(body.messages)
+    images = list(stateless_images) if body.no_persist else _clean_images(body.messages)
     # Save the chat now, so it survives a reload while the answer is still on
     # its way (or never arrives).
     if not body.no_persist:
@@ -2551,7 +2554,7 @@ async def _ask_in_app_session(user_id, prompt, lang, limit, app, intro):
         return {"text": str(data.get("content") or "").strip(), "new_session": fresh}
 
 
-async def ask_once(user_id: str, prompt: str, lang: str = None, max_chars: int = 20000, app: str = None, intro: str = "") -> dict:
+async def ask_once(user_id: str, prompt: str, lang: str = None, max_chars: int = 20000, app: str = None, intro: str = "", *, image: str = None) -> dict:
     """One stateless question to the public-page AI, for another app's server
     code (see app_api.py). It uses the provider and model set for the public
     page, keeps no chat, offers no tools and charges no chat credits; the
@@ -2567,6 +2570,9 @@ async def ask_once(user_id: str, prompt: str, lang: str = None, max_chars: int =
         limit = max(1000, min(200000, int(max_chars)))
     except (TypeError, ValueError):
         limit = 20000
+    images = _clean_images([{"images": [image]}]) if image else []
+    if image and (not images or app):
+        return {"error": "invalid_image"}
     if app:
         try:
             done = await _ask_in_app_session(user_id, prompt, lang, limit, app, str(intro or ""))
@@ -2576,7 +2582,7 @@ async def ask_once(user_id: str, prompt: str, lang: str = None, max_chars: int =
             return done
         prompt = (str(intro).strip() + "\n\n" if str(intro or "").strip() else "") + prompt
     body = ChatRequest(messages=[{"role": "user", "content": prompt[:limit]}], no_persist=True, lang=lang)
-    res = await _chat(body, None, "", None, me={"id": user_id, "is_admin": False})
+    res = await _chat(body, None, "", None, me={"id": user_id, "is_admin": False}, stateless_images=images)
     try:
         data = json.loads(res.body)
     except Exception:

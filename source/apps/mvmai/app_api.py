@@ -13,7 +13,7 @@ INTERNAL_ONLY = {"ask", "image", "image_status", "start_chat", "credit_quote", "
 
 
 def ask(user_id: str, prompt: str, lang: str = None, timeout: int = 60, max_chars: int = 20000,
-        app: str = None, intro: str = ""):
+        app: str = None, intro: str = "", image: str = None):
     """Ask the public-page AI one question on behalf of an Apps Hub user.
 
     max_chars is how much of the prompt is used (20000 by default, at most
@@ -24,6 +24,8 @@ def ask(user_id: str, prompt: str, lang: str = None, timeout: int = 60, max_char
     after an hour a new session starts. intro is the app's standing instructions;
     it is sent only when a session starts. Without app every question stands alone.
 
+    image: optional image data URL for a stateless question.
+
     Returns {"text": "..."} or {"error": "..."} (unknown_user, empty_prompt,
     mvmai_unavailable, timeout, or the provider's own message).
     """
@@ -32,7 +34,7 @@ def ask(user_id: str, prompt: str, lang: str = None, timeout: int = 60, max_char
         return {"error": "mvmai_unavailable"}
 
     def run():
-        return asyncio.run(asyncio.wait_for(api.ask_once(user_id, prompt, lang, max_chars, app, intro), timeout))
+        return asyncio.run(asyncio.wait_for(api.ask_once(user_id, prompt, lang, max_chars, app, intro, image=image), timeout))
 
     # Always in a worker thread: the caller may already be inside an event loop.
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:

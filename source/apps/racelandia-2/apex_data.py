@@ -1495,28 +1495,6 @@ def kart_lap_details(conn, pid, payload, laps_by, started):
     return {pilot: dict(record=previous.get(pilot), laps=laps) for pilot, laps in laps_by.items()}
 
 
-def recover_kart_records(conn, pid):
-    # Older outcomes contain the race configuration and classification, but did not save individual laps.
-    rows = conn.execute(
-        """SELECT id,payload,started FROM career_session WHERE player_id=? AND status=1 AND kind='academy_race'
-           AND json_type(payload,'$.outcome')='object' AND json_type(payload,'$.race_config')='object'
-           AND json_type(payload,'$.outcome.lap_details') IS NULL ORDER BY started,id""", (pid,),
-    ).fetchall()
-    for row in rows:
-        payload = json.loads(row['payload'])
-        race = race_engine.simulate_python(payload['race_config'], [])
-        conn.execute('BEGIN IMMEDIATE')
-        try:
-            current = conn.execute('SELECT payload FROM career_session WHERE id=? AND status=1', (row['id'],)).fetchone()
-            if current and 'lap_details' not in json.loads(current['payload'])['outcome']:
-                payload['outcome']['lap_details'] = kart_lap_details(conn, pid, payload, race['laps_by'], row['started'])
-                conn.execute('UPDATE career_session SET payload=? WHERE id=?', (json.dumps(payload), row['id']))
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-
-
 def sector_bests(player_id: str, track: str = TRACK) -> dict:
     """Best sectors of the player and of everybody, from valid laps without a pit stop."""
     track = tkey(player_id, track)
@@ -2012,7 +1990,6 @@ def start_kart(pid, language):
     hour = real['now']
     conn = _connect()
     try:
-        recover_kart_records(conn, pid)
         conn.execute('BEGIN IMMEDIATE')
         d = _load_for_update(conn, pid)
         if _busy(conn, pid):
@@ -2057,7 +2034,6 @@ def start_kart(pid, language):
 def kart_session(pid):
     conn = _connect()
     try:
-        recover_kart_records(conn, pid)
         row = conn.execute("SELECT payload FROM career_session WHERE player_id=? AND kind='academy_race' AND status=0",
                            (pid,)).fetchone()
         if not row:
@@ -2081,13 +2057,13 @@ def finish_kart(pid, token, report, language):
             return payload['outcome'], None
         cfg = payload['race_config']
         commands = payload.get('race_commands', [])
-        if not race_engine.check_result(cfg, commands, report, time.time() - session['started'], 0):
+        result = race_engine.check_result(cfg, commands, report, time.time() - session['started'], 0)
+        if result is None:
             return None, 'session'
-        race = race_engine.Race(cfg, commands)
-        while not race.done:
-            race.step()
-        if time.time() - session['started'] < race.t * .88 - 5:
+        timing = kart.checked_timing(race_engine, cfg, result, report)
+        if timing is None:
             return None, 'session'
+        laps_by, telemetry = timing
         conn.execute('BEGIN IMMEDIATE')
         current = conn.execute("SELECT payload,status FROM career_session WHERE id=? AND player_id=?", (token, pid)).fetchone()
         if not current or current['status'] not in (0, 1):
@@ -2098,12 +2074,19 @@ def finish_kart(pid, token, report, language):
         if current_payload.get('race_commands', []) != commands:
             return None, 'session'
         state = _academy_state(conn, pid, language, time.time())
-        gains = {p['id']: kart.train(race, p, payload['coach'], training_rules)
-                 for p in state['roster'] if p['id'] in race.by_id}
-        lap_details = kart_lap_details(conn, pid, payload, race.laps_by, session['started'])
-        classification = race.result()['classification']
-        for pilot in classification:
-            pilot['tyre_remaining'] = 100 - round(race.by_id[pilot['id']]['wear'] * 100)
+        classification = result['classification']
+        entries = {entry['id']: entry for entry in cfg['entries']}
+        roster = {pilot['id']: pilot for pilot in state['roster']}
+        gains = {}
+        for row in classification:
+            ident = row['id']
+            wear, stats, mistakes = telemetry[ident]
+            row['tyre_remaining'] = 100 - round(wear * 100)
+            if ident in roster:
+                gains[ident] = kart.train(roster[ident], entries[ident], laps_by[ident], cfg['laps'],
+                                          wear, stats, mistakes + int(bool(row['dnf'])),
+                                          payload['coach'], training_rules)
+        lap_details = kart_lap_details(conn, pid, payload, laps_by, session['started'])
         ticket_sales = payload.get('tickets')
         if ticket_sales:
             career_world.pay_tickets(conn, _load_for_update(conn, pid), None, ticket_sales)

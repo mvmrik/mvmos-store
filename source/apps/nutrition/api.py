@@ -22,6 +22,7 @@ A "day" is the client's local calendar date (YYYY-MM-DD); before the hour the
 user chose as the end of their day it is still yesterday.
 """
 import hashlib
+import html
 import json
 import os
 import re
@@ -653,7 +654,8 @@ def _limit_use(restrictions, entries):
 # ── Foods ────────────────────────────────────────────────────────
 
 def _user_food_out(r):
-    d = {"ref": "u:" + r["id"], "id": r["id"], "kind": r["kind"], "origin": "mine", "shared": bool(r["shared"]), "name": r["name"], "icon": "🍲" if r["kind"] == "recipe" else "🍴",
+    name = html.unescape(r["name"]) if r["barcode"] else r["name"]
+    d = {"ref": "u:" + r["id"], "id": r["id"], "kind": r["kind"], "origin": "mine", "shared": bool(r["shared"]), "name": name, "icon": "🍲" if r["kind"] == "recipe" else "🍴",
          "unit": r["unit"], "allergens": _loads(r["allergens"], []), "tags": _loads(r["tags"], []), "ingredients": r["ingredients"] or "",
          "barcode": r["barcode"], "brand": r["brand"], "portion": r["portion"],
          "portions": [r["portion"]] if r["portion"] else [], **{k: r[k + "_100"] for k in NKEYS}}
@@ -724,10 +726,14 @@ def _find_by_name(uid, name, lang="en"):
     mine = []
     with _db() as c:
         for r in c.execute("SELECT * FROM foods WHERE user_id=?", (uid,)):
-            mine.append((r["name"].casefold(), r))
+            name = html.unescape(r["name"]) if r["barcode"] else r["name"]
+            mine.append((name.casefold(), r))
     ready = [(n.casefold(), fid) for names in _all_names().values() for fid, n in names.items() if fid in _builtin()]
     with _db() as c:
-        theirs = [(r["name"].casefold(), r) for r in c.execute("SELECT * FROM foods WHERE shared=1 AND user_id<>?", (uid,))]
+        theirs = [
+            ((html.unescape(r["name"]) if r["barcode"] else r["name"]).casefold(), r)
+            for r in c.execute("SELECT * FROM foods WHERE shared=1 AND user_id<>?", (uid,))
+        ]
     # Own first, then the ready-made ones, and what other profiles share last.
     for test in (lambda n: n == want, lambda n: n.startswith(want), lambda n: want in n):
         hit = sorted((n, r) for n, r in mine if test(n))
@@ -1030,7 +1036,7 @@ def _off_food(p):
         kcal = float(n["energy_100g"]) / 4.184
     if kcal is None:
         return None
-    name = (p.get("product_name") or "").strip()
+    name = html.unescape(p.get("product_name") or "").strip()
     brands = p.get("brands")
     brand = (", ".join(brands) if isinstance(brands, list) else (brands or "")).split(",")[0].strip()
     if not name:
@@ -1074,7 +1080,9 @@ def _barcode(uid, code, lang="en"):
             return _user_food_out(row)
         cached = c.execute("SELECT body FROM off_cache WHERE barcode=?", (code,)).fetchone()
     if cached:
-        return json.loads(cached["body"])
+        food = json.loads(cached["body"])
+        food["name"] = html.unescape(food["name"])
+        return food
     try:
         data = _http_json("https://world.openfoodfacts.org/api/v2/product/" + code + ".json?fields="
                           "code,product_name,brands,quantity,nutriments,allergens_tags,ingredients_text,categories_tags,nova_group")

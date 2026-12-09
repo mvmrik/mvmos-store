@@ -1,0 +1,64 @@
+{
+  "id": "medications",
+  "name": "Medications",
+  "name_i18n": {
+    "en": "Medications",
+    "bg": "Медикаменти",
+    "de": "Medikamente",
+    "es": "Medicamentos",
+    "fr": "Médicaments",
+    "ja": "服薬管理",
+    "pt-BR": "Medicamentos",
+    "ru": "Препараты",
+    "zh-CN": "用药记录"
+  },
+  "icon": "💊",
+  "category": "Health & Fitness",
+  "version": "0.1.0",
+  "beta": true,
+  "tags": [
+    "medications",
+    "supplements",
+    "reminders"
+  ],
+  "description": "Organize medications and supplements in a daily pillbox with flexible schedules, reminders and an intake diary.",
+  "entry": "main.js",
+  "public_url": "/pub/medications/",
+  "public_directory": true,
+  "min_core_version": "1.36.0",
+  "scheduler": "reminder_scheduler.py",
+  "credit_features": [
+    {
+      "id": "ai_message",
+      "name": "Text from the label",
+      "unit": "request",
+      "name_i18n": {
+        "en": "Text from the label",
+        "bg": "Текст от етикета",
+        "de": "Text vom Etikett",
+        "es": "Texto de la etiqueta",
+        "fr": "Texte de l’étiquette",
+        "ja": "ラベルのテキスト",
+        "pt-BR": "Texto do rótulo",
+        "ru": "Текст с этикетки",
+        "zh-CN": "标签文字"
+      }
+    },
+    {
+      "id": "ai_image",
+      "name": "Photo of the label",
+      "unit": "request",
+      "name_i18n": {
+        "en": "Photo of the label",
+        "bg": "Снимка на етикета",
+        "de": "Foto des Etiketts",
+        "es": "Foto de la etiqueta",
+        "fr": "Photo de l’étiquette",
+        "ja": "ラベルの写真",
+        "pt-BR": "Foto do rótulo",
+        "ru": "Фото этикетки",
+        "zh-CN": "标签照片"
+      }
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "tagline": "Your daily pillbox and intake diary",
+  "description": "Organize medications and supplements in a visual daily pillbox. Give each item a shape and color, then open a scheduled intake to record or skip it.\n\nSet up repeating schedules, one-time intakes or items you take as needed. Private reminders in Apps Hub Community let you record an intake or acknowledge a purchase reminder.\n\nReview your history and statistics, and optionally share a summary with Health.",
+  "capabilities": [
+    "Daily pillbox with customizable item icons and colors.",
+    "Recurring schedules, private reminders and an intake diary.",
+    "Optional integration with Health."
+  ],
+  "i18n": {
+    "es": {
+      "short_description": "Organiza medicamentos y suplementos en un pastillero diario con horarios flexibles, recordatorios y un diario de tomas.",
+      "tagline": "Tu pastillero diario y diario de tomas",
+      "description": "Organiza medicamentos y suplementos en un pastillero diario visual. Asigna una forma y un color a cada uno y abre una toma programada para registrarla u omitirla.\n\nConfigura horarios recurrentes, tomas puntuales o productos que tomas según los necesites. Los recordatorios privados de Apps Hub Community te permiten registrar una toma o confirmar que has visto un recordatorio de compra.\n\nConsulta tu historial y tus estadísticas y, si quieres, comparte un resumen con Health.",
+      "capabilities": [
+        "Pastillero diario con iconos y colores personalizables para cada producto.",
+        "Horarios recurrentes, recordatorios privados y un diario de tomas.",
+        "Integración opcional con Health."
+      ]
+    },
+    "fr": {
+      "short_description": "Organisez vos médicaments et compléments alimentaires dans un pilulier quotidien avec des horaires flexibles, des rappels et un journal des prises.",
+      "tagline": "Votre pilulier quotidien et votre journal des prises",
+      "description": "Organisez vos médicaments et compléments alimentaires dans un pilulier quotidien visuel. Attribuez une forme et une couleur à chaque produit, puis ouvrez une prise programmée pour l’enregistrer ou l’ignorer.\n\nConfigurez des prises récurrentes, ponctuelles ou à la demande. Les rappels privés dans Apps Hub Community vous permettent d’enregistrer une prise ou de confirmer que vous avez vu un rappel d’achat.\n\nConsultez votre historique et vos statistiques, et partagez un récapitulatif avec Health si vous le souhaitez.",
+      "capabilities": [
+        "Pilulier quotidien avec des icônes et des couleurs personnalisables pour chaque produit.",
+        "Horaires récurrents, rappels privés et journal des prises.",
+        "Intégration facultative avec Health."
+      ]
+    },
+    "zh-CN": {
+      "short_description": "用每日药盒管理药物与营养补充剂，灵活安排服用计划，设置提醒并记录服用情况。",
+      "tagline": "你的每日药盒与服用日记",
+      "description": "用直观的每日药盒管理药物与营养补充剂。为每个项目设置形状和颜色，再打开计划中的服用记录，记录本次服用或将其跳过。\n\n设置重复服用计划、单次服用安排，或按需服用的项目。通过 Apps Hub Community 中的私密提醒，你可以记录服用情况，或确认已收到购买提醒。\n\n查看历史记录与统计数据，还可选择与 Health 分享摘要。",
+      "capabilities": [
+        "每日药盒，支持自定义项目图标与颜色。",
+        "重复服用计划、私密提醒与服用日记。",
+        "可选择与 Health 集成。"
+      ]
+    },
+    "pt-BR": {
+      "short_description": "Organize medicamentos e suplementos em um porta-comprimidos diário com horários flexíveis, lembretes e um diário de uso.",
+      "tagline": "Seu porta-comprimidos diário e diário de uso",
+      "description": "Organize medicamentos e suplementos em um porta-comprimidos diário visual. Escolha uma forma e uma cor para cada item e abra uma dose programada para registrar que a tomou ou pulou.\n\nConfigure horários recorrentes, doses únicas ou itens que você toma conforme a necessidade. Os lembretes privados no Apps Hub Community permitem registrar uma dose ou confirmar o recebimento de um lembrete de compra.\n\nConsulte seu histórico e suas estatísticas e, se quiser, compartilhe um resumo com o Health.",
+      "capabilities": [
+        "Porta-comprimidos diário com ícones e cores personalizáveis para cada item.",
+        "Horários recorrentes, lembretes privados e um diário de uso.",
+        "Integração opcional com o Health."
+      ]
+    },
+    "bg": {
+      "short_description": "Подредете лекарствата и добавките си в дневен органайзер с гъвкави графици, напомняния и дневник на приема.",
+      "tagline": "Вашият дневен органайзер за лекарства и дневник на приема",
+      "description": "Подредете лекарствата и добавките си в нагледен дневен органайзер. Задайте форма и цвят за всеки продукт, след което отворете планиран прием, за да го отбележите като изпълнен или пропуснат.\n\nНастройте повтарящи се графици, еднократни приеми или продукти, които приемате при нужда. Личните напомняния в Apps Hub Community ви позволяват да отбележите прием или да потвърдите напомняне за покупка.\n\nПреглеждайте историята и статистиката си и по желание споделяйте обобщение с Health.",
+      "capabilities": [
+        "Дневен органайзер за лекарства с персонализируеми икони и цветове за всеки продукт.",
+        "Повтарящи се графици, лични напомняния и дневник на приема.",
+        "Интеграция с Health по желание."
+      ]
+    },
+    "de": {
+      "short_description": "Organisiere Medikamente und Nahrungsergänzungsmittel in einer täglichen Pillenbox mit flexiblen Einnahmeplänen, Erinnerungen und einem Einnahmetagebuch.",
+      "tagline": "Deine tägliche Pillenbox und dein Einnahmetagebuch",
+      "description": "Organisiere Medikamente und Nahrungsergänzungsmittel in einer übersichtlichen täglichen Pillenbox. Weise jedem Eintrag eine Form und Farbe zu und öffne dann eine geplante Einnahme, um sie zu protokollieren oder zu überspringen.\n\nErstelle wiederkehrende Einnahmepläne, einmalige Einnahmen oder Einträge für Mittel, die du bei Bedarf einnimmst. Mit privaten Erinnerungen in Apps Hub Community kannst du eine Einnahme protokollieren oder eine Kauferinnerung bestätigen.\n\nSieh dir deinen Verlauf und deine Statistiken an und teile auf Wunsch eine Zusammenfassung mit Health.",
+      "capabilities": [
+        "Tägliche Pillenbox mit individuell anpassbaren Symbolen und Farben für jeden Eintrag.",
+        "Wiederkehrende Einnahmepläne, private Erinnerungen und ein Einnahmetagebuch.",
+        "Optionale Integration mit Health."
+      ]
+    },
+    "ja": {
+      "short_description": "薬やサプリメントを毎日のピルケースで管理。柔軟なスケジュール設定、リマインダー、服用日誌で日々の服用をサポートします。",
+      "tagline": "毎日のピルケースと服用日誌",
+      "description": "薬やサプリメントを、ひと目でわかる毎日のピルケースで管理。それぞれに形と色を設定し、予定された服用を開いて、服用済みやスキップを記録できます。\n\n繰り返しの服用スケジュール、1回だけの服用、必要に応じて服用するものを設定できます。Apps Hub Communityの自分だけに届くリマインダーから、服用を記録したり、購入リマインダーを確認済みにしたりできます。\n\n履歴や統計を振り返り、必要に応じて概要をHealthと共有できます。",
+      "capabilities": [
+        "薬やサプリメントのアイコンと色を自由に設定できる、毎日のピルケース。",
+        "繰り返しのスケジュール、自分だけに届くリマインダー、服用日誌。",
+        "必要に応じてHealthと連携。"
+      ]
+    },
+    "ru": {
+      "short_description": "Организуйте приём лекарств и добавок с наглядной таблетницей на день, гибким расписанием, напоминаниями и дневником приёма.",
+      "tagline": "Ваша таблетница на день и дневник приёма",
+      "description": "Организуйте приём лекарств и добавок с наглядной таблетницей на день. Выберите для каждого средства форму и цвет значка, а затем откройте запланированный приём, чтобы отметить его выполнение или пропуск.\n\nНастройте регулярный или разовый приём либо добавьте средства, которые принимаете по необходимости. Личные напоминания в Apps Hub Community позволяют отмечать приём или подтверждать напоминание о покупке.\n\nПросматривайте историю и статистику и при желании делитесь сводкой с Health.",
+      "capabilities": [
+        "Таблетница на день с настраиваемыми значками и цветами для каждого средства.",
+        "Регулярное расписание, личные напоминания и дневник приёма.",
+        "Интеграция с Health по желанию."
+      ]
+    }
+  }
+}

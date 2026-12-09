@@ -59,3 +59,7 @@ already stored by an application.
 Belot, Living Town, Score Arena and Racelandia consume this service. Their new name features require Game Hub 1.21.1 or later; update the hub before using those consumer versions.
 
 Game Hub 1.22.0 opens game statistics on the average by default. At the end of a game the standings can say how the result moved your average and whether it beat your best, using your numbers from before that game.
+
+## Invitations in Community
+
+With mvmOS 1.37.0 or later, an invitation also arrives as a private card in the Apps Hub Community feed. **Open invitation** goes straight to the game room and **Decline** removes the invitation. The card closes when the player joins, the host cancels, the room starts or the invitation expires. Older cores keep showing invitations in Game Hub only.

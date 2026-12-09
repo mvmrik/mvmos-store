@@ -571,7 +571,10 @@
     var modeSeenKeys={following:{},trending:{}};
     var modeSeenInit={following:false,trending:false};
     var modePollTimer=0;
-    var contactPubkeys=[];
+    var contactPubkeys=[],notifContactsReady=false;
+    var notifFilters=null,notifFilterDraft=null,notifFilterSaving=false,notifFilterLoad=null;
+    var notifFollowLists=new Map(),notifFollowRequest=0;
+    var settingsTab='profile';
     // NIP-51 mute list (kind 10000). The newest event is kept whole: its other tags and
     // its (possibly encrypted) content must survive when this app rewrites the list.
     var deletedIds={};
@@ -701,7 +704,7 @@
       clearTimeout(searchDebounce);searchQuery='';searchResults=[];searchBusy=false;searchSeq++;
       stopModePolling();pool.unsubscribe('zaps');clearTimeout(zapTimer);zapRows=[];zapRowKeys={};zapLoaded=false;
       key=null;privBytes=null;pubHex=null;session=null;composer=null;stack=[];activeTab='feed';
-      feedItems=[];feedKeys={};feedLoaded=false;feedToken++;deletedIds={};contactPubkeys=[];mutedPubkeys=[];muteEvent=null;mutesLoaded=false;
+      feedItems=[];feedKeys={};feedLoaded=false;feedToken++;deletedIds={};contactPubkeys=[];notifContactsReady=false;notifFollowLists=new Map();mutedPubkeys=[];muteEvent=null;mutesLoaded=false;
       modeCounts={following:0,trending:0,discover:0};quietProfiles={};modeSeenKeys={following:{},trending:{}};modeSeenInit={following:false,trending:false};
       netStats={};trendingFailed=false;followerCounts={};followerCountPending={};
       pendingItems=[];pendingKeys={};
@@ -988,6 +991,7 @@
 
     async function afterUnlock(){
       await loadRelays();
+      loadNotifFilters();
       renderShell();
       subscribeSelfMeta();
       subscribeContacts();
@@ -1132,7 +1136,7 @@
         newest=ev.created_at;
         contactPubkeys=tagsOf(ev,'p').map(function(tg){return tg[1]}).filter(Boolean);
         if(activeTab==='feed'&&feedMode==='following')loadFeed();
-      },function(){pool.unsubscribe('contacts');if(activeTab==='feed'&&feedMode==='following'&&!feedItems.length)loadFeed()});
+      },function(){pool.unsubscribe('contacts');notifContactsReady=true;scheduleRenderShell();if(activeTab==='feed'&&feedMode==='following'&&!feedItems.length)loadFeed()});
     }
 
     // ---- feed ----
@@ -1474,6 +1478,7 @@
     // ---- notifications ----
     function loadNotifications(){
       pool.unsubscribe('notif');
+      notifFollowLists=new Map();
       notifItems=[];notifKeys={};notifLoaded=false;
       loadNotifSeen();
       if(!readUrls().length){notifLoaded=true;return}
@@ -1490,7 +1495,7 @@
             var j=0;while(j<notifItems.length&&notifItems[j].created_at>ev.created_at)j++;
             notifItems.splice(j,0,ev);
             if(notifItems.length>100)notifItems.length=100;
-            scheduleRender();
+            scheduleRenderShell();
           });
           return;
         }
@@ -1513,8 +1518,8 @@
         var i=0;while(i<notifItems.length&&notifItems[i].created_at>ev.created_at)i++;
         notifItems.splice(i,0,ev);
         if(notifItems.length>100)notifItems.length=100;
-        scheduleRender();
-      },function(){notifLoaded=true;scheduleRender()});
+        scheduleRenderShell();
+      },function(){notifLoaded=true;scheduleRenderShell()});
     }
     // Remember the first observed follower set without raising notifications.
     // Keep it per identity and only add entries: a partial relay response must
@@ -1559,7 +1564,60 @@
       },true);
     }
     function notifActor(ev){return ev._zap?ev._zap.sender:ev.pubkey}
-    function unreadCount(){return notifItems.concat(followerNotifs).filter(function(ev){return ev.created_at>notifSeen&&!isMuted(notifActor(ev))}).length}
+    function loadNotifFilters(){
+      if(notifFilterLoad||notifFilterSaving)return;
+      notifFilterLoad=api('/notif-filters').then(function(data){
+        notifFilters=data;
+        scheduleRenderShell();
+      }).catch(function(){
+        if(activeTab==='profile'&&profileSub==='settings'&&settingsTab==='notifications')showToast(t('nos_save_error'));
+      }).finally(function(){notifFilterLoad=null});
+    }
+    function lookupNotifFollows(){
+      if(!notifFilters?.mute_not_followers||!pubHex)return;
+      var owner=pubHex,lists=notifFollowLists;
+      var actors=new Set(notifItems.concat(followerNotifs).map(notifActor));
+      lists.forEach(function(value,pk){
+        if(!actors.has(pk)&&value!==null)lists.delete(pk);
+      });
+      var authors=[...actors].filter(function(pk){return pk&&!isMuted(pk)&&!lists.has(pk)&&
+          (!notifFilters.mute_not_following||contactPubkeys.includes(pk))});
+      for(var i=0;i<authors.length;i+=40)lookupBatch(authors.slice(i,i+40));
+      function lookupBatch(batch){
+        var subId='notif-follow-'+(++notifFollowRequest),latest=new Map(),checks=[],ids=new Set();
+        batch.forEach(function(pk){lists.set(pk,null)});
+        pool.subscribe(withIndexers(readUrls()),subId,[{kinds:[3],authors:batch}],function(ev){
+          if(!ev||ev.kind!==3||!batch.includes(ev.pubkey)||ids.has(ev.id))return;
+          ids.add(ev.id);
+          checks.push(verifyEvent(ev).then(function(valid){
+            if(!valid)return;
+            var old=latest.get(ev.pubkey);
+            if(!old||ev.created_at>old.created_at||(ev.created_at===old.created_at&&ev.id<old.id))latest.set(ev.pubkey,ev);
+          }));
+        },async function(){
+          pool.unsubscribe(subId);
+          await Promise.all(checks);
+          if(pubHex!==owner||notifFollowLists!==lists)return;
+          batch.forEach(function(pk){
+            var ev=latest.get(pk);
+            lists.set(pk,{
+              visible:!ev||ev.tags.some(function(tag){return Array.isArray(tag)&&tag[0]==='p'&&tag[1]===owner}),
+              checkedAt:Date.now()
+            });
+          });
+          scheduleRenderShell();
+        },true);
+      }
+    }
+    function visibleNotification(ev){
+      var actor=notifActor(ev);
+      if(!notifFilters||isMuted(actor))return false;
+      if(notifFilters.mute_not_following&&(!notifContactsReady||!contactPubkeys.includes(actor)))return false;
+      if(!notifFilters.mute_not_followers)return true;
+      var follows=notifFollowLists.get(actor);
+      return follows?.visible===true;
+    }
+    function unreadCount(){return notifItems.concat(followerNotifs).filter(function(ev){return ev.created_at>notifSeen&&visibleNotification(ev)}).length}
     // The point up to which notifications were read lives in the database per
     // Nostr identity, so every device shows the same unread count. The
     // browser copy is only a cache for the moment before the answer arrives.
@@ -1578,10 +1636,12 @@
       }).catch(function(){});
     }
     function markNotifSeen(){
-      var all=notifItems.concat(followerNotifs);if(!all.length)return;
+      var all=notifItems.concat(followerNotifs).filter(visibleNotification);if(!all.length)return;
       var next=Math.max.apply(Math,[notifSeen].concat(all.map(function(ev){return ev.created_at})));
       if(next===notifSeen)return;
       notifSeen=next;
+      var badge=root.querySelector('.nos-notifications-btn .nos-badge');
+      if(badge)badge.remove();
       try{localStorage.setItem(SEEN_KEY,String(notifSeen))}catch(_){}
       saveNotifSeen();
     }
@@ -2614,7 +2674,13 @@
       stack=[];
       var prevTab=activeTab;
       activeTab=tab;
-      if(tab==='notifications'){if(prevTab!=='notifications'||notifBase===null)notifBase=notifSeen;markNotifSeen()}
+      if(tab==='notifications'){
+        if(!notifFilters)loadNotifFilters();
+        notifFollowLists.forEach(function(result,pk){
+          if(result&&Date.now()-result.checkedAt>=60000)notifFollowLists.delete(pk);
+        });
+        if(prevTab!=='notifications'||notifBase===null)notifBase=notifSeen;
+      }
       if(tab==='profile'){profileSub='posts';loadUser(pubHex)}
       if(tab==='zaps')loadZaps();
       // Following and Discover keep an open subscription, so they are still
@@ -2677,6 +2743,7 @@
     function renderBody(){
       var body=root.querySelector('.nos-body');
       if(!body)return;
+      lookupNotifFollows();
       if(scrollReset)anchor=null;
       var scroll=scrollReset?0:body.scrollTop;
       scrollReset=false;
@@ -2905,9 +2972,11 @@
     }
 
     function renderNotifications(body){
-      var shownNotifs=notifItems.concat(followerNotifs).filter(function(ev){return!isMuted(notifActor(ev))}).sort(function(a,b){return b.created_at-a.created_at});
+      var shownNotifs=notifItems.concat(followerNotifs).filter(visibleNotification).sort(function(a,b){return b.created_at-a.created_at});
       if(!shownNotifs.length){
-        body.innerHTML='<div class="nos-empty">'+esc(notifLoaded?t('nos_no_notifications'):t('nos_loading'))+'</div>';
+        var checking=notifFilters?.mute_not_following&&!notifContactsReady||
+          notifFilters?.mute_not_followers&&Array.from(notifFollowLists.values()).includes(null);
+        body.innerHTML='<div class="nos-empty">'+esc(notifLoaded&&notifFilters&&!checking?t('nos_no_notifications'):t('nos_loading'))+'</div>';
         return;
       }
       body.innerHTML=shownNotifs.map(function(ev){
@@ -3043,7 +3112,17 @@
         refreshStats(mine.map(function(ev){return ev.id}));
         return;
       }
-      body.innerHTML=headHtml+'<div class="nos-profile-form">'+
+      var tabs=[['profile','nos_tab_profile'],['identities','nos_settings_identities'],
+        ['zaps','nos_zaps_title'],['notifications','nos_tab_notifications']];
+      if(deeplEnabled||aiEnabled)tabs.splice(3,0,['translation','nos_settings_translation']);
+      if(!tabs.some(function(tab){return tab[0]===settingsTab}))settingsTab='profile';
+      var settingsNav='<div class="nos-subtabs" style="flex-wrap:wrap" aria-label="'+esc(t('nos_sub_settings'))+'">'+
+        tabs.map(function(tab){
+          var selected=tab[0]===settingsTab;
+          return '<button type="button" class="nos-subtab'+(selected?' active':'')+'" aria-pressed="'+selected+'" data-settings-tab="'+tab[0]+'">'+esc(t(tab[1]))+'</button>';
+        }).join('')+'</div>';
+      var panel='';
+      if(settingsTab==='profile')panel=
         '<label>'+esc(t('nos_display_name'))+'</label><input class="nos-p-display" value="'+esc(p.name||'')+'">'+
         '<label>'+esc(t('nos_username'))+'</label><input class="nos-p-name" value="'+esc(p.handle||'')+'">'+
         '<label>'+esc(t('nos_about'))+'</label><textarea class="nos-p-about">'+esc(p.about||'')+'</textarea>'+
@@ -3053,10 +3132,12 @@
         '<label>'+esc(t('nos_nip05'))+'</label><input class="nos-p-nip05" value="'+esc(p.nip05||'')+'">'+
         '<label>'+esc(t('nos_lud16'))+'</label><input class="nos-p-lud16" type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="name@wallet.com" value="'+esc(p.lud16||'')+'">'+
         '<div class="nos-profile-meta" style="margin:.2rem 0 0">'+esc(t('nos_lud16_hint'))+'</div>'+
-        '<button type="button" class="primary nos-profile-save">'+esc(t('nos_save'))+'</button>'+
+        '<button type="button" class="primary nos-profile-save">'+esc(t('nos_save'))+'</button>';
+      if(settingsTab==='zaps')panel=
         '<div class="nos-zap-prefs"><h3>⚡ '+esc(t('nos_zap_presets'))+'</h3><div class="nos-profile-meta" style="margin:0 0 .4rem">'+esc(t('nos_zap_presets_hint'))+'</div>'+
         '<div class="nos-zap-rows">'+zapPresets().map(function(pr){return zapRowHtml(pr)}).join('')+'</div>'+
-        '<div class="nos-modal-foot" style="justify-content:flex-start;margin-top:.4rem"><button type="button" class="nos-zap-add">+ '+esc(t('nos_zap_add'))+'</button><button type="button" class="primary nos-zap-save">'+esc(t('nos_save'))+'</button></div></div>'+
+        '<div class="nos-modal-foot" style="justify-content:flex-start;margin-top:.4rem"><button type="button" class="nos-zap-add">+ '+esc(t('nos_zap_add'))+'</button><button type="button" class="primary nos-zap-save">'+esc(t('nos_save'))+'</button></div></div>';
+      if(settingsTab==='identities')panel=
         '<div class="nos-profile-meta">'+esc(t('nos_your_npub'))+'<div class="nos-view-value nos-key-value">'+esc(vaultInfo.npub)+'</div>'+
         '<div class="nos-identities-title">'+esc(t('nos_identities_title'))+'</div>'+
         identities.map(function(v){
@@ -3069,19 +3150,26 @@
             '</span></div>';
         }).join('')+
         '<button type="button" class="nos-link nos-add-identity">'+esc(t('nos_add_identity'))+'</button>'+
-        '</div>'+
-        // Both of these choose a target language for a translation, so they
-        // belong to the premium integration and go with it: the first is the
-        // language the translate button renders a post into, the second the
-        // one the composer translates a draft into before publishing. With no
-        // integration there is nothing either could apply to.
+        '</div>';
+      if(settingsTab==='translation')panel=
         ((deeplEnabled||aiEnabled)?
           '<label>'+esc(t('nos_translate_lang_label'))+'</label>'+
           '<select class="nos-p-translate-lang">'+NOS_LANGS.map(function(l){return'<option value="'+esc(l.value)+'"'+(l.value===translateTargetLang()?' selected':'')+'>'+esc(l.label)+'</option>'}).join('')+'</select>'+
           (deeplEnabled?'<label>'+esc(t('nos_publish_lang_label'))+'</label>'+
           '<select class="nos-p-publish-lang">'+NOS_LANGS.map(function(l){return'<option value="'+esc(l.value)+'"'+(l.value===publishTargetLang()?' selected':'')+'>'+esc(l.label)+'</option>'}).join('')+'</select>':'')
-        :'')+aiReplyPrefsHtml()+
-        '</div>';
+        :'')+aiReplyPrefsHtml();
+      if(settingsTab==='notifications')panel=notificationSettingsHtml();
+      body.innerHTML=headHtml+settingsNav+'<div class="nos-profile-form">'+panel+'</div>';
+      bindPeopleButtons(body);bindSubs();bindImages(body);
+      body.querySelectorAll('[data-settings-tab]').forEach(function(btn){
+        btn.onclick=function(){
+          settingsTab=btn.dataset.settingsTab;
+          if(settingsTab==='notifications'&&!notifFilters)loadNotifFilters();
+          renderBody();
+          body.querySelector('[data-settings-tab="'+settingsTab+'"]')?.focus();
+        };
+      });
+      if(settingsTab==='notifications'){bindNotificationSettings(body);return}
       bindAiReplyPrefs(body);
       function saveLangPref(field,value){
         var prev=_langPrefs[field];
@@ -3094,35 +3182,38 @@
       if(trLangSel)trLangSel.onchange=function(e){saveLangPref('translate_lang',e.target.value)};
       var pubLangSel=body.querySelector('.nos-p-publish-lang');
       if(pubLangSel)pubLangSel.onchange=function(e){saveLangPref('publish_lang',e.target.value)};
-      body.querySelector('.nos-add-identity').onclick=function(){addMode=true;obStep='choose';obPriv=null;onboardingScreen()};
+      var addIdentity=body.querySelector('.nos-add-identity');
+      if(addIdentity)addIdentity.onclick=function(){addMode=true;obStep='choose';obPriv=null;onboardingScreen()};
       body.querySelectorAll('.nos-identity-switch').forEach(function(btn){btn.onclick=function(){switchIdentity(btn.dataset.npub)}});
       body.querySelectorAll('.nos-identity-logout').forEach(function(btn){btn.onclick=function(){logoutIdentity(btn.dataset.npub)}});
       body.querySelectorAll('.nos-identity-remove').forEach(function(btn){btn.onclick=function(){removeIdentity(btn.dataset.npub)}});
-      bindPeopleButtons(body);bindSubs();
       var zapRows=body.querySelector('.nos-zap-rows');
-      function bindZapRows(){zapRows.querySelectorAll('.nos-zp-del').forEach(function(b){b.onclick=function(){b.closest('.nos-zap-row').remove()}})}
-      bindZapRows();
-      body.querySelector('.nos-zap-add').onclick=function(){
-        if(zapRows.children.length>=10)return;
-        zapRows.insertAdjacentHTML('beforeend',zapRowHtml({sats:'',msg:''}));bindZapRows();
-      };
-      body.querySelector('.nos-zap-save').onclick=async function(){
-        var btn=this,list=[];
-        zapRows.querySelectorAll('.nos-zap-row').forEach(function(row){
-          var n=Math.floor(Number(row.querySelector('.nos-zp-sats').value));
-          if(n>=1&&n<=100000000)list.push({sats:n,msg:row.querySelector('.nos-zp-msg').value.trim().slice(0,100)});
-        });
-        btn.disabled=true;
-        try{
-          var r=await fetch(API+'/prefs',{method:'PUT',headers:{'Content-Type':'application/json','X-Pub-Token':token},body:JSON.stringify({zap_presets:list})});
-          if(!r.ok)throw new Error('save');
-          _langPrefs.zap_presets=list;
-          showToast(t('nos_zap_presets_saved'));
-        }catch(_){showToast(t('nos_zap_presets_error'))}
-        btn.disabled=false;
-      };
-      body.querySelector('.nos-profile-save').onclick=async function(){
-        var btn=body.querySelector('.nos-profile-save');
+      if(zapRows){
+        function bindZapRows(){zapRows.querySelectorAll('.nos-zp-del').forEach(function(b){b.onclick=function(){b.closest('.nos-zap-row').remove()}})}
+        bindZapRows();
+        body.querySelector('.nos-zap-add').onclick=function(){
+          if(zapRows.children.length>=10)return;
+          zapRows.insertAdjacentHTML('beforeend',zapRowHtml({sats:'',msg:''}));bindZapRows();
+        };
+        body.querySelector('.nos-zap-save').onclick=async function(){
+          var btn=this,list=[];
+          zapRows.querySelectorAll('.nos-zap-row').forEach(function(row){
+            var n=Math.floor(Number(row.querySelector('.nos-zp-sats').value));
+            if(n>=1&&n<=100000000)list.push({sats:n,msg:row.querySelector('.nos-zp-msg').value.trim().slice(0,100)});
+          });
+          btn.disabled=true;
+          try{
+            var r=await fetch(API+'/prefs',{method:'PUT',headers:{'Content-Type':'application/json','X-Pub-Token':token},body:JSON.stringify({zap_presets:list})});
+            if(!r.ok)throw new Error('save');
+            _langPrefs.zap_presets=list;
+            showToast(t('nos_zap_presets_saved'));
+          }catch(_){showToast(t('nos_zap_presets_error'))}
+          btn.disabled=false;
+        };
+      }
+      var profileSave=body.querySelector('.nos-profile-save');
+      if(profileSave)profileSave.onclick=async function(){
+        var btn=this;
         var lud16=body.querySelector('.nos-p-lud16').value.trim();
         if(lud16&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(lud16)){showToast(t('nos_lud16_invalid'));return}
         btn.disabled=true;
@@ -3150,7 +3241,36 @@
         }catch(_){showToast(t('nos_publish_error'))}
         btn.disabled=false;
       };
-      bindImages(body);
+    }
+    function notificationSettingsHtml(){
+      if(!notifFilters)return '<div class="nos-empty">'+esc(t('nos_loading'))+'</div>';
+      var prefs=notifFilterDraft||notifFilters;
+      return '<div class="nos-notif-settings">'+['mute_not_following','mute_not_followers'].map(function(field){
+        return '<label class="nos-check"><input type="checkbox" name="'+field+'"'+(prefs[field]?' checked':'')+
+          (notifFilterSaving?' disabled':'')+'>'+esc(t('nos_'+field))+'</label>';
+      }).join('')+'<button type="button" class="primary nos-notif-save" style="margin-top:.65rem"'+
+        (notifFilterSaving?' disabled':'')+'>'+esc(t('nos_save'))+'</button></div>';
+    }
+    function bindNotificationSettings(body){
+      var form=body.querySelector('.nos-notif-settings');
+      if(!form)return;
+      function read(){return {
+        mute_not_following:form.querySelector('[name="mute_not_following"]').checked,
+        mute_not_followers:form.querySelector('[name="mute_not_followers"]').checked
+      }}
+      form.onchange=function(){notifFilterDraft=read()};
+      form.querySelector('.nos-notif-save').onclick=async function(){
+        if(notifFilterSaving)return;
+        notifFilterDraft=read();
+        notifFilterSaving=true;
+        renderBody();
+        try{
+          notifFilters=await api('/notif-filters',{method:'PUT',body:JSON.stringify(notifFilterDraft)});
+          notifFilterDraft=null;
+          showToast(t('nos_notif_filters_saved'));
+        }catch(_){showToast(t('nos_save_error'))}
+        finally{notifFilterSaving=false;renderShell()}
+      };
     }
     function zapRowHtml(pr){
       return'<div class="nos-zap-row"><input class="nos-zp-sats" type="number" min="1" step="1" inputmode="numeric" placeholder="sats" value="'+esc(pr.sats)+'">'+

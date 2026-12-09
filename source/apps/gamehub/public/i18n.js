@@ -2,6 +2,43 @@
   if (window.GAMEHUB_I18N) return;
   window.GAMEHUB_I18N = true;
 
+  // This JSON object is also read by the Game Hub backend for Community cards.
+  var COMMUNITY_STRINGS = {
+    "invite": {
+      "en": "You've been invited to play.",
+      "bg": "Получихте покана за игра.",
+      "de": "Du wurdest zum Spielen eingeladen.",
+      "es": "Te han invitado a jugar.",
+      "fr": "Vous avez reçu une invitation à jouer.",
+      "ja": "ゲームに招待されました。",
+      "pt-BR": "Você recebeu um convite para jogar.",
+      "ru": "Вас пригласили поиграть.",
+      "zh-CN": "你收到了游戏邀请。"
+    },
+    "open": {
+      "en": "Open invitation",
+      "bg": "Отвори поканата",
+      "de": "Einladung öffnen",
+      "es": "Abrir invitación",
+      "fr": "Ouvrir l’invitation",
+      "ja": "招待を開く",
+      "pt-BR": "Abrir convite",
+      "ru": "Открыть приглашение",
+      "zh-CN": "打开邀请"
+    },
+    "decline": {
+      "en": "Decline",
+      "bg": "Отказ",
+      "de": "Ablehnen",
+      "es": "Rechazar",
+      "fr": "Refuser",
+      "ja": "辞退する",
+      "pt-BR": "Recusar",
+      "ru": "Отклонить",
+      "zh-CN": "拒绝"
+    }
+  };
+
   var STRINGS = {
     en: {
       "gd_sessions": "Sessions",

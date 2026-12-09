@@ -2764,7 +2764,7 @@
     return { mine: mods.TIMING.qualifyingTiming(run, t, lp, { ...base, mates: [mate.marks] }), mate: mods.TIMING.qualifyingTiming(o.run, t, oLap, { ...oBase, mates: [mine.marks] }) };
   }
   function timingBase() { return isPracticeSession(pb.msg) ? {} : { ...sec, field: pb.msg.timing_field, offset: pb.lightsOut, own: ownSectors() }; }
-  const splitTime = (time, sector) => time == null ? '—' : sector === 2 ? lapStr(time) : time.toFixed(3);
+  const splitTime = (time, sector) => time == null ? '—' : sector === 2 || time >= 60 ? lapStr(time) : time.toFixed(3);
 
   function hud(S) {
     const v = Math.hypot(S.u, S.v) * 3.6;
@@ -2872,11 +2872,11 @@
     if (cars.length < 2) return [];
     const o = cars[1 - carIdx], t = pb.t, r = o.run;
     const clean = r.laps.filter(l => l.t0 + l.time <= t + 1e-6 && l.valid && !l.out && !l.pit && !l.pen);
-    return [{ id: o.key||'mate', name: o.name, compound: r.pits.findLast(p => p.t <= t)?.compound || o.msg.compound, status: r.done ? 'pit' : (r.frames[Math.max(0, Math.min(r.frames.length / r.FRAME - 1, Math.floor(t * 30))) * r.FRAME + Math.max(0, (simMod?.FRAME_FIELDS||[]).indexOf('lap'))] || 0) <= 0 ? 'out' : 'flying', best: clean.length ? Math.min(...clean.map(l => l.time)) : null, cells: mateTiming ? mods.TIMING.displayedSectors(mateTiming, t) : [] }];
+    return [{ id: o.key||'mate', name: o.name, compound: r.pits.findLast(p => p.t <= t)?.compound || o.msg.compound, status: r.done ? 'pit' : (r.frames[Math.max(0, Math.min(r.frames.length / r.FRAME - 1, Math.floor(t * 30))) * r.FRAME + Math.max(0, (simMod?.FRAME_FIELDS||[]).indexOf('lap'))] || 0) <= 0 ? 'out' : 'flying', best: clean.length ? Math.min(...clean.map(l => l.time)) : null, cells: mods.TIMING.classificationSectors(mateTiming) }];
   }
   function paintOrder(best,timing=null,state=null,sessionBest=null) {
     const host=$('#h-order'); if (!host || !pb.msg) return;
-    const cells = timing ? mods.TIMING.displayedSectors(timing, pb.t) : [];
+    const cells = mods.TIMING.classificationSectors(timing);
     if(pb.msg.timing_field){
       const tick=Math.floor(pb.t*10);
       if(host._timingTick===tick&&host._timingBest===best)return;

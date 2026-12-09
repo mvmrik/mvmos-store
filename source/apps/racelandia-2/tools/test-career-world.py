@@ -369,8 +369,20 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result['classification'][0]['stops'] == 0
     assert result['classification'][0]['dnf'] is None
     print('Kart replay seconds', round(time.perf_counter() - started, 2), flush=True)
+    # Report a different, internally consistent third lap, as the browser can.
+    pilot = selected['id']
+    third_lap = result['laps_by'][pilot][2]
+    third_lap['time'] = round(third_lap['time'] - 1.5, 3)
+    third_lap['sectors'][2] = round(third_lap['sectors'][2] - 1.5, 3)
+    result['classification'][0]['time'] = round(result['classification'][0]['time'] - 1.5, 3)
+    result['duration'] = round(result['duration'] - 1.5, 3)
+    invalid = deepcopy(result)
+    invalid['laps_by'][pilot][2]['time'] -= 1
+    assert d.finish_kart('kart', payload['session'], invalid, 'bg') == (None, 'session')
     output,error=d.finish_kart('kart',payload['session'],result,'bg')
     assert not error, error
+    assert output['classification'][0]['time'] == result['classification'][0]['time']
+    assert output['lap_details'][pilot]['laps'] == result['laps_by'][pilot]
     assert output['gains'][selected['id']]
     assert output['tickets'] == payload['tickets'] and output['tickets']['income'] > 0
     assert output['tickets']['seats']['seated']['price'] == 35
@@ -393,6 +405,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
     payload,error=d.start_kart('kart','bg')
     assert not error, error
+    assert payload['track_records']['pilots'][pilot]['time'] == min(
+        lap['time'] for lap in result['laps_by'][pilot] if lap['valid']
+    )
     session = payload['session']
     race = d.race_engine.Race(payload['race_config'])
     pilot = selected['id']

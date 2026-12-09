@@ -1148,6 +1148,15 @@ async def room_ws(websocket: WebSocket, room_id: str):
                 "connected":    True,
                 "ws":           websocket,
             }
+            if not is_host:
+                # The roster now authorizes reconnection. Retire the invitation
+                # wherever the recipient originally opened it.
+                backend = sys.modules.get("app_backend_gamehub")
+                if backend:
+                    try:
+                        backend._remove_invites("to_id=? AND room_url=?", (pid, _room_url(room_id)), "completed")
+                    except Exception as e:
+                        print(f"[gamehub-mp] could not close invitation: {e}")
             reconnect = False
         else:
             # Known player → reconnect to the same slot (GH token is the key).

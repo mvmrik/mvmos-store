@@ -24,7 +24,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Header
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 router = APIRouter()
 APP_ID = "nostradamus"
@@ -94,6 +94,11 @@ def _init_db():
                 pubkey TEXT NOT NULL,
                 seen INTEGER NOT NULL,
                 PRIMARY KEY (owner_id, pubkey)
+            );
+            CREATE TABLE IF NOT EXISTS notif_filters (
+                owner_id TEXT NOT NULL PRIMARY KEY,
+                mute_not_following INTEGER NOT NULL,
+                mute_not_followers INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS link_previews (
                 url_hash TEXT NOT NULL PRIMARY KEY,
@@ -698,6 +703,42 @@ async def delete_vault(npub: str, x_pub_token: str = Header(default=None)):
 
 
 _HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+class NotifFiltersIn(BaseModel):
+    mute_not_following: StrictBool
+    mute_not_followers: StrictBool
+
+
+@router.get("/notif-filters")
+async def get_notif_filters(x_pub_token: str = Header(default=None)):
+    me = _user(x_pub_token)
+    if not me:
+        return _private_response()
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT mute_not_following,mute_not_followers FROM notif_filters WHERE owner_id=?",
+            (me["id"],),
+        ).fetchone()
+    return {
+        "mute_not_following": bool(row and row["mute_not_following"]),
+        "mute_not_followers": bool(row and row["mute_not_followers"]),
+    }
+
+
+@router.put("/notif-filters")
+async def put_notif_filters(data: NotifFiltersIn, x_pub_token: str = Header(default=None)):
+    me = _user(x_pub_token)
+    if not me:
+        return _private_response()
+    with _conn() as conn:
+        conn.execute(
+            "INSERT INTO notif_filters(owner_id,mute_not_following,mute_not_followers) VALUES(?,?,?) "
+            "ON CONFLICT(owner_id) DO UPDATE SET mute_not_following=excluded.mute_not_following,"
+            "mute_not_followers=excluded.mute_not_followers",
+            (me["id"], data.mute_not_following, data.mute_not_followers),
+        )
+    return data
 
 
 class NotifSeenIn(BaseModel):

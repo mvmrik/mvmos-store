@@ -256,6 +256,24 @@ def list_foods(user_id: str):
     return {"foods": _pub()._list_user_foods(user_id)}
 
 
+def _confirmation_options(user_id: str, method: str, field: str, value, lang: str):
+    if method != "add_entry" or field != "food":
+        return None
+
+    pub = _pub()
+    options = [
+        {"value": food["ref"], "label": food["name"]}
+        for food in pub._list_user_foods(user_id)[:300]
+    ]
+    if value and not any(option["value"] == value for option in options):
+        try:
+            food = pub._find_by_name(user_id, value, lang or "en")
+        except LookupError:
+            return options
+        options.insert(0, {"value": value, "label": food["name"]})
+    return options
+
+
 def add_custom_food(user_id: str, name: str, unit: str = "g", kcal: float = 0, protein: float = 0,
                     carbs: float = 0, sugar: float = 0, fat: float = 0, sat_fat: float = 0, fiber: float = 0,
                     salt: float = 0, water: float = 0, allergens: list = None, ingredients: str = None, barcode: str = None,

@@ -80,17 +80,74 @@ def configuration(data, roster, profile, circuit, seed, weather):
     return cfg, tyres
 
 
-def train(race, pilot, coach, engine):
-    car = race.by_id[pilot['id']]
-    entry = car['e']
-    laps = [lap for lap in race.laps_by[pilot['id']][1:] if lap['valid']]
-    covered = car['laps'] / race.cfg['laps']
+def checked_timing(engine, cfg, result, report):
+    number = engine._number
+
+    entries = {entry['id']: entry for entry in cfg['entries']}
+    raw_telemetry = report.get('kart_telemetry', {})
+    if not isinstance(raw_telemetry, dict):
+        return None
+    laps_by = {}
+    telemetry = {}
+    duration = result['duration']
+    length = cfg['profile']['length']
+    top_speed = max(cfg['profile']['speeds'])
+    for row in result['classification']:
+        ident = row['id']
+        entry = entries[ident]
+        laps = result['laps_by'].get(ident, [])
+        if len(laps) != row['laps']:
+            return None
+        # A generous lower bound from the circuit and this kart's speed envelope.
+        floor = length / (top_speed * 65 / entry['target'] * 1.5)
+        clean = []
+        for lap in laps:
+            lap_time = number(lap.get('time'), floor, duration + .01)
+            sectors = lap.get('sectors')
+            pit = lap.get('pit')
+            valid = lap.get('valid')
+            if (lap_time is None or not isinstance(sectors, list) or len(sectors) != 3
+                    or not isinstance(pit, bool) or not isinstance(valid, bool)):
+                return None
+            sectors = [number(value, 0, lap_time) for value in sectors]
+            if None in sectors or abs(sum(sectors) - lap_time) > .01:
+                return None
+            clean.append(dict(time=round(lap_time, 3), sectors=sectors, valid=valid and not pit, out=False, pit=pit, pen=0))
+        total = sum(lap['time'] for lap in clean)
+        if total > duration + .01 or (row['time'] is not None and abs(total + row['penalty'] - row['time']) > .01):
+            return None
+        laps_by[ident] = clean
+
+        # Older open clients send timing without telemetry.
+        sample = raw_telemetry.get(ident, {})
+        if not isinstance(sample, dict):
+            return None
+        wear = number(sample.get('wear'), 0, 1)
+        if wear is None:
+            distance = (row['laps'] * length + 8 + entry['grid'] * 7) if row['laps'] else 0
+            wear = min(1, entry.get('wear0', 0) + distance * engine.TYRES[entry['compound']][1]
+                       * cfg['wear_scale'] * (1.3 - .5 * entry['care']))
+        ref = sample.get('stats', {})
+        if not isinstance(ref, dict):
+            return None
+        counts = ('corners', 'exits', 'traffic', 'wet_samples')
+        samples = number(ref.get('samples'), 0, duration + cfg['lights'] + 1) or 0
+        stats = {key: number(ref.get(key), 0, samples) or 0 for key in counts}
+        stats['samples'] = samples
+        for key, limit in zip(('braking', 'cornering', 'traction', 'reflexes', 'wet', 'late_loss'),
+                              ('corners', 'corners', 'exits', 'traffic', 'wet_samples', 'samples')):
+            stats[key] = number(ref.get(key), 0, stats[limit]) or 0
+        mistakes = int(number(sample.get('mistakes'), 0, 20) or 0)
+        telemetry[ident] = wear, stats, mistakes
+    return laps_by, telemetry
+
+
+def train(pilot, entry, timed_laps, race_laps, wear, ref, mistakes, coach, engine):
+    laps = [lap for lap in timed_laps[1:] if lap['valid']]
+    covered = len(timed_laps) / race_laps
     pace = statistics.median(lap['time'] for lap in laps) if laps else entry['target'] * 1.25
     consistency = statistics.pstdev(lap['time'] for lap in laps) / pace if len(laps) > 1 else .06
-    ref = car.get('kart_stats', {})
-    count = ref.get('samples', 0)
-    mistakes = sum(event.get('id') == pilot['id'] and event['type'] in ('contact', 'penalty')
-                   for event in race.events) + int(bool(car['dnf']))
+    count = ref['samples']
     metrics = dict(
         reaction=(.48-entry['reaction']) * 4,
         reflexes=ref.get('reflexes', 0) / max(1, ref.get('traffic', 0)) * 1.4 - .65 if ref.get('traffic') else .55-consistency*16,
@@ -101,7 +158,7 @@ def train(race, pilot, coach, engine):
         consistency=.76 - consistency * 30,
         focus=covered * 1.25 - .45 - .32 * mistakes,
         composure=covered * 1.2 - .40 - .52 * mistakes,
-        tyreCare=.65 - car['wear'] / max(.3, covered) - consistency * 4,
+        tyreCare=.65 - wear / max(.3, covered) - consistency * 4,
         wet=(ref.get('wet', 0) / max(1, ref.get('wet_samples', 0)) * 1.6 - .85
              if ref.get('wet_samples') else .5 - consistency * 13 - mistakes * .18),
         fitness=covered * 1.30 - .5 - max(0, ref.get('late_loss', 0)) / max(1, count) * 8,
@@ -109,7 +166,7 @@ def train(race, pilot, coach, engine):
     )
     gains = {}
     for key, before in pilot['skills'].items():
-        measured = metrics[key] if car['laps'] else -.55
+        measured = metrics[key] if timed_laps else -.55
         performance = min(1.0, max(-1.0, measured - .14 * mistakes + .30 * (covered - 1)))
         after = round(engine.capped(before, performance + coach, 25, max(before, pilot['potential'][key])), 3)
         if after != before:

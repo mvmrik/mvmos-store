@@ -28,7 +28,7 @@ import sys
 import uuid
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from typing import Optional
@@ -928,6 +928,21 @@ async def get_profile(x_pub_token: str = Header(default=None)):
     if not me:
         return _bad("unauthorized", 401)
     return JSONResponse(_profile(me["id"]))
+
+
+@router.get("/profile/medications")
+def get_linked_medications(tz: str = "UTC", x_pub_token: str = Header(default=None)):
+    me = _me(x_pub_token)
+    if not me:
+        return _bad("unauthorized", 401)
+    hub = sys.modules.get("backend.apphub")
+    if not hub:
+        return JSONResponse({"enabled": False})
+    try:
+        summary = hub.call_app_api("medications", "health_summary", me["id"], tz, 30)
+    except (hub.AppApiError, HTTPException):
+        summary = {"enabled": False}
+    return JSONResponse(summary, headers={"Cache-Control": "private, no-store"})
 
 
 @router.put("/profile")

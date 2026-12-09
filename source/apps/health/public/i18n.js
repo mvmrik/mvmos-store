@@ -4,6 +4,8 @@
 (function () {
   var STRINGS = {
     en: {
+      hb_med_summary: "Medications · last 30 days",
+      hb_med_total: "Taken: {taken} · Skipped: {skipped} · Unconfirmed: {unrecorded} · As needed: {manual}",
       hb_m_calories: "Energy",
       hb_m_sugar: "Sugar",
       hb_m_protein: "Protein",
@@ -159,6 +161,8 @@
       hb_labs_import_none_text: "No results were recognized in this text.",
     },
     bg: {
+      hb_med_summary: "Медикаменти · последните 30 дни",
+      hb_med_total: "Приети: {taken} · Пропуснати: {skipped} · Непотвърдени: {unrecorded} · При нужда: {manual}",
       hb_m_calories: "Енергия",
       hb_m_sugar: "Захар",
       hb_m_protein: "Протеин",
@@ -314,6 +318,8 @@
       hb_labs_import_none_text: "В този текст не бяха разпознати резултати.",
     },
     de: {
+      hb_med_summary: "Medikamente · letzte 30 Tage",
+      hb_med_total: "Eingenommen: {taken} · Ausgelassen: {skipped} · Unbestätigt: {unrecorded} · Bei Bedarf: {manual}",
       hb_m_calories: "Energie",
       hb_m_sugar: "Zucker",
       hb_m_protein: "Eiweiß",
@@ -469,6 +475,8 @@
       hb_labs_import_none_text: "In diesem Text wurden keine Ergebnisse erkannt.",
     },
     es: {
+      hb_med_summary: "Medicamentos · últimos 30 días",
+      hb_med_total: "Realizadas: {taken} · Omitidas: {skipped} · Sin confirmar: {unrecorded} · Según necesidad: {manual}",
       hb_m_calories: "Energía",
       hb_m_sugar: "Azúcar",
       hb_m_protein: "Proteína",
@@ -624,6 +632,8 @@
       hb_labs_import_none_text: "No se reconoció ningún resultado en este texto.",
     },
     fr: {
+      hb_med_summary: "Médicaments · 30 derniers jours",
+      hb_med_total: "Prises effectuées : {taken} · Ignorées : {skipped} · Non confirmées : {unrecorded} · À la demande : {manual}",
       hb_m_calories: "Énergie",
       hb_m_sugar: "Sucre",
       hb_m_protein: "Protéines",
@@ -779,6 +789,8 @@
       hb_labs_import_none_text: "Aucun résultat reconnu dans ce texte.",
     },
     ja: {
+      hb_med_summary: "薬・サプリメント · 過去30日間",
+      hb_med_total: "服用済み: {taken} · スキップ: {skipped} · 未確認: {unrecorded} · 必要時の服用: {manual}",
       hb_m_calories: "エネルギー",
       hb_m_sugar: "糖質",
       hb_m_protein: "タンパク質",
@@ -934,6 +946,8 @@
       hb_labs_import_none_text: "このテキストから結果を認識できませんでした。",
     },
     "pt-BR": {
+      hb_med_summary: "Medicamentos · últimos 30 dias",
+      hb_med_total: "Administradas: {taken} · Puladas: {skipped} · Não confirmadas: {unrecorded} · Conforme necessário: {manual}",
       hb_m_calories: "Energia",
       hb_m_sugar: "Açúcar",
       hb_m_protein: "Proteína",
@@ -1089,6 +1103,8 @@
       hb_labs_import_none_text: "Nenhum resultado reconhecido neste texto.",
     },
     ru: {
+      hb_med_summary: "Препараты · последние 30 дней",
+      hb_med_total: "Принято: {taken} · Пропущено: {skipped} · Не подтверждено: {unrecorded} · По необходимости: {manual}",
       hb_m_calories: "Энергия",
       hb_m_sugar: "Сахар",
       hb_m_protein: "Белок",
@@ -1244,6 +1260,8 @@
       hb_labs_import_none_text: "В этом тексте результаты не распознаны.",
     },
     "zh-CN": {
+      hb_med_summary: "用药情况 · 最近 30 天",
+      hb_med_total: "已服用：{taken} · 已跳过：{skipped} · 未确认：{unrecorded} · 按需服用：{manual}",
       hb_m_calories: "能量",
       hb_m_sugar: "糖",
       hb_m_protein: "蛋白质",

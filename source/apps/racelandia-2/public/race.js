@@ -333,6 +333,30 @@ export class Race {
       let move=Math.max(0,c.v*DT);if(ahead&&((neutral&&!c.pit)||Math.abs(c.lane-ahead.lane)<(modern?2.2:1.9))){const advance=modern?Math.max(0,this.cars.find(o=>o.e.id===ahead.id).p-ahead.p):0;move=Math.min(move,Math.max(0,gap-(modern?5.8:6)+advance));}
       if(modern)c.v=move/DT;
       c.p+=move;c.fuel=Math.max(0,c.fuel-move*(this.cfg.fuel_rate??.00055));c.wear=Math.min(1,c.wear+move*wear_rate*(this.cfg.wear_scale??1)*(1.3-.5*e.care));if(c.fuel<=0){c.dnf='fuel';c.v=0;}
+      if (this.cfg.kart && !neutral && old > 0 && Math.round(t / DT) % 10 === 0) {
+        const stats = c.kart_stats ??= { samples: 0, corners: 0, exits: 0, traffic: 0, wet_samples: 0,
+          braking: 0, cornering: 0, traction: 0, reflexes: 0, wet: 0, late_loss: 0 };
+        const ratio = Math.min(1, c.v / Math.max(1, target));
+        stats.samples++;
+        if (upcoming < base - 1) {
+          stats.corners++;
+          stats.braking += Math.max(0, 1 - Math.abs(c.v - target) / 18);
+          stats.cornering += ratio;
+        }
+        if (upcoming > base + 1) {
+          stats.exits++;
+          stats.traction += ratio;
+        }
+        if (ahead && gap < 30) {
+          stats.traffic++;
+          stats.reflexes += Math.max(0, 1 - Math.abs(gap - 14) / 20) * ratio;
+        }
+        if (waterAt(this.cfg, t) > .05) {
+          stats.wet_samples++;
+          stats.wet += ratio;
+        }
+        if (lap > this.cfg.laps * .65) stats.late_loss += 1 - ratio;
+      }
       for(let lap_index=Math.floor(Math.max(0,old)/L);lap_index<=Math.floor(Math.max(0,c.p)/L);lap_index++){
         [...P.sectors,1].forEach((cut,sector_index)=>{const boundary=(lap_index+cut)*L;if(!(old<boundary&&boundary<=c.p))return;
           c.sectors.push(round(t-c.sector_start,3));c.sector_start=t;
@@ -361,5 +385,13 @@ export class Race {
     }
     return best;
   }
-  result(){return {classification:this.order().map((c,i)=>({id:c.e.id,name:c.e.name,position:i+1,time:c.finish!==null?round(c.finish+c.penalty,3):null,laps:c.laps,dnf:c.dnf||(c.finish===null?'recovery':null),stops:c.stops,pen_due:c.pen_due,penalty:c.penalty})),laps:this.player_laps,laps_by:this.laps_by,rival_best_at:Object.fromEntries(Object.entries(this.bestAt).filter(([id])=>!this.by_id[id].e.mine)),rival_bests:Object.fromEntries(Object.entries(this.bests).filter(([id])=>!this.by_id[id].e.mine)),duration:round(this.t-this.cfg.lights,3),safety_cars:this.safety_cars,red_flags:this.red_flags,events:this.events,contact_damage:this.contact_damage,wing_replacements:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.wing_stops])),service_stops:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.service_stops||[]]))};}
+  result(){
+    const kartTelemetry = this.cfg.kart ? Object.fromEntries(this.cars.map(car => [
+      car.e.id, {
+        wear: car.wear,
+        stats: car.kart_stats || {},
+        mistakes: this.events.filter(event => event.id === car.e.id && ['contact', 'penalty'].includes(event.type)).length,
+      },
+    ])) : null;
+    return {...(kartTelemetry && {kart_telemetry: kartTelemetry}),classification:this.order().map((c,i)=>({id:c.e.id,name:c.e.name,position:i+1,time:c.finish!==null?round(c.finish+c.penalty,3):null,laps:c.laps,dnf:c.dnf||(c.finish===null?'recovery':null),stops:c.stops,pen_due:c.pen_due,penalty:c.penalty})),laps:this.player_laps,laps_by:this.laps_by,rival_best_at:Object.fromEntries(Object.entries(this.bestAt).filter(([id])=>!this.by_id[id].e.mine)),rival_bests:Object.fromEntries(Object.entries(this.bests).filter(([id])=>!this.by_id[id].e.mine)),duration:round(this.t-this.cfg.lights,3),safety_cars:this.safety_cars,red_flags:this.red_flags,events:this.events,contact_damage:this.contact_damage,wing_replacements:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.wing_stops])),service_stops:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.service_stops||[]]))};}
 }

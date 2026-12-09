@@ -208,3 +208,9 @@ A local project's instructions can refer to a second server with the same syntax
 mvmAI 1.0.0 shows the answers of the assistant formatted instead of as plain text. Markdown tables are drawn as real tables that scroll sideways on a narrow screen, and bold and italic text, inline code, headings, lists, quotes, rules and web links are shown as they are meant. Everything is escaped before it is formatted, only `http` and `https` links are made clickable, and your own messages stay plain text. Confirmation cards for changes in other apps are separate and are not affected.
 
 The assistant can also draw a chart. A fenced block labeled `chart` that contains JSON is shown as a picture in the chat, drawn from the numbers and in the colors of the current theme. A bar, hbar, line, area, pie or donut chart is chosen with `type`; `labels` and `series` carry the values (up to 60 labels and 8 series), `title` and `unit` are optional, and `"stacked": true` stacks bars and areas. Hover over a bar or a point to see its value. A block that is not valid JSON, or is not finished yet while the answer is still arriving, is shown as ordinary code. The assistant is told about this format in every new chat, so asking for a graph of some numbers is enough.
+
+## Pictures in app questions
+
+The `ask` app API accepts an optional `image` data URL for a stateless question, so another app can ask about a photo. It cannot be combined with an app session.
+
+With the Premium assistant, an app can supply its own choices for a field of a confirmation form through `_confirmation_options(user_id, method, field, value, lang)` in `app_api.py`; returning `None` keeps the standard choices.

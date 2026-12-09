@@ -1053,6 +1053,12 @@ If you don't need this precision, just omit `ref` (or leave it `None`) — the n
 
 ---
 
+## Community cards (Core 1.37.0)
+
+An app backend can send a private card with buttons to one Apps Hub profile through `backend.community_cards.publish(...)` and close it with `finish(...)`. The buttons are handled by `_community_action(...)`. The contract is in the [Apps Hub documentation](https://mvmos.org/docs/core-apps/apps-hub). Look the module up in `sys.modules` and skip it when it is missing, so the app keeps working on older cores.
+
+---
+
 ## Startup Manager
 
 If your app has a **background loop** that must run continuously (e.g. periodic metric collection, a WebSocket server, a polling task), define an `on_startup()` async function in `backend.py`:

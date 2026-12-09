@@ -39,6 +39,14 @@ export function displayedSectors(timing, time) {
   return lap ? [0, 1, 2].map(sec => timing.marks.findLast(m => m.lap === lap.n && m.sec === sec) || null) : timing.cells;
 }
 
+// Each row keeps the last lap with a sector crossing until that driver sets a new split.
+export function classificationSectors(timing) {
+  const lap = timing?.marks.at(-1)?.lap;
+  return lap == null ? [] : [0, 1, 2].map(sec =>
+    timing.marks.findLast(mark => mark.lap === lap && mark.sec === sec) || null
+  );
+}
+
 export function sessionBestLap(field, time, offset, ...teamLaps) {
   let best = teamLaps.reduce(fasterLap, null);
   let finish = best ? lapFinish(best) : Infinity;
@@ -93,12 +101,16 @@ export function qualifyingTiming(run, time, lap, baseline = {}) {
     latest: marks.findLast(e => e.lap === lap) || null, marks };
 }
 
-// Display the two sectors from the reference lap and its full time. Colours still describe individual sectors.
+// Display elapsed lap time at each timing line. Colours still describe individual sectors.
 export function lapSplits(cells, reference, lapTime) {
   return [0, 1, 2].map(i => {
     const mark = cells[i];
-    const actual = mark?.valid ? (i === 2 ? lapTime : mark.time) : null;
-    const best = (i === 2 ? reference?.time : reference?.sectors?.[i]) ?? null;
+    const actual = mark?.valid ? (i === 2 ? lapTime : i === 1
+      ? (cells[0]?.valid ? cells[0].time + mark.time : null) : mark.time) : null;
+    const sectors = reference?.sectors;
+    const best = (i === 2 ? reference?.time : i === 1
+      ? (Number.isFinite(sectors?.[0]) && Number.isFinite(sectors?.[1]) ? sectors[0] + sectors[1] : null)
+      : sectors?.[0]) ?? null;
     const delta = actual != null && best != null ? actual - best : null;
     return { best, actual, delta, color: mark?.color || '' };
   });

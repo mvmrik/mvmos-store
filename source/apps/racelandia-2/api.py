@@ -319,7 +319,7 @@ _kart_worker = asyncio.Semaphore(1)
 
 
 async def _settle_kart(pid, token, result, language):
-    # Replaying a full field is CPU-bound. Only watched races enqueue this job.
+    # Settle the reported result outside the request event loop.
     async with _kart_worker:
         return await run_in_threadpool(data.finish_kart, pid, token, result, language)
 

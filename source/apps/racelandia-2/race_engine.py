@@ -534,7 +534,7 @@ class Race:
             sk=e.get('driver_skills')
             if sk and ahead and gap<30 and not neutral and not c['pit']:
                 target*=1-.08*(1-sk['composure'])-.05*(1-sk['reflexes'])
-            previous_v=c['v'];acc=(7*(.7+.6*sk['traction']) if sk else 7) if target>c['v'] else (18*(.8+.4*sk['braking']) if sk else 18)
+            acc=(7*(.7+.6*sk['traction']) if sk else 7) if target>c['v'] else (18*(.8+.4*sk['braking']) if sk else 18)
             c['v']+=max(-acc*DT,min(acc*DT,target-c['v']))
             move=max(0,c['v']*DT)
             if ahead and ((neutral and not c['pit']) or abs(c['lane']-ahead['lane'])<(2.2 if modern else 1.9)):
@@ -542,26 +542,6 @@ class Race:
                 move=min(move,max(0,gap-(5.8 if modern else 6)+advance))
             if modern:c['v']=move/DT
             c['p']+=move;c['fuel']=max(0,c['fuel']-move*self.cfg.get('fuel_rate',.00055));c['wear']=min(1,c['wear']+move*wear_rate*self.cfg.get('wear_scale',1)*(1.3-.5*e['care']))
-            if self.cfg.get('kart') and not neutral and old > 0 and int(t * 10) % 10 == 0:
-                stats = c.setdefault('kart_stats', dict.fromkeys(('samples','corners','exits','traffic','wet_samples',
-                                                         'braking','cornering','traction','reflexes','wet','late_loss'), 0))
-                ratio = min(1, c['v'] / max(1, target))
-                stats['samples'] += 1
-                if upcoming < base - 1:
-                    stats['corners'] += 1
-                    stats['braking'] += max(0, 1 - abs(c['v'] - target) / 18)
-                    stats['cornering'] += ratio
-                if upcoming > base + 1:
-                    stats['exits'] += 1
-                    stats['traction'] += ratio
-                if ahead and gap < 30:
-                    stats['traffic'] += 1
-                    stats['reflexes'] += max(0, 1 - abs(gap - 14) / 20) * ratio
-                if water_at(self.cfg, t) > .05:
-                    stats['wet_samples'] += 1
-                    stats['wet'] += ratio
-                if lap > self.cfg['laps'] * .65:
-                    stats['late_loss'] += 1 - ratio
             if c['fuel']<=0:c['dnf']='fuel';c['v']=0
             # Three sector boundaries per lap. A grid launch starts the first clock.
             for lap_index in range(math.floor(max(0,old)/L),math.floor(max(0,c['p'])/L)+1):

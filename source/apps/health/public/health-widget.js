@@ -341,7 +341,10 @@
       st.sel = null;
     }
     async function loadProfile() {
-      st.profile = await api('/profile');
+      [st.profile, st.medicationSummary] = await Promise.all([
+        api('/profile'),
+        api('/profile/medications?tz=' + encodeURIComponent(window.mvmOS.dateTimePicker.settings().timeZone)).catch(() => null),
+      ]);
     }
     async function refresh() {
       try {
@@ -1053,6 +1056,10 @@
       const meas = (metric, v, day) => row(t('hb_m_' + metric), v == null ? none : esc(num(metric, v)) + `<div class="hl-item-m">${esc(t('hb_p_measured', { d: fmtDate(day) }))}</div>`,
         `<button class="hl-ico" data-act="pmeasure" data-m="${metric}" title="${esc(t('hb_p_add_measurement'))}">＋</button>`);
       const text = v => v ? esc(v).replace(/\n/g, '<br>') : none;
+      const summary = st.medicationSummary;
+      const linkedMedications = summary?.enabled ? row(t('hb_med_summary'), summary.active
+        .map(item => esc([item.name, item.strength].filter(Boolean).join(' · '))).join('<br>') +
+        '<div class="hl-item-m">' + esc(t('hb_med_total', summary)) + '</div>') : '';
       return `<div class="hl-h">${esc(t('hb_group_profile'))}</div>
         <div class="hl-hint">${esc(t('hb_p_hint'))}</div>
         <div class="hl-card"><div class="hl-list">
@@ -1062,6 +1069,7 @@
           ${meas('height', p.height_cm, p.height_day)}${meas('weight', p.weight_kg, p.weight_day)}
           ${row(t('hb_p_conditions'), text(p.conditions))}
           ${row(t('hb_p_medications'), text(p.medications))}
+          ${linkedMedications}
         </div></div>
         <div class="hl-actions" style="margin-top:10px"><button class="hl-btn hl-primary" data-act="pedit">${esc(t('hb_edit'))}</button></div>`;
     }

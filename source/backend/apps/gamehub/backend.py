@@ -1,9 +1,11 @@
-import json, os, secrets, sqlite3, sys
+import json, os, re, secrets, sqlite3, sys
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Header, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
+
+from backend.app_isolation import release
 
 get_current_session = sys.modules["backend.auth"].get_current_session
 
@@ -39,6 +41,7 @@ _pub   = APIRouter(prefix="/api/pub/gamehub", tags=["gamehub-pub"])
 router = APIRouter()
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "apps", "gamehub", "data.db")
+APP_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "..", "apps", "gamehub")
 TOKEN_DAYS = 30
 AVATAR_COLORS = ['#89b4fa','#a6e3a1','#f38ba8','#fab387','#f9e2af','#cba6f7','#94e2d5','#f5c2e7','#74c7ec','#eba0ac']
 
@@ -576,37 +579,107 @@ async def update_hub_settings(body: HubSettingsBody, session=Depends(get_current
 # ── Invites ───────────────────────────────────────────────────
 
 class InviteBody(BaseModel):
-    to_ids:   list[str]
+    to_ids:   list[str] = Field(max_length=100)
     game_id:  str
     room_url: str
+
+
+def _invite_room(url: str):
+    match = re.fullmatch(r"/api/pub/gamehub/mp/play/([a-z0-9]{10})", url)
+    if not match or not globals().get("_mp"):
+        return None
+    _mp._cleanup()
+    room = _mp._rooms.get(match[1])
+    return room if room and room["status"] == "lobby" else None
+
+
+def _finish_invite_cards(ids, state):
+    cards = sys.modules.get("backend.community_cards")
+    if cards and ids:
+        cards.finish("gamehub", (str(ident) for ident in ids), state)
+
+
+def _remove_invites(where, args, state):
+    with _db() as conn:
+        rows = conn.execute(f"DELETE FROM invites WHERE {where} RETURNING id", args).fetchall()
+    _finish_invite_cards([row["id"] for row in rows], state)
+
+
+def _community_available(user_id, keys):
+    # Game Hub predates app isolation and keeps its database beside backend.py.
+    with release(), sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute("""
+            SELECT id, room_url FROM invites WHERE to_id=? AND expires_at>?
+        """, (user_id, datetime.now(timezone.utc).isoformat())).fetchall()
+    wanted = set(keys)
+    rows = [(str(ident), url) for ident, url in rows if str(ident) in wanted]
+    room_urls = {url for _, url in rows}
+    available = {url for url in room_urls if _invite_room(url)}
+    return {ident for ident, url in rows if url in available}
+
+
+def _community_action(user_id, key, action, values, operation_id):
+    with release(), _db() as conn:
+        row = conn.execute("""
+            SELECT room_url FROM invites WHERE id=? AND to_id=? AND expires_at>?
+        """, (key, user_id, datetime.now(timezone.utc).isoformat())).fetchone()
+        if action == "decline":
+            # Replaying a successful decline after an interrupted response is safe.
+            conn.execute("DELETE FROM invites WHERE id=? AND to_id=?", (key, user_id))
+            return {"state": "declined"}
+    if action == "open" and row and _invite_room(row["room_url"]):
+        return {"state": "pending", "url": row["room_url"]}
+    return {"state": "cancelled"}
+
 
 @_pub.post("/invite")
 async def send_invite(body: InviteBody, x_gh_token: Optional[str] = Header(default=None)):
     p = _resolve_token(x_gh_token)
     if not p:
         raise HTTPException(401)
+    room = _invite_room(body.room_url)
+    if not room or room["host_id"] != p["id"] or room["game_id"] != body.game_id:
+        raise HTTPException(409)
     now = datetime.now(timezone.utc)
-    exp = (now + timedelta(hours=2)).isoformat()
+    expires = now + timedelta(hours=2)
+    exp = expires.isoformat()
     now_s = now.isoformat()
+    targets = [uid for uid in dict.fromkeys(body.to_ids) if uid != p["id"] and uid not in room["players"]]
+    recipients = _apphub().get_users_by_ids(targets)
+    old_ids, invites = [], []
     with _db() as conn:
         # delete old pending invites from this sender only for the specific recipients being (re-)invited
-        if body.to_ids:
-            placeholders = ",".join("?" for _ in body.to_ids)
+        for recipient in recipients:
+            to_id = recipient["id"]
             conn.execute(
-                f"DELETE FROM invites WHERE from_id=? AND room_url=? AND to_id IN ({placeholders})",
-                [p["id"], body.room_url] + list(body.to_ids)
-            )
-        for to_id in body.to_ids:
-            if to_id == p["id"]:
-                continue
-            exists = conn.execute("SELECT id FROM players WHERE id=?", (to_id,)).fetchone()
-            if not exists:
-                continue
+                "DELETE FROM players WHERE username=? AND id<>?",
+                (recipient["username"], to_id))
             conn.execute(
+                "INSERT INTO players(id,username,display_name,avatar_color,created_at) VALUES(?,?,?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET username=excluded.username",
+                (to_id, recipient["username"], recipient["display_name"], recipient["avatar_color"], now_s))
+            old_ids.extend(row["id"] for row in conn.execute(
+                "DELETE FROM invites WHERE from_id=? AND room_url=? AND to_id=? RETURNING id",
+                (p["id"], body.room_url, to_id)).fetchall())
+            invite = conn.execute(
                 "INSERT INTO invites(from_id,to_id,game_id,room_url,created_at,expires_at) VALUES(?,?,?,?,?,?)",
                 (p["id"], to_id, body.game_id, body.room_url, now_s, exp)
             )
-        conn.commit()
+            invites.append((invite.lastrowid, to_id))
+    _finish_invite_cards(old_ids, "cancelled")
+    cards = sys.modules.get("backend.community_cards")
+    if cards and invites:
+        with open(os.path.join(APP_DIR, "manifest.json"), encoding="utf-8") as file:
+            source = json.load(file)["name_i18n"]
+        with open(os.path.join(APP_DIR, "public", "i18n.js"), encoding="utf-8") as file:
+            data = file.read().split("var COMMUNITY_STRINGS = ", 1)[1]
+            labels, _ = json.JSONDecoder().raw_decode(data)
+        for ident, to_id in invites:
+            cards.publish("gamehub", str(ident), to_id, author_id=p["id"], text=labels["invite"],
+                          source=source, important=True, expires_at=expires, actions=[
+                              {"id": "open", "label": labels["open"], "primary": True, "opens_page": True},
+                              {"id": "decline", "label": labels["decline"]},
+                          ])
     return JSONResponse({"ok": True})
 
 @_pub.get("/invites")
@@ -630,9 +703,7 @@ async def dismiss_invite(invite_id: int, x_gh_token: Optional[str] = Header(defa
     p = _resolve_token(x_gh_token)
     if not p:
         raise HTTPException(401)
-    with _db() as conn:
-        conn.execute("DELETE FROM invites WHERE id=? AND to_id=?", (invite_id, p["id"]))
-        conn.commit()
+    _remove_invites("id=? AND to_id=?", (invite_id, p["id"]), "declined")
     return JSONResponse({"ok": True})
 
 @_pub.delete("/invites")
@@ -640,9 +711,7 @@ async def cancel_my_invites(room_url: str, x_gh_token: Optional[str] = Header(de
     p = _resolve_token(x_gh_token)
     if not p:
         raise HTTPException(401)
-    with _db() as conn:
-        conn.execute("DELETE FROM invites WHERE from_id=? AND room_url=?", (p["id"], room_url))
-        conn.commit()
+    _remove_invites("from_id=? AND room_url=?", (p["id"], room_url), "cancelled")
     return JSONResponse({"ok": True})
 
 # Combine into single router for the loader.
