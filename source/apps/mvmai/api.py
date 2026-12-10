@@ -2554,11 +2554,12 @@ async def _ask_in_app_session(user_id, prompt, lang, limit, app, intro):
         return {"text": str(data.get("content") or "").strip(), "new_session": fresh}
 
 
-async def ask_once(user_id: str, prompt: str, lang: str = None, max_chars: int = 20000, app: str = None, intro: str = "", *, image: str = None) -> dict:
+async def ask_once(user_id: str, prompt: str, lang: str = None, max_chars: int = 20000, app: str = None, intro: str = "", *, image: str = None, web: bool = False) -> dict:
     """One stateless question to the public-page AI, for another app's server
     code (see app_api.py). It uses the provider and model set for the public
     page, keeps no chat, offers no tools and charges no chat credits; the
-    asker is always treated as an ordinary, non-administrator user."""
+    asker is always treated as an ordinary, non-administrator user. With web
+    a CLI provider may search the web, which is the only tool it then has."""
     hub = _hub()
     if not hub or not hub.get_users_by_ids([user_id]):
         return {"error": "unknown_user"}
@@ -2582,7 +2583,13 @@ async def ask_once(user_id: str, prompt: str, lang: str = None, max_chars: int =
             return done
         prompt = (str(intro).strip() + "\n\n" if str(intro or "").strip() else "") + prompt
     body = ChatRequest(messages=[{"role": "user", "content": prompt[:limit]}], no_persist=True, lang=lang)
-    res = await _chat(body, None, "", None, me={"id": user_id, "is_admin": False}, stateless_images=images)
+    search = getattr(_desktop(), "WEB_SEARCH", None) if web else None
+    switched = search.set(True) if search else None
+    try:
+        res = await _chat(body, None, "", None, me={"id": user_id, "is_admin": False}, stateless_images=images)
+    finally:
+        if switched:
+            search.reset(switched)
     try:
         data = json.loads(res.body)
     except Exception:

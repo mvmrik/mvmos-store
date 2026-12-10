@@ -1,90 +1,29 @@
 // mvmOS App: Server Monitor v1.0.0
-const _sm18n = {
-  en: {
-    title: 'Server Monitor', garden: 'Bit Garden',
-    plant_btn: 'Plant the seed', watered: 'Watered! ×0.9 penalties for 1h',
-    water_btn: '💧 Water', boost_active: 'Boost active',
-    health_lbl: 'Health', growth_lbl: 'Growth', daily_rate: 'Daily rate', per_day: 'day', per_hour: 'h',
-    seed_title: 'Your server has no plant yet.', seed_sub: 'Click to plant the seed and start growing.',
-    stage_seed: 'Seed', stage_sprout: 'Sprout', stage_young: 'Young plant',
-    stage_mature: 'Plant', stage_bloom: 'Blooming', stage_tree: 'Tree',
-    modifiers: 'Current modifiers', boost_rem: 'Boost remaining',
-    add_widget: '🪴 Add to desktop',
-    influence: 'Influence (last hour)', waiting_first: '— waiting for first hour',
-    metric: 'Metric', value: 'Value', effect: 'Effect',
-    on_health: 'health', on_growth: 'growth',
-    disk_slow: 'growth −', disk_ok: 'full growth',
-    ram_cpu_more: '% more CPU dmg', ram_cpu_less: '% less CPU dmg', ram_neutral: 'neutral',
-    boost_status: 'Boost active — {h}h left · damage blocked · growth ×2',
-    archive_label: 'Archive', days_label: 'days',
-    cpu: 'CPU', ram: 'RAM', swap: 'Swap', disk: 'Disk', net: 'Network', sensors: 'Sensors',
-    disk_r: 'Disk R', disk_w: 'Disk W',
-    load: 'Load Avg', disk_io: 'Disk I/O', net_in: 'Network In', net_out: 'Network Out',
-    read: 'Read', write: 'Write',
-    prev_healthy: 'Healthy (100%)', prev_normal: 'Sick (20%)', prev_sick: 'Dying (5%)',
-    garden_history: 'History', health_lbl_short: 'Health', growth_lbl_short: 'Growth',
-    no_plant_history: 'No plant data for this period.',
-    prev_growth: 'Growth', prev_my_plant: 'Mine', prev_variety: 'Variety',
-    period_hour: 'Last hour', period_today: 'Today', period_yesterday: 'Yesterday',
-    period_week: 'Week', period_month: 'Month',
-    avg: 'Avg', min: 'Min', max: 'Max',
-    no_data: 'No data for this period yet.',
-    loading: 'Loading…', no_sensors: 'No temperature sensors detected on this machine.',
-    error: 'Error loading data',
-    records: 'records', time: 'Time', click_details: 'Click for details',
-    cpu_pct: 'CPU %', load_1m: 'Load avg 1m', load_5m: 'Load avg 5m', load_15m: 'Load avg 15m',
-    ram_used: 'RAM used %', swap_used: 'Swap used %',
-    disk_used: 'Disk used %', read_mbs: 'Read MB/s', write_mbs: 'Write MB/s',
-    net_in_mbs: 'Network in MB/s', net_out_mbs: 'Network out MB/s',
-    temp_max: 'Temperature max °C',
-  },
-  bg: {
-    title: 'Сървър Монитор', garden: 'Бит Градина',
-    plant_btn: 'Посади семето', watered: 'Полято! ×0.9 наказания за 1ч',
-    water_btn: '💧 Полей', boost_active: 'Бустът е активен',
-    health_lbl: 'Здраве', growth_lbl: 'Растеж', daily_rate: 'Дневна скорост', per_day: 'ден', per_hour: 'ч',
-    seed_title: 'Сървърът ти няма растение.', seed_sub: 'Кликни за да посадиш семето и да започнеш.',
-    stage_seed: 'Семе', stage_sprout: 'Кълн', stage_young: 'Малко растение',
-    stage_mature: 'Растение', stage_bloom: 'Цъфти', stage_tree: 'Дърво',
-    modifiers: 'Текущи модификатори', boost_rem: 'Буст оставащо',
-    add_widget: '🪴 Добави на десктопа',
-    influence: 'Влияние (последния час)', waiting_first: '— изчаква първия час',
-    metric: 'Метрика', value: 'Стойност', effect: 'Ефект',
-    on_health: 'здраве', on_growth: 'растеж',
-    disk_slow: 'растеж −', disk_ok: 'пълен растеж',
-    ram_cpu_more: '% повече CPU щета', ram_cpu_less: '% по-малко CPU щета', ram_neutral: 'неутрална',
-    boost_status: 'Boost активен — {h}ч остават · щети блокирани · растеж ×2',
-    archive_label: 'Архив', days_label: 'дни',
-    cpu: 'Процесор', ram: 'Памет', swap: 'Суап', disk: 'Диск', net: 'Мрежа', sensors: 'Сензори',
-    disk_r: 'Диск Ч', disk_w: 'Диск З',
-    load: 'Натоварване', disk_io: 'Диск I/O', net_in: 'Мрежа Вход', net_out: 'Мрежа Изход',
-    read: 'Четене', write: 'Запис',
-    prev_healthy: 'Здраво (100%)', prev_normal: 'Болно (20%)', prev_sick: 'Умира (5%)',
-    garden_history: 'История', health_lbl_short: 'Здраве', growth_lbl_short: 'Растеж',
-    no_plant_history: 'Няма данни за растението за този период.',
-    prev_growth: 'Растеж', prev_my_plant: 'Моето', prev_variety: 'Вид',
-    period_hour: 'Последен час', period_today: 'Днес', period_yesterday: 'Вчера',
-    period_week: 'Седмица', period_month: 'Месец',
-    avg: 'Средно', min: 'Мин', max: 'Макс',
-    no_data: 'Няма данни за този период.',
-    loading: 'Зарежда…', no_sensors: 'Няма открити температурни сензори на тази машина.',
-    error: 'Грешка при зареждане',
-    records: 'записа', time: 'Час', click_details: 'Кликни за детайли',
-    cpu_pct: 'Процесор %', load_1m: 'Натоварване 1м', load_5m: 'Натоварване 5м', load_15m: 'Натоварване 15м',
-    ram_used: 'Памет заета %', swap_used: 'Суап зает %',
-    disk_used: 'Диск зает %', read_mbs: 'Четене MB/s', write_mbs: 'Запис MB/s',
-    net_in_mbs: 'Мрежа вход MB/s', net_out_mbs: 'Мрежа изход MB/s',
-    temp_max: 'Температура макс °C',
-  },
+const _smTitles = {
+  en: 'Server Monitor', bg: 'Сървър Монитор', de: 'Server-Monitor', es: 'Monitor del servidor',
+  fr: 'Moniteur du serveur', ja: 'サーバーモニター', 'pt-BR': 'Monitor do servidor',
+  ru: 'Монитор сервера', 'zh-CN': '服务器监控',
 };
-function _smt(k) { const l = window.mvmOS?.lang || 'en'; return (_sm18n[l] || _sm18n.en)[k] || k; }
+// All other texts live in i18n.js, which is loaded before the window opens.
+function _smt(k) { const t = window.SM_I18N || {}; return t[window.mvmOS?.lang]?.[k] || t.en?.[k] || k; }
+function _smLoadI18n() {
+  if (window.SM_I18N) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = window.asset ? window.asset('/apps/server-monitor/i18n.js') : '/apps/server-monitor/i18n.js';
+    el.onload = resolve;
+    el.onerror = reject;
+    document.head.appendChild(el);
+  });
+}
 
 mvmOS.registerApp({
   id: 'server-monitor',
-  name: _smt('title'),
+  name: _smTitles[window.mvmOS?.lang] || _smTitles.en,
   icon: '🌡️',
   category: 'System & Administration',
-  launch() {
+  async launch() {
+    await _smLoadI18n();
     mvmOS.createWindow({
       id: 'server-monitor',
       title: '📊 ' + _smt('title'),
@@ -109,7 +48,11 @@ mvmOS.registerApp({
             .sm-chart-name { font-weight:600; color:#e2e8f0; }
             .sm-stats { display:flex; gap:14px; font-size:.72rem; }
             .sm-stat { color:#94a3b8; } .sm-stat span { color:#e2e8f0; font-weight:600; }
-            .sm-chart-svg { width:100%; height:90px; display:block; margin-top:6px; }
+            .sm-plot { position:relative; margin-top:6px; }
+            .sm-chart-svg { width:100%; height:90px; display:block; }
+            .sm-scale { position:absolute; left:0; font-size:.65rem; line-height:1; color:#94a3b8; pointer-events:none; }
+            .sm-scale-top { top:4px; }
+            .sm-scale-bottom { bottom:4px; }
             .sm-no-data { text-align:center; padding:60px 20px; color:#475569; font-size:.85rem; line-height:1.6; }
             .sm-sensor-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
             .sm-sensor-card { background:#1e2433; border-radius:10px; padding:12px 14px; }
@@ -217,18 +160,29 @@ mvmOS.registerApp({
         });
 
         // ── Chart helpers ─────────────────────────────────────────────────────
-        function sparkline(points, field, color) {
+        // Round a peak up to a readable axis maximum: 1, 2, 5, 10, 20, 50, ...
+        function niceMax(v) {
+          const p = Math.pow(10, Math.floor(Math.log10(v)));
+          return [1, 2, 5, 10].find(m => m * p >= v) * p;
+        }
+
+        // Every chart starts at zero. Metrics with a natural limit always use it, so the
+        // height of the line shows real load; the others get a rounded peak.
+        function scaleMax(field, unit, peak, cpus) {
+          if (unit === '%') return 100;
+          if (unit === '°C') return peak <= 100 ? 100 : niceMax(peak);
+          if (field.startsWith('load') && cpus) return Math.max(cpus, Math.ceil(peak));
+          return niceMax(Math.max(peak, 1));
+        }
+
+        function sparkline(points, field, color, maxV) {
           const vals = points.map(p => p[`avg_${field}`]).filter(v => v != null);
           if (!vals.length) return '';
-          const maxV = Math.max(...vals);
-          const minV = Math.min(...vals);
-          const range = maxV - minV || 1;
-          const flatLine = maxV === minV;
           const W = 800, H = 90, pad = 2;
           const step = (W - pad * 2) / Math.max(vals.length - 1, 1);
           const pts = vals.map((v, i) => ({
             x: pad + i * step,
-            y: flatLine ? (H / 2) : H - pad - ((v - minV) / range) * (H - pad * 2),
+            y: H - pad - (Math.min(Math.max(v, 0), maxV) / maxV) * (H - pad * 2),
           }));
           const id = field.replace(/[^a-z]/g, '');
           const coords = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`);
@@ -245,6 +199,7 @@ mvmOS.registerApp({
                 <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
               </linearGradient>
             </defs>
+            ${[pad, H / 2, H - pad].map(y => `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="rgba(148,163,184,.18)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('')}
             <path d="${area}" fill="url(#g${id})"/>
             <path d="${line}" fill="none" stroke="${color}" stroke-width="2"/>
             <line class="sm-xhair" x1="-2" y1="0" x2="-2" y2="${H}" stroke="rgba(255,255,255,.45)" stroke-width="1.5" stroke-dasharray="3,3"/>
@@ -314,7 +269,7 @@ mvmOS.registerApp({
           body.appendChild(modal);
         }
 
-        function chartBlock(name, points, field, color, unit = '%') {
+        function chartBlock(name, points, field, color, unit = '%', cpus = 0) {
           const vals = points.map(p => p[`avg_${field}`]).filter(v => v != null);
           if (!vals.length) return '';
           const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
@@ -323,6 +278,7 @@ mvmOS.registerApp({
           const peakIdx  = vals.indexOf(mx);
           const peakTs   = points[peakIdx]?.ts;
           const peakTime = peakTs ? new Date(peakTs * 1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:(window._vosSettings?.time_format==='12')}) : '';
+          const top      = scaleMax(field, unit, mx, cpus);
           const blockId  = 'smcb_' + field + '_' + Math.random().toString(36).slice(2);
           _chartClickRegistry[blockId] = () => showDetail(name, points, field, unit);
           _chartUnitRegistry[blockId]  = unit;
@@ -335,7 +291,11 @@ mvmOS.registerApp({
                 <div class="sm-stat">${_smt('max')}: <span>${mx.toFixed(2)}${unit}</span>${peakTime ? ` <span style="color:#475569;font-weight:400">@ ${peakTime}</span>` : ''}</div>
               </div>
             </div>
-            ${sparkline(points, field, color)}
+            <div class="sm-plot">
+              ${sparkline(points, field, color, top)}
+              <span class="sm-scale sm-scale-top">${top}${unit}</span>
+              <span class="sm-scale sm-scale-bottom">0</span>
+            </div>
           </div>`;
         }
 
@@ -645,13 +605,13 @@ mvmOS.registerApp({
           if (!p.started) {
             const archiveHtml = archive.length ? `
               <div style="margin-top:24px;width:100%;max-width:520px">
-                <div style="font-size:.7rem;color:#475569;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px">Архивирани растения</div>
+                <div style="font-size:.7rem;color:#475569;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px">${_smt('archived_plants')}</div>
                 <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center">
                   ${archive.map(a => `
                     <div style="text-align:center;background:#1e2433;border-radius:10px;padding:10px 14px">
                       <div style="font-size:.65rem;color:#60a5fa;font-weight:600;margin-bottom:4px">#${a.generation} ${a.name}</div>
                       ${drawPlant(100, a.health, a.seed)}
-                      <div style="font-size:.6rem;color:#475569;margin-top:4px">${a.days} ${_smt('days_label')} · health ${a.health}%</div>
+                      <div style="font-size:.6rem;color:#475569;margin-top:4px">${a.days} ${_smt('days_label')} · ${_smt('health_lbl')} ${a.health}%</div>
                     </div>`).join('')}
                 </div>
               </div>` : '';
@@ -690,62 +650,30 @@ mvmOS.registerApp({
 
           const hColor = health > 60 ? '#22c55e' : health > 30 ? '#f59e0b' : '#ef4444';
           const gColor = '#3b82f6';
-          const lastLog     = p.log?.[p.log.length - 1];
-          const boostMins   = Math.ceil((p.boost_remaining ?? 0) / 60);
-          const lastCpu     = lastLog?.cpu          ?? null;
-          const lastRam     = lastLog?.ram          ?? null;
-          const lastDisk    = lastLog?.disk         ?? null;
-          const lastNetMb   = lastLog?.net_mb       ?? null;
-          const lastDiskR   = lastLog?.disk_read_mb  ?? null;
-          const lastDiskW   = lastLog?.disk_write_mb ?? null;
-          // disk I/O penalty: smooth asymptotic formula, only when write > read
-          const _weedPct = (() => {
-            if (lastDiskR === null || lastDiskW === null) return 0;
-            if (lastDiskW > lastDiskR) {
-              if (lastDiskR > 0) { const x = lastDiskW / lastDiskR - 1; return 3 * x / (x + 2); }
-              return 3;
-            }
-            return 0;
-          })();
-          // recalculate health delta (same formula as backend)
-          const _cpuRaw    = lastCpu !== null ? -((lastCpu - 20) / 80) * (100 / 24) : null;
-          const _ramMod    = lastRam !== null ? (lastRam - 50) / 50 * 0.5 : 0;
-          const _cpuEffect = _cpuRaw !== null ? _cpuRaw - Math.abs(_cpuRaw) * _ramMod : null;
-          const _dlBonus   = lastNetMb !== null ? Math.min(3, lastNetMb * 60 / 100) : 0;
-          let _rawHealth   = _cpuEffect !== null ? _cpuEffect + _dlBonus : null;
-          if (_rawHealth !== null && _weedPct > 0) _rawHealth -= _weedPct / 24;
-          const healthDelta = lastLog
-            ? (p.boost_active && _rawHealth !== null && _rawHealth < 0 ? 0 : _rawHealth)
-            : null;
-          // recalculate growth rate, apply weed penalty and boost
-          const _diskMult      = lastDisk !== null ? 1 - Math.max(0, (lastDisk - 50) / 50) : 1;
-          const _baseGrowth    = (1 / 24) * _diskMult + (lastNetMb !== null ? Math.min(3, lastNetMb * 60 / 100) : 0);
-          const _growthWeed    = _weedPct > 0 ? Math.max(0, _baseGrowth - _weedPct / 24) : _baseGrowth;
-          const _growthPerHour = p.boost_active ? _growthWeed * 2 : _growthWeed;
-          const dailyRate      = lastLog ? (_growthPerHour * 24).toFixed(2) : '—';
-
-          // compute effects (same formulas as backend)
-          function _fmtEff(val, pos) {
-            if (val === null) return '—';
-            const s = (val >= 0 ? '+' : '') + val.toFixed(3) + '%/' + _smt('per_hour');
-            return `<span style="color:${val > 0 ? '#22c55e' : val < 0 ? '#ef4444' : '#64748b'}">${s}</span>`;
-          }
-          let cpuEffect = null, ramMod = null, diskEffect = null, dlBonus = null, ulBonus = null;
-          if (lastCpu !== null) {
-            const _cr = -((lastCpu - 20) / 80) * (100 / 24);
-            ramMod    = lastRam !== null ? ((lastRam - 50) / 50) * 0.5 : 0;
-            cpuEffect = _cr - Math.abs(_cr) * ramMod;
-            if (p.boost_active && cpuEffect < 0) cpuEffect = 0;
-          }
-          if (lastDisk !== null) {
-            const diskMult = 1 - Math.max(0, (lastDisk - 50) / 50);
-            diskEffect = (1/24) * diskMult - (1/24); // deviation from base
-          }
-          if (lastNetMb !== null) {
-            const netHr = lastNetMb * 60;
-            dlBonus = Math.min(3, netHr / 100);
-            ulBonus = Math.min(3, netHr / 100);
-          }
+          const rates      = p.rates;
+          const healthRate = rates ? rates.health_day : null;
+          const num    = (v, d = 2) => (v > 0 ? '+' : '') + v.toFixed(d) + '%/' + _smt('per_day');
+          const colour = v => v > 0 ? '#22c55e' : v < 0 ? '#ef4444' : '#94a3b8';
+          const grade  = v => v >= 0.8 ? '#22c55e' : v >= 0.5 ? '#f59e0b' : '#ef4444';
+          const metricRow = (label, value, effect) => `
+            <div style="display:grid;grid-template-columns:90px 1fr 1fr;gap:4px;align-items:center">
+              <span style="color:#94a3b8">${label}</span>
+              <span style="color:#e2e8f0">${value}</span>
+              <span style="font-size:.7rem">${effect}</span>
+            </div>`;
+          const score = v => `<span style="color:${grade(v)}">${(v * 100).toFixed(0)}%</span>`;
+          const bonus = (v, what) => `<span style="color:${colour(v)}">${num(v)}</span> <span style="color:#94a3b8">${what}</span>`;
+          const influenceHtml = rates ? [
+            metricRow(_smt('cpu'),    rates.cpu.toFixed(1) + '%',  score(rates.scores.cpu)),
+            metricRow(_smt('ram'),    rates.ram.toFixed(1) + '%',  score(rates.scores.ram)),
+            metricRow(_smt('disk'),   rates.disk.toFixed(1) + '%', score(rates.scores.disk)),
+            metricRow(_smt('disk_r'), rates.disk_read_mb.toFixed(2) + ' MB/s',  score(rates.scores.io)),
+            metricRow(_smt('disk_w'), rates.disk_write_mb.toFixed(2) + ' MB/s', score(rates.scores.io)),
+            metricRow(_smt('net_in'),  rates.net_in_mb_h.toFixed(1) + ' MB/h',  bonus(rates.health_download, _smt('on_health'))),
+            metricRow(_smt('net_out'), rates.net_out_mb_h.toFixed(1) + ' MB/h', bonus(rates.growth_upload, _smt('on_growth'))),
+            '<div style="height:1px;background:#263142;margin:2px 0"></div>',
+            metricRow(_smt('condition'), score(rates.condition), ''),
+          ].join('') : '';
 
           const canArchive = growth >= 100 && health >= 70;
           const boostHours = Math.round((p.boost_remaining ?? 0) / 3600 * 10) / 10;
@@ -762,7 +690,7 @@ mvmOS.registerApp({
                     </div>
                     <div>
                       <div style="font-size:.75rem;color:#60a5fa;font-weight:600">#${a.generation} ${a.name}</div>
-                      <div style="font-size:.65rem;color:#94a3b8">${a.days} ${_smt('days_label')} · health ${a.health}%</div>
+                      <div style="font-size:.65rem;color:#94a3b8">${a.days} ${_smt('days_label')} · ${_smt('health_lbl')} ${a.health}%</div>
                     </div>
                   </div>`).join('')}
               </div>
@@ -788,7 +716,7 @@ mvmOS.registerApp({
                 }
                 ${canArchive ? `
                   <button id="sm-archive-btn" style="background:#854d0e;color:#fde68a;border:1px solid #a16207;border-radius:8px;padding:6px 14px;font-size:.78rem;cursor:pointer;font-weight:600">
-                    🏆 Архивирай
+                    🏆 ${_smt('archive_btn')}
                   </button>` : ''}
               </div>
 
@@ -804,8 +732,8 @@ mvmOS.registerApp({
                       <div style="height:4px;background:#263142;border-radius:2px;margin-top:4px">
                         <div style="height:4px;width:${health}%;background:${hColor};border-radius:2px;transition:width .4s"></div>
                       </div>
-                      <div id="sm-health-pct" style="margin-top:5px;font-size:.72rem;cursor:pointer;color:${healthDelta === null ? '#475569' : healthDelta > 0 ? '#22c55e' : healthDelta < 0 ? '#ef4444' : '#64748b'}" title="breakdown">
-                        ${healthDelta === null ? '—' : (healthDelta > 0 ? '▲ +' : healthDelta < 0 ? '▼ ' : '● ') + healthDelta.toFixed(3) + '%/' + _smt('per_hour')}
+                      <div id="sm-health-pct" style="margin-top:5px;font-size:.72rem;cursor:pointer;color:${healthRate === null ? '#94a3b8' : colour(healthRate)}" title="${_smt('click_details')}">
+                        ${healthRate === null ? '—' : num(healthRate)}
                       </div>
                     </div>
                     <div>
@@ -815,7 +743,7 @@ mvmOS.registerApp({
                         <div style="height:4px;width:${growth}%;background:${gColor};border-radius:2px;transition:width .4s"></div>
                       </div>
                       <div style="margin-top:5px;font-size:.72rem;color:#94a3b8">
-                        <span id="sm-growth-rate" style="cursor:pointer" title="breakdown">${_smt('daily_rate')}: <span style="color:#e2e8f0">${dailyRate}% / ${_smt('per_day')}</span></span>
+                        <span id="sm-growth-rate" style="cursor:pointer" title="${_smt('click_details')}">${_smt('daily_rate')}: <span style="color:#e2e8f0">${rates ? num(rates.growth_day) : '—'}</span></span>
                       </div>
                     </div>
                   </div>
@@ -824,69 +752,15 @@ mvmOS.registerApp({
                 <div style="background:#1e2433;border-radius:10px;padding:12px 14px">
                   <div style="font-size:.7rem;color:#475569;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">
                     ${_smt('influence')}
-                    ${!lastLog ? `<span style="color:#94a3b8;font-weight:400;text-transform:none">${_smt('waiting_first')}</span>` : ''}
+                    ${!rates ? `<span style="color:#94a3b8;font-weight:400;text-transform:none">${_smt('waiting_first')}</span>` : ''}
                   </div>
                   <div style="display:flex;flex-direction:column;gap:5px;font-size:.75rem">
-
-                    <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:4px;align-items:center">
-                      <span style="color:#475569">${_smt('metric')}</span>
-                      <span style="color:#475569">${_smt('value')}</span>
-                      <span style="color:#475569">${_smt('effect')}</span>
+                    ${rates ? `
+                    <div style="display:grid;grid-template-columns:90px 1fr 1fr;gap:4px;color:#94a3b8">
+                      <span>${_smt('metric')}</span><span>${_smt('value')}</span><span>${_smt('effect')}</span>
                     </div>
                     <div style="height:1px;background:#263142;margin:2px 0"></div>
-
-                    <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:4px;align-items:center">
-                      <span style="color:#94a3b8">CPU</span>
-                      <span style="color:${lastCpu!==null?(lastCpu>60?'#ef4444':lastCpu>20?'#f59e0b':'#22c55e'):'#334155'}">${lastCpu !== null ? lastCpu.toFixed(1)+'%' : '—'}</span>
-                      <span style="font-size:.7rem">${cpuEffect !== null ? _fmtEff(cpuEffect) : '—'} <span style="color:#94a3b8">${_smt('on_health')}</span></span>
-                    </div>
-
-                    <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:4px;align-items:center">
-                      <span style="color:#94a3b8">RAM</span>
-                      <span style="color:${lastRam!==null?(lastRam>80?'#ef4444':lastRam>50?'#f59e0b':'#22c55e'):'#334155'}">${lastRam !== null ? lastRam.toFixed(1)+'%' : '—'}</span>
-                      <span style="font-size:.7rem;color:#94a3b8">${lastRam !== null
-                        ? (Math.abs(ramMod) < 0.01 ? _smt('ram_neutral')
-                          : ramMod > 0 ? `+${(ramMod*100).toFixed(0)}% ${_smt('ram_cpu_more')}`
-                          : `${(ramMod*100).toFixed(0)}% ${_smt('ram_cpu_less')}`)
-                        : '—'}</span>
-                    </div>
-
-                    <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:4px;align-items:center">
-                      <span style="color:#94a3b8">Disk</span>
-                      <span style="color:${lastDisk!==null?(lastDisk>80?'#ef4444':lastDisk>50?'#f59e0b':'#22c55e'):'#334155'}">${lastDisk !== null ? lastDisk.toFixed(1)+'%' : '—'}</span>
-                      <span style="font-size:.7rem">${lastDisk !== null
-                        ? (lastDisk > 50
-                          ? `<span style="color:#ef4444">${_smt('disk_slow')}${((lastDisk-50)/50*100).toFixed(0)}%</span>`
-                          : `<span style="color:#22c55e">+${(1/24).toFixed(3)}%/h ${_smt('on_growth')}</span>`)
-                        : '—'}</span>
-                    </div>
-
-                    <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:4px;align-items:center">
-                      <span style="color:#94a3b8">Net↓</span>
-                      <span style="color:#94a3b8">${lastNetMb !== null ? (lastNetMb*60).toFixed(1)+' MB/h' : '—'}</span>
-                      <span style="font-size:.7rem">${dlBonus !== null ? _fmtEff(dlBonus) : '—'} <span style="color:#94a3b8">${_smt('on_health')}</span></span>
-                    </div>
-
-                    <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:4px;align-items:center">
-                      <span style="color:#94a3b8">Net↑</span>
-                      <span style="color:#94a3b8">${lastNetMb !== null ? (lastNetMb*60).toFixed(1)+' MB/h' : '—'}</span>
-                      <span style="font-size:.7rem">${ulBonus !== null ? _fmtEff(ulBonus) : '—'} <span style="color:#94a3b8">${_smt('on_growth')}</span></span>
-                    </div>
-
-                    <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:4px;align-items:center">
-                      <span style="color:#94a3b8">${_smt('disk_r')}</span>
-                      <span style="color:#94a3b8">${lastDiskR !== null ? lastDiskR.toFixed(2)+' MB/s' : '—'}</span>
-                      <span style="font-size:.7rem;color:#94a3b8">—</span>
-                    </div>
-
-                    <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:4px;align-items:center">
-                      <span style="color:#94a3b8">${_smt('disk_w')}</span>
-                      <span style="color:#94a3b8">${lastDiskW !== null ? lastDiskW.toFixed(2)+' MB/s' : '—'}</span>
-                      <span style="font-size:.7rem">${_weedPct > 0
-                        ? `<span style="color:#ef4444">-${_weedPct.toFixed(2)}%/day</span> <span style="color:#94a3b8">health+growth</span>`
-                        : `<span style="color:#94a3b8">W≤R → ок</span>`}</span>
-                    </div>
-
+                    ${influenceHtml}` : ''}
                   </div>
                   ${p.boost_active ? `
                     <div style="margin-top:8px;padding-top:8px;border-top:1px solid #263142;font-size:.72rem;color:#60a5fa">
@@ -901,9 +775,9 @@ mvmOS.registerApp({
                     ${_smt('add_widget')}
                   </button>
                   <button id="sm-taskbar-btn" style="flex:1;background:#1e2433;border:1px solid #334155;color:#94a3b8;border-radius:8px;padding:8px 14px;font-size:.78rem;cursor:pointer;text-align:left">
-                    🌱 Add to taskbar
+                    🌱 ${_smt('add_taskbar')}
                   </button>
-                  <button id="sm-preview-btn" style="background:#1e2433;border:1px solid #334155;color:#94a3b8;border-radius:8px;padding:8px 12px;font-size:.78rem;cursor:pointer" title="Preview">
+                  <button id="sm-preview-btn" style="background:#1e2433;border:1px solid #334155;color:#94a3b8;border-radius:8px;padding:8px 12px;font-size:.78rem;cursor:pointer" title="${_smt('preview_title')}">
                     🔍
                   </button>
                 </div>
@@ -934,88 +808,32 @@ mvmOS.registerApp({
           }
 
           // health breakdown click
+          const breakdown = (anchor, rows) => {
+            if (!rates) return;
+            if (p.boost_active) rows.push(['💧 ' + _smt('boost_active'), anchor.id === 'sm-growth-rate' ? '×2' : '🛡️', '#60a5fa']);
+            showBreakdown(anchor, rows);
+          };
+          const part = (label, v) => [label, num(v), colour(v)];
           cont.querySelector('#sm-health-pct')?.addEventListener('click', function(e) {
             e.stopPropagation();
-            const ph  = _smt('per_hour');
-            const fmt = (v) => {
-              if (v === null) return ['—', '#64748b'];
-              return [(v >= 0 ? '+' : '') + v.toFixed(3) + '%/' + ph, v > 0 ? '#22c55e' : v < 0 ? '#ef4444' : '#64748b'];
-            };
-            // CPU: neutral at 20%, -4.17%/h at 100%, +4.17%/h at 0%
-            const cpuRaw    = lastCpu !== null ? -((lastCpu - 20) / 80) * (100 / 24) : null;
-            const cpuLabel  = lastCpu !== null
-              ? 'CPU ' + lastCpu.toFixed(1) + '% (' + (lastCpu < 20 ? '< 20% → heals' : lastCpu === 20 ? 'neutral' : '> 20% → dmg') + ')'
-              : 'CPU';
-            // RAM >50% always bad, <50% always good — works against plant when high
-            const ramMod    = lastRam !== null ? (lastRam - 50) / 50 * 0.5 : 0;
-            const ramEffect = cpuRaw !== null ? -(Math.abs(cpuRaw) * ramMod) : null;
-            const ramPct    = Math.abs(ramMod * 100).toFixed(0);
-            const ramDir    = ramMod > 0 ? (cpuRaw >= 0 ? 'reduces heal' : 'amplifies dmg')
-                                         : ramMod < 0 ? (cpuRaw >= 0 ? 'amplifies heal' : 'reduces dmg') : 'neutral';
-            const ramLabel  = lastRam !== null
-              ? 'RAM ' + lastRam.toFixed(1) + '% (' + (ramMod >= 0 ? '+' : '-') + ramPct + '% → ' + ramDir + ')'
-              : 'RAM';
-            const cpuFinal  = cpuRaw !== null ? cpuRaw + (ramEffect ?? 0) : null;
-            // Download bonus: asymptotic, max 3%/day
-            const netInHr   = lastNetMb !== null ? lastNetMb * 60 : null;
-            const dlVal     = netInHr !== null ? (3.0 * netInHr / (netInHr + 50.0)) / 24 : null;
-            const dlLabel   = netInHr !== null ? 'Download ' + netInHr.toFixed(1) + ' MB/h' : 'Download';
-            // Disk weed: write/read ratio → direct penalty on health
-            const weedRatio   = _weedPct > 0 && lastDiskR > 0 ? (lastDiskW / lastDiskR).toFixed(2) : null;
-            const weedLabelH  = lastDiskR !== null
-              ? 'Disk R:' + (lastDiskR ?? 0).toFixed(2) + ' W:' + (lastDiskW ?? 0).toFixed(2) + ' MB/s'
-                + (_weedPct > 0 ? ' (W:R ' + weedRatio + ':1)' : ' (R≥W → ок)')
-              : null;
-            let totalH = (cpuFinal ?? 0) + (dlVal ?? 0);
-            const weedEffectH = _weedPct > 0 ? -_weedPct / 24 : null;
-            if (_weedPct > 0) totalH -= _weedPct;
-            const effectiveH = p.boost_active && totalH < 0 ? 0 : totalH;
-            const rows = [
-              [cpuLabel,       ...fmt(cpuRaw)],
-              [ramLabel,       ...fmt(ramEffect)],
-              [dlLabel,        ...fmt(dlVal)],
-              ...(weedLabelH ? [[weedLabelH, ...fmt(weedEffectH)]] : []),
+            breakdown(this, rates && [
+              part(_smt('condition') + ' ' + (rates.condition * 100).toFixed(0) + '%', rates.health_base),
+              part(_smt('net_in'), rates.health_download),
               ['', '', ''],
-              ['= ' + _smt('health_lbl'), ...fmt(effectiveH)],
-            ];
-            if (p.boost_active) rows.splice(rows.length - 2, 0, ['💧 Boost (blocks dmg)', '🛡️', '#60a5fa']);
-            showBreakdown(this, rows);
+              part('= ' + _smt('health_lbl'), rates.health_day),
+            ]);
           });
 
           // growth breakdown click
           cont.querySelector('#sm-growth-rate')?.addEventListener('click', function(e) {
             e.stopPropagation();
-            const pd      = _smt('per_day');
-            const fmtD    = (v) => {
-              if (v === null) return ['—', '#64748b'];
-              return [(v >= 0 ? '+' : '') + (v * 24).toFixed(2) + '%/' + pd, v > 0 ? '#22c55e' : v < 0 ? '#ef4444' : '#64748b'];
-            };
-            // Disk: < 50% = no penalty, > 50% slows growth up to 100% stop
-            const diskMult  = lastDisk !== null ? 1 - Math.max(0, (lastDisk - 50) / 50) : 1;
-            const diskPen   = lastDisk !== null ? (1/24) * diskMult - (1/24) : null;
-            const diskLabel = lastDisk !== null
-              ? 'Disk ' + lastDisk.toFixed(1) + '% (' + (lastDisk <= 50 ? 'no penalty' : '×' + diskMult.toFixed(2) + ' slowdown') + ')'
-              : _smt('disk');
-            // Upload bonus: asymptotic, max 3%/day
-            const netOutHr  = lastNetMb !== null ? lastNetMb * 60 : null;
-            const ulVal     = netOutHr !== null ? (3.0 * netOutHr / (netOutHr + 50.0)) / 24 : null;
-            const ulLabel   = netOutHr !== null ? 'Upload ' + netOutHr.toFixed(1) + ' MB/h' : 'Upload';
-            // Disk weed effect on growth
-            const weedLabelG = lastDiskR !== null
-              ? 'Disk R:' + (lastDiskR ?? 0).toFixed(2) + ' W:' + (lastDiskW ?? 0).toFixed(2) + ' MB/s'
-                + (_weedPct > 0 ? ' (W:R ' + (lastDiskR > 0 ? (lastDiskW/lastDiskR).toFixed(2) : '∞') + ':1)' : ' (R≥W → ок)')
-              : null;
-            const weedEffectG = _weedPct > 0 ? -_weedPct / 24 : null;
-            const rows = [
-              ['Base growth rate', '+1%/' + pd, '#e2e8f0'],
-              [diskLabel, ...(diskPen !== null && diskPen < 0 ? fmtD(diskPen) : ['no effect', '#64748b'])],
-              [ulLabel,   ...(ulVal !== null && ulVal > 0 ? fmtD(ulVal) : ['no effect', '#64748b'])],
-              ...(weedLabelG ? [[weedLabelG, ...(_weedPct > 0 ? fmtD(weedEffectG) : ['no effect', '#64748b'])]] : []),
+            breakdown(this, rates && [
+              part(_smt('growth_min'), rates.growth_min),
+              part(_smt('condition') + ' ' + (rates.condition * 100).toFixed(0) + '%', rates.growth_base),
+              part(_smt('net_out'), rates.growth_upload),
               ['', '', ''],
-              ['= ' + _smt('growth_lbl'), ...fmtD(_growthWeed)],
-            ];
-            if (p.boost_active) rows.splice(rows.length - 2, 0, ['💧 Boost', '×2', '#60a5fa']);
-            showBreakdown(this, rows);
+              part('= ' + _smt('growth_lbl'), rates.growth_day),
+            ]);
           });
 
           // water button
@@ -1035,15 +853,15 @@ mvmOS.registerApp({
 
           // archive button
           cont.querySelector('#sm-archive-btn')?.addEventListener('click', async () => {
-            const ok = await mvmOS.confirm(`Архивирай ${plantName}?\n\nРастението ще се запази в архива и ще започне ново.`);
+            const ok = await mvmOS.confirm(_smt('archive_confirm').replace('{name}', plantName));
             if (!ok) return;
             const r = await fetch('/api/apps/server-monitor/plant/archive', { method: 'POST' });
             const d = await r.json();
             if (d.ok) {
-              mvmOS.notify('Bit Garden', `${plantName} е архивиран! Започва поколение #${d.generation}.`);
+              mvmOS.notify('Bit Garden', _smt('archived_done').replace('{name}', plantName).replace('{n}', d.generation));
               loadGarden();
             } else {
-              mvmOS.notify('Bit Garden', d.reason ?? 'Грешка');
+              mvmOS.notify('Bit Garden', _smt('error'));
             }
           });
 
@@ -1104,7 +922,7 @@ mvmOS.registerApp({
             modal.innerHTML = `
               <div style="background:#0f1117;border:1px solid #1e2433;border-radius:14px;width:95%;max-width:700px;max-height:90%;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.7)">
                 <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #1e2433">
-                  <span style="font-weight:700;font-size:.9rem">🌱 Plant Preview</span>
+                  <span style="font-weight:700;font-size:.9rem">🌱 ${_smt('preview_title')}</span>
                   <select id="sm-seed-sel" style="background:#1e2433;border:1px solid #334155;color:#94a3b8;border-radius:6px;padding:4px 8px;font-size:.75rem;cursor:pointer">${seedOpts}</select>
                   <button id="sm-modal-close" style="background:none;border:none;color:#94a3b8;font-size:1.2rem;cursor:pointer;margin-left:auto">✕</button>
                 </div>
@@ -1175,8 +993,8 @@ mvmOS.registerApp({
                 const s = document.createElement('script');
                 s.src = '/apps/server-monitor/widget.js?_=' + Date.now();
                 document.head.appendChild(s);
-                btn.textContent = '✓ Taskbar';
-                mvmOS.notify('Bit Garden', 'Taskbar widget added!');
+                btn.textContent = '✓ ' + _smt('add_taskbar');
+                mvmOS.notify('Bit Garden', _smt('taskbar_added'));
               }
             } catch(e) {
               btn.disabled = false;
@@ -1189,9 +1007,9 @@ mvmOS.registerApp({
           const pts = data.points;
           if (!pts.length) return `<div class="sm-no-data">${_smt('no_data')}</div>`;
           return chartBlock(_smt('cpu_pct'),  pts, 'cpu',    '#3b82f6')
-               + chartBlock(_smt('load_1m'),  pts, 'load1',  '#8b5cf6', '')
-               + chartBlock(_smt('load_5m'),  pts, 'load5',  '#6366f1', '')
-               + chartBlock(_smt('load_15m'), pts, 'load15', '#4f46e5', '');
+               + chartBlock(_smt('load_1m'),  pts, 'load1',  '#8b5cf6', '', data.cpus)
+               + chartBlock(_smt('load_5m'),  pts, 'load5',  '#6366f1', '', data.cpus)
+               + chartBlock(_smt('load_15m'), pts, 'load15', '#4f46e5', '', data.cpus);
         }
 
         function renderRam(data) {

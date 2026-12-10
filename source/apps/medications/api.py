@@ -78,6 +78,7 @@ class Purchase(BaseModel):
 class Medication(BaseModel):
     name: str = Field(min_length=1, max_length=120, pattern=r"\S")
     notes: str = Field(default="", max_length=1000)
+    info: str = Field(default="", max_length=6000)
     strength: str = Field(default="", max_length=120)
     form: Form = "tablet"
     icon: Form | None = None
@@ -103,14 +104,23 @@ class StatusBody(BaseModel):
     status: State
 
 
+class IntakeBody(BaseModel):
+    due: int | None = Field(default=None, ge=0)
+
+
 class HealthBody(BaseModel):
     enabled: bool
 
 
 class AISettings(BaseModel):
     assistant: bool = True
-    images: bool = True
-    public: bool = True
+
+
+class InfoRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    strength: str = Field(default="", max_length=120)
+    form: Form = "tablet"
+    lang: str = Field(default="en", max_length=10)
 
 
 class DraftRequest(BaseModel):
@@ -312,6 +322,44 @@ def _list(conn, uid):
     ]
 
 
+def _backfill(conn, uid, ident, now):
+    """Make the history begin on the schedule's start date.
+
+    A start moved back fills in the earlier days. A start moved forward drops the
+    unrecorded intakes before it; recorded ones stay. Days that already had a
+    schedule keep their original plan. Returns the ids of the dropped events.
+    """
+    current = conn.execute("SELECT begin,data FROM plans WHERE medication_id=? AND end IS NULL", (ident,)).fetchone()
+    if not current:
+        return []
+    med = Medication.model_validate_json(current["data"])
+    tz = ZoneInfo(med.tz)
+    earliest = min([rule.start for rule in med.rules] + ([med.purchase.start] if med.purchase else []))
+    history_begin = _window(earliest, tz)[0]
+    dropped = [row["id"] for row in conn.execute("""
+        DELETE FROM events WHERE medication_id=? AND due<? AND status='pending' AND kind!='manual' RETURNING id
+    """, (ident, history_begin))]
+    conn.execute("UPDATE plans SET begin=? WHERE medication_id=? AND end IS NOT NULL AND begin<?",
+                 (history_begin, ident, history_begin))
+    conn.execute("DELETE FROM plans WHERE medication_id=? AND end IS NOT NULL AND end<=begin", (ident,))
+    covered = current["begin"]
+    for row in conn.execute("SELECT begin,data FROM plans WHERE medication_id=?", (ident,)):
+        old = Medication.model_validate_json(row["data"])
+        zone = ZoneInfo(old.tz)
+        starts = [r.start for r in old.rules if r.mode != "as_needed"] + ([old.purchase.start] if old.purchase else [])
+        covered = min([covered] + [max(row["begin"], _window(day, zone)[0]) for day in starts])
+    if history_begin >= covered:
+        return dropped
+    conn.execute("INSERT INTO plans VALUES (?,?,?,?,?)", (uuid.uuid4().hex, ident, history_begin, covered, current["data"]))
+    # Filled-in past days are history, not reminders: never publish cards for them.
+    low = max(history_begin, now - 8 * 86400)
+    high = min(covered, _window(_utc(now).astimezone(tz).date(), tz)[0])
+    if low < high:
+        _materialize(conn, low, high, uid)
+        conn.execute("UPDATE events SET delivery=1 WHERE medication_id=? AND due>=? AND due<?", (ident, low, high))
+    return dropped
+
+
 def _save(uid, med, ident=None):
     now = _now()
     with _db(write=True) as conn:
@@ -335,6 +383,7 @@ def _save(uid, med, ident=None):
             begin, _ = _window(_utc(now).astimezone(tz).date(), tz)
             cancelled = []
         conn.execute("INSERT INTO plans VALUES (?,?,?,NULL,?)", (uuid.uuid4().hex, ident, begin, med.model_dump_json()))
+        cancelled += _backfill(conn, uid, ident, now)
     _finish(cancelled)
     return dict(med.model_dump(mode="json"), id=ident)
 
@@ -382,22 +431,26 @@ def _change(uid, ident, status, from_card=False):
     return status
 
 
-def _manual(uid, ident, event_id):
+def _manual(uid, ident, event_id, due=None):
     now = _now()
+    if due is None:
+        due = now
+    elif due > now or due < now - 366 * 86400:
+        raise HTTPException(422, "invalid_date")
     with _db(write=True) as conn:
         row = conn.execute("""SELECT p.data FROM plans p JOIN medications m ON m.id=p.medication_id
             WHERE m.id=? AND m.user_id=? AND m.active=1 AND p.end IS NULL""", (ident, uid)).fetchone()
         if not row:
             raise HTTPException(404)
         med = Medication.model_validate_json(row["data"])
-        today = _utc(now).astimezone(ZoneInfo(med.tz)).date()
-        if not any(r.mode == "as_needed" and r.start <= today and (not r.end or today <= r.end) for r in med.rules):
+        day = _utc(due).astimezone(ZoneInfo(med.tz)).date()
+        if not any(r.mode == "as_needed" and r.start <= day and (not r.end or day <= r.end) for r in med.rules):
             raise HTTPException(409, "invalid_status")
         key = hashlib.sha256(f"{uid}:{ident}:{event_id}".encode()).hexdigest()[:32]
         conn.execute("""
             INSERT OR IGNORE INTO events(id,user_id,medication_id,kind,due,status,recorded,snapshot)
             VALUES(?,?,?,'manual',?,'taken',?,?)
-        """, (key, uid, ident, now, now, _snapshot(med, med.amount)))
+        """, (key, uid, ident, due, now, _snapshot(med, med.amount)))
         return _event(conn.execute("SELECT * FROM events WHERE id=?", (key,)).fetchone())
 
 
@@ -456,6 +509,12 @@ def get_data(day: Day, tz: str = "UTC", days: Annotated[int, Field(ge=1, le=90)]
     _, high = _window(today, zone)
     selected_low, selected_high = _window(day, zone)
     with _db(write=True) as conn:
+        # Brings medications saved by earlier versions in line with their start date.
+        dropped = []
+        for row in conn.execute("SELECT id FROM medications WHERE user_id=? AND active=1", (uid,)).fetchall():
+            dropped += _backfill(conn, uid, row["id"], now)
+    _finish(dropped)
+    with _db(write=True) as conn:
         _materialize(conn, low, high, uid)
         _materialize(conn, selected_low, selected_high, uid)
         history = _events(conn, uid, low, high)
@@ -464,8 +523,9 @@ def get_data(day: Day, tz: str = "UTC", days: Annotated[int, Field(ge=1, le=90)]
             daily.setdefault(_utc(e["due"]).astimezone(zone).date(), []).append(e)
         meds = _list(conn, uid)
         for med in meds:
-            med_day = _utc(now).astimezone(ZoneInfo(med["tz"])).date().isoformat()
-            med["as_needed_today"] = any(
+            # As-needed intakes can be recorded on the selected day, up to today.
+            med_day = min(day, _utc(now).astimezone(ZoneInfo(med["tz"])).date()).isoformat()
+            med["as_needed_day"] = day <= today and any(
                 r["mode"] == "as_needed" and r["start"] <= med_day and (not r["end"] or med_day <= r["end"])
                 for r in med["rules"]
             )
@@ -512,8 +572,9 @@ def put_event(ident: str, body: StatusBody, x_pub_token: str | None = Header(def
 
 
 @router.post("/items/{ident}/intake/{event_id}")
-def post_intake(ident: str, event_id: uuid.UUID, x_pub_token: str | None = Header(default=None)):
-    return _manual(_identity(x_pub_token), ident, str(event_id))
+def post_intake(ident: str, event_id: uuid.UUID, body: IntakeBody | None = None,
+                x_pub_token: str | None = Header(default=None)):
+    return _manual(_identity(x_pub_token), ident, str(event_id), body.due if body else None)
 
 
 @router.delete("/intake/{event_id}")
@@ -636,48 +697,67 @@ def put_settings(body: AISettings, session=Depends(get_current_session)):
     return body
 
 
-def _ai_access(public):
-    settings = _ai_settings()
+def _ai_access():
     premium = _premium()
-    enabled = settings.assistant and (not public or settings.public)
-    return premium, settings, bool(premium and enabled and premium.ready())
+    return premium, bool(premium and _ai_settings().assistant and premium.ready())
 
 
-def _ai_info(uid, public):
-    premium, settings, enabled = _ai_access(public)
-    return {"enabled": enabled, "premium": bool(premium), "images": enabled and settings.images,
+def _ai_info(uid):
+    premium, enabled = _ai_access()
+    return {"enabled": enabled, "premium": bool(premium),
             "credits": premium.credits(uid) if enabled else None}
 
 
-async def _draft(uid, body, public, confirmed):
-    premium, settings, enabled = _ai_access(public)
-    if not enabled or body.image and not settings.images:
+async def _draft(uid, body, confirmed):
+    premium, enabled = _ai_access()
+    if not enabled:
         raise HTTPException(403, "ai_unavailable")
     data = await premium.extract(uid, body.text, body.image, body.lang, confirmed)
     return {"draft": data, "credits": premium.credits(uid)}
 
 
+async def _info(uid, body, confirmed):
+    premium, enabled = _ai_access()
+    if not enabled:
+        raise HTTPException(403, "ai_unavailable")
+    info = await premium.describe(uid, body.name, body.strength, body.form, body.lang, confirmed)
+    return {"info": info, "credits": premium.credits(uid)}
+
+
+@router.post("/ai/info")
+async def post_public_info(body: InfoRequest, x_pub_token: str | None = Header(default=None),
+                           x_ai_credits: Annotated[int | None, Header(ge=0)] = None):
+    return await _info(_identity(x_pub_token), body, x_ai_credits)
+
+
+@desktop_router.post("/ai/info")
+async def post_desktop_info(body: InfoRequest, session=Depends(get_current_session),
+                            x_pub_token: str | None = Header(default=None),
+                            x_ai_credits: Annotated[int | None, Header(ge=0)] = None):
+    return await _info(_identity(x_pub_token), body, x_ai_credits)
+
+
 @router.get("/ai")
 def get_public_ai(x_pub_token: str | None = Header(default=None)):
-    return _ai_info(_identity(x_pub_token), True)
+    return _ai_info(_identity(x_pub_token))
 
 
 @router.post("/ai")
 async def post_public_ai(body: DraftRequest, x_pub_token: str | None = Header(default=None),
                          x_ai_credits: Annotated[int | None, Header(ge=0)] = None):
-    return await _draft(_identity(x_pub_token), body, True, x_ai_credits)
+    return await _draft(_identity(x_pub_token), body, x_ai_credits)
 
 
 @desktop_router.get("/ai")
 def get_desktop_ai(session=Depends(get_current_session), x_pub_token: str | None = Header(default=None)):
-    return _ai_info(_identity(x_pub_token), False)
+    return _ai_info(_identity(x_pub_token))
 
 
 @desktop_router.post("/ai")
 async def post_desktop_ai(body: DraftRequest, session=Depends(get_current_session),
                           x_pub_token: str | None = Header(default=None),
                           x_ai_credits: Annotated[int | None, Header(ge=0)] = None):
-    return await _draft(_identity(x_pub_token), body, False, x_ai_credits)
+    return await _draft(_identity(x_pub_token), body, x_ai_credits)
 
 
 @router.get("/ai-ui.js")

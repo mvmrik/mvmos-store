@@ -14,7 +14,7 @@
   },
   "icon": "💊",
   "category": "Health & Fitness",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "tags": [
     "medications",
     "supplements",
@@ -29,18 +29,18 @@
   "credit_features": [
     {
       "id": "ai_message",
-      "name": "Text from the label",
+      "name": "Text help and medication information",
       "unit": "request",
       "name_i18n": {
-        "en": "Text from the label",
-        "bg": "Текст от етикета",
-        "de": "Text vom Etikett",
-        "es": "Texto de la etiqueta",
-        "fr": "Texte de l’étiquette",
-        "ja": "ラベルのテキスト",
-        "pt-BR": "Texto do rótulo",
-        "ru": "Текст с этикетки",
-        "zh-CN": "标签文字"
+        "en": "Text help and medication information",
+        "bg": "Помощ с текст и информация за лекарства",
+        "de": "Texthilfe und Medikamenteninfos",
+        "es": "Ayuda con texto e información de medicamentos",
+        "fr": "Aide texte et informations sur les médicaments",
+        "ja": "テキスト入力と薬の情報",
+        "pt-BR": "Ajuda com texto e informações de medicamentos",
+        "ru": "Помощь с текстом и информация о лекарствах",
+        "zh-CN": "文字辅助与药品信息"
       }
     },
     {

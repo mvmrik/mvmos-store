@@ -1349,6 +1349,9 @@ def _home_for(eu: str) -> str:
 # The chat turn a CLI process belongs to, so the user's Stop can kill it:
 # a dict {"procs": [...], "stopped": bool} set by the caller of the turn.
 CHAT_TURN = contextvars.ContextVar("mvmai_chat_turn", default=None)
+# Set while another app asks a question which needs current facts: the CLI may
+# then search the web and nothing else (no shell, no files).
+WEB_SEARCH = contextvars.ContextVar("mvmai_web_search", default=False)
 
 
 def kill_process(proc) -> None:
@@ -2136,7 +2139,10 @@ async def _run_cli_chat(
                 else:
                     # An administrator can always have attached files and images
                     # opened, whatever the mode: Read only reads.
-                    safety_args = ["--safe-mode", "--tools", "Read" if is_admin else "", "--system-prompt-file", system_prompt_path]
+                    tools_allowed = ",".join((["Read"] if is_admin else []) + (["WebSearch"] if WEB_SEARCH.get() else []))
+                    safety_args = ["--safe-mode", "--tools", tools_allowed, "--system-prompt-file", system_prompt_path]
+                    if WEB_SEARCH.get():
+                        safety_args += ["--allowedTools", "WebSearch"]
                 session_args = ["--no-session-persistence"]
                 if persist:
                     session_args = ["--resume", resume_id] if resume_id else ["--session-id", new_session]
@@ -2170,14 +2176,15 @@ async def _run_cli_chat(
                 # Same E2BIG risk as claude-cli above — `codex exec` reads its
                 # prompt from stdin when no positional argument is given, so
                 # route it there instead of argv.
+                web = "live" if WEB_SEARCH.get() else "disabled"
                 if full_access:
                     safety_args = ["--dangerously-bypass-approvals-and-sandbox", "-c", 'web_search="live"']
                 elif resume_id:
                     # `codex exec resume` has no --sandbox flag; the same
                     # setting is given as a config override instead.
-                    safety_args = ["-c", 'sandbox_mode="read-only"', "-c", 'web_search="disabled"', "-c", "features.shell_tool=false"]
+                    safety_args = ["-c", 'sandbox_mode="read-only"', "-c", f'web_search="{web}"', "-c", "features.shell_tool=false"]
                 else:
-                    safety_args = ["--sandbox", "read-only", "-c", 'web_search="disabled"', "-c", "features.shell_tool=false"]
+                    safety_args = ["--sandbox", "read-only", "-c", f'web_search="{web}"', "-c", "features.shell_tool=false"]
                 if effort:
                     safety_args += ["-c", f'model_reasoning_effort="{effort}"']
                 if resume_id:

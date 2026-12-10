@@ -13,7 +13,7 @@ INTERNAL_ONLY = {"ask", "image", "image_status", "start_chat", "credit_quote", "
 
 
 def ask(user_id: str, prompt: str, lang: str = None, timeout: int = 60, max_chars: int = 20000,
-        app: str = None, intro: str = "", image: str = None):
+        app: str = None, intro: str = "", image: str = None, web: bool = False):
     """Ask the public-page AI one question on behalf of an Apps Hub user.
 
     max_chars is how much of the prompt is used (20000 by default, at most
@@ -26,6 +26,9 @@ def ask(user_id: str, prompt: str, lang: str = None, timeout: int = 60, max_char
 
     image: optional image data URL for a stateless question.
 
+    web: let the AI search the web for a stateless question. Honoured by the
+    Codex and Claude CLI providers; others answer from what they know.
+
     Returns {"text": "..."} or {"error": "..."} (unknown_user, empty_prompt,
     mvmai_unavailable, timeout, or the provider's own message).
     """
@@ -34,7 +37,7 @@ def ask(user_id: str, prompt: str, lang: str = None, timeout: int = 60, max_char
         return {"error": "mvmai_unavailable"}
 
     def run():
-        return asyncio.run(asyncio.wait_for(api.ask_once(user_id, prompt, lang, max_chars, app, intro, image=image), timeout))
+        return asyncio.run(asyncio.wait_for(api.ask_once(user_id, prompt, lang, max_chars, app, intro, image=image, web=web), timeout))
 
     # Always in a worker thread: the caller may already be inside an event loop.
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:

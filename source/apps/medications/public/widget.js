@@ -44,7 +44,6 @@
   const units = ['tablet', 'capsule', 'ml', 'l', 'mg', 'mcg', 'g', 'iu', 'drop', 'sachet', 'spray', 'dose', 'patch', 'puff', 'unit'];
   const modes = ['daily', 'weekdays', 'days', 'weeks', 'months', 'hours', 'once', 'as_needed'];
   const intervals = ['days', 'weeks', 'months', 'hours'];
-  const aiSettings = ['assistant', 'images', 'public'];
   const tabs = { dashboard:'▦', items:'✚', history:'≡', insights:'▥', settings:'⚙' };
   const lang = () => window.mvmOS?.lang || window.mvmOS?.pubLang || 'en';
   const t = (key, vars = {}) => {
@@ -66,7 +65,7 @@
   const nowEpoch = () => Math.floor(Date.now() / 1000);
 
   function pill(item, extra = '') {
-    const shape = item.icon || item.form;
+    const shape = item.form;
     return '<span class="med-pill ' + extra + '" data-color="' + esc(item.color) + '" data-shape="' + esc(shape) +
       '" aria-hidden="true"><i><svg viewBox="0 0 32 32">' + (drawings[shape] || drawings.other) + '</svg></i></span>';
   }
@@ -90,11 +89,9 @@
   async function renderSettings(container) {
     try {
       const data = await request('/api/apps/medications/settings');
-      container.innerHTML = '<div class="med-admin" data-med-premium="' + data.premium + '">' + aiSettings.map(key =>
-        checkbox(l('ai_' + key), key, data[key])).join('') + '</div>';
-      if (!data.premium) {
-        container.querySelectorAll('label').forEach(label => window.mvmOS.premiumGate?.(label));
-      }
+      container.innerHTML = '<div class="med-admin" data-med-premium="' + data.premium + '">' +
+        checkbox(l('ai_assistant'), 'assistant', data.assistant) + '<small>' + l('ai_owner_hint') + '</small></div>';
+      if (!data.premium) window.mvmOS.premiumGate?.(container.querySelector('label'), t('ai_owner_hint'));
     } catch {
       container.textContent = t('error');
     }
@@ -103,7 +100,7 @@
   async function saveSettings(container) {
     const controls = container.querySelector('.med-admin[data-med-premium="true"]');
     if (!controls) return;
-    const values = Object.fromEntries(aiSettings.map(key => [key, controls.querySelector('[name="' + key + '"]').checked]));
+    const values = { assistant:controls.querySelector('[name="assistant"]').checked };
     await request('/api/apps/medications/settings', { method:'PUT', body:JSON.stringify(values) });
   }
 
@@ -202,7 +199,7 @@
           esc(dose(e)) + '</small></span><span class="med-mark" aria-label="' + l(statusLabel(e)) + '">' +
           ({taken:'✓', skipped:'—', pending:'›'})[e.status] + '</span></button>').join('') + '</div></section>';
       const stage = '<div class="med-stage' + (open ? ' med-focused' : '') + '">' + tray + sheet + '</div>';
-      const manual = st.day === st.data.today ? medications.filter(med => med.as_needed_today) : [];
+      const manual = st.day <= st.data.today ? medications.filter(med => med.as_needed_day) : [];
       const purchases = events.filter(e => e.kind === 'purchase');
       return stage + (doses.length ? '' : empty('empty_box')) +
         (manual.length ? '<h2>' + l('other_intakes') + '</h2><div class="med-list">' + manual.map(item =>
@@ -225,8 +222,9 @@
     }
 
     function items() {
-      if (!st.data.medications.length) return empty('empty_items');
-      return '<div class="med-item-grid">' + st.data.medications.map(item =>
+      const add = '<div class="med-actions">' + button('＋ ' + l('add'), 'data-add', 'med-primary') + '</div>';
+      if (!st.data.medications.length) return add + empty('empty_items');
+      return add + '<div class="med-item-grid">' + st.data.medications.map(item =>
         '<article class="med-card med-item">' + pill(item) + '<div><h3>' + esc(item.name) + '</h3><p>' +
         l('form_' + item.form) + ' · ' + esc(dose(item)) + (item.strength ? ' · ' + esc(item.strength) : '') +
         '</p><small>' + esc(item.rules.map(r => t('mode_' + r.mode)).join(' · ')) +
@@ -288,6 +286,8 @@
       if (st.dead) return;
       dateHandle?.destroy();
       dateHandle = null;
+      // Keep the scrolled tab bar where it was; the whole view is drawn again.
+      const tabScroll = view.querySelector('.med-tabs')?.scrollLeft || 0;
       const body = st.data && ({dashboard:box, items, history, insights:stats, settings})[st.tab]();
       const dateSwitcher = st.tab === 'dashboard' && st.data ? '<div class="med-date">' +
         button('‹', 'data-shift="-1" aria-label="' + l('previous') + '"') + '<div data-day-picker></div>' +
@@ -295,12 +295,18 @@
         (st.day === st.data.today ? '' : button(l('today'), 'data-day="' + st.data.today + '"')) + '</div>' : '';
       view.innerHTML = '<div class="med-layout"><header class="med-head"><div class="med-brand">' +
         '<span class="med-emblem">' + pill({form:'capsule', color:'mint'}) + '</span><h1>' + l('title') +
-        '</h1></div>' + button('＋ ' + l('add'), 'data-add', 'med-primary') +
-        '</header><nav class="med-tabs" aria-label="' + l('title') + '">' + Object.entries(tabs).map(([key, icon]) =>
+        '</h1></div></header><nav class="med-tabs" aria-label="' + l('title') + '">' + Object.entries(tabs).map(([key, icon]) =>
         '<button type="button" aria-current="' + (st.tab === key ? 'page' : 'false') + '" data-tab="' + key +
         '"><span aria-hidden="true">' + icon + '</span>' + l(key) + '</button>').join('') +
         '</nav>' + dateSwitcher + '<main class="med-content">' + (st.error ? '<p class="med-error" role="alert">' +
         esc(st.error) + '</p>' : '') + (body || (st.error ? '' : empty('loading'))) + '</main></div>';
+      const nav = view.querySelector('.med-tabs');
+      nav.scrollLeft = tabScroll;
+      // Bring a partly hidden active tab fully into view, without moving the page.
+      // The bar snaps to tab starts, so align the tab to its own snap point.
+      const active = nav.querySelector('[aria-current=page]');
+      const bar = nav.getBoundingClientRect(), current = active.getBoundingClientRect();
+      if (current.left < bar.left || current.right > bar.right) active.scrollIntoView({block:'nearest', inline:'start'});
       const stage = view.querySelector('.med-stage.med-focused');
       if (stage) camera(stage);
       const host = shell.querySelector('[data-day-picker]');
@@ -344,6 +350,8 @@
 
     function eventDialog(event, manual = false) {
       const buy = event.kind === 'purchase';
+      // An as-needed intake on an earlier day is recorded at the time the person chooses.
+      const past = manual && st.day !== st.data.today;
       const recorded = event.recorded ? '<p>' + l('recorded_at', {date:display(event.recorded)}) + '</p>' : '';
       const state = !manual ? '<p class="med-status" data-status="' + event.status + '">' + l(statusLabel(event)) + '</p>' : '';
       const actions = manual ? button(l('taken'), 'data-state="taken"', 'med-primary') :
@@ -355,15 +363,23 @@
         esc(event.name) + '</h3><p>' + (buy ? '' : esc(dose(event))) +
         (event.due ? ' · ' + esc(display(event.due)) : '') + '</p>' +
         (event.notes ? '<p class="med-notes">' + esc(event.notes) + '</p>' : '') + state + recorded + '</div>' +
+        (past ? '<div class="med-field" data-intake-time><span>' + l('time') + '</span></div>' : '') +
         '<p class="med-error" role="alert"></p><footer class="med-actions">' + actions + '</footer>');
       const requestId = manual ? crypto.randomUUID() : null;
+      const timeHost = node.querySelector('[data-intake-time]');
+      const clock = timeHost && node.track(picker.create(timeHost, {type:'time', label:t('time'), required:true,
+        value:picker.fromEpoch(nowEpoch(), {type:'time'})}));
       node.querySelectorAll('[data-state]').forEach(control => {
         control.onclick = async () => {
           const status = control.dataset.state;
           if (status === 'delete' && !confirm(t('delete_hint'))) return;
           node.querySelectorAll('button').forEach(el => { el.disabled = true; });
           try {
-            if (manual) await put('/items/' + event.id + '/intake/' + requestId, {}, 'POST');
+            if (manual) {
+              const due = clock ? clock.validate() && picker.toEpoch(st.day + 'T' + clock.value, {type:'datetime'}) : null;
+              if (clock && (!due || due > nowEpoch())) throw new Error('invalid');
+              await put('/items/' + event.id + '/intake/' + requestId, clock ? {due} : {}, 'POST');
+            }
             else if (status === 'delete') await request(base + '/intake/' + event.id, {method:'DELETE'});
             else await put('/events/' + event.id, {status});
             node.close();
@@ -378,7 +394,7 @@
 
     function editor(existing) {
       const editable = structuredClone(existing || {
-        name:'', notes:'', strength:'', form:'tablet', icon:null, color:'mint', amount:'', unit:'tablet',
+        name:'', notes:'', info:'', strength:'', form:'tablet', color:'mint', amount:'', unit:'tablet',
         tz:picker.settings().timeZone, rules:[], purchase:null, reminders:true, important:true,
       });
       const newRule = () => ({mode:'daily', start:today(), end:null, times:['08:00'], interval:1, weekdays:[], amount:null});
@@ -388,8 +404,6 @@
         field('name', input('name', editable.name, 'maxlength="120" required autofocus')) +
         field('strength', input('strength', editable.strength, 'maxlength="120"')) +
         field('form', select('form', forms, 'form_', editable.form)) +
-        field('icon', '<select name="icon"><option value="">' + l('form') + '</option>' +
-          options(forms, 'form_', editable.icon) + '</select>') +
         field('amount', input('amount', editable.amount, 'type="number" step="any" min="0.000001" max="1000000" required')) +
         field('unit', select('unit', units, 'unit_', editable.unit)) + '</div></div>' +
         '<fieldset class="med-colors"><legend>' + l('color') + '</legend>' + colors.map(color =>
@@ -397,6 +411,10 @@
           '" aria-label="' + l('color_' + color) + '"' + checked(color === editable.color) +
           '><span data-color="' + color + '"></span></label>').join('') + '</fieldset>' +
         field('notes', '<textarea name="notes" rows="2" maxlength="1000">' + esc(editable.notes) + '</textarea>') +
+        '<section class="med-form-section med-info" data-info' + (editable.info ? '' : ' hidden') + '><h3>' + l('info_title') +
+        '</h3><textarea name="info" rows="10" maxlength="6000" aria-label="' + l('info_title') + '"' +
+        (editable.info ? '' : ' hidden') + '>' + esc(editable.info || '') + '</textarea><ul class="med-sources"></ul><p class="med-notice"' +
+        (editable.info ? '' : ' hidden') + '>' + l('info_notice') + '</p></section>' +
         '<section class="med-form-section"><h3>' + l('schedule') + '</h3><div data-rules></div>' +
         button('＋ ' + l('add_rule'), 'data-add-rule') + '</section><section class="med-form-section">' +
         checkbox(l('reminders'), 'reminders', editable.reminders) +
@@ -407,6 +425,14 @@
         (existing ? button(l('archive'), 'data-archive', 'med-danger') : '') +
         '<button type="submit" class="med-btn med-primary">' + l('save') + '</button></footer></form>');
       const form = node.querySelector('form');
+      // Addresses inside a text box cannot be opened, so the sources are repeated as links.
+      const showSources = () => {
+        form.querySelector('.med-sources').innerHTML = [...new Set(form.elements.info.value.match(/https:\/\/[^\s<>"')\]]+/g) || [])]
+          .slice(0, 8).map(url => url.replace(/[.,;]+$/, '')).map(url => '<li><a href="' + esc(url) +
+            '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a></li>').join('');
+      };
+      showSources();
+      form.elements.info.addEventListener('input', showSources);
       const rulesHost = form.querySelector('[data-rules]');
       let rules = [], buyHandles = [];
       const err = form.querySelector('[role=alert]');
@@ -534,11 +560,11 @@
 
       const preview = () => {
         form.querySelector('[data-preview]').innerHTML = pill({
-          form:form.elements.form.value, icon:form.elements.icon.value, color:form.elements.color.value,
+          form:form.elements.form.value, color:form.elements.color.value,
         });
       };
       form.addEventListener('change', event => {
-        if (['icon','color','form'].includes(event.target.name)) preview();
+        if (['color','form'].includes(event.target.name)) preview();
       });
       form.querySelector('[data-add-rule]').onclick = () => drawRules([...readRules(), newRule()]);
       form.elements.buy.onchange = () => drawPurchase(editable.purchase);
@@ -550,8 +576,8 @@
         event.preventDefault();
         const { elements } = form;
         const payload = {
-          name:elements.name.value.trim(), notes:elements.notes.value.trim(), strength:elements.strength.value.trim(),
-          form:elements.form.value, icon:elements.icon.value || null, color:elements.color.value,
+          name:elements.name.value.trim(), notes:elements.notes.value.trim(), info:elements.info.value.trim(), strength:elements.strength.value.trim(),
+          form:elements.form.value, color:elements.color.value,
           amount:Number(elements.amount.value), unit:elements.unit.value, tz:editable.tz,
           reminders:elements.reminders.checked, important:elements.important.checked,
           rules:readRules(), purchase:readPurchase(),
@@ -588,7 +614,7 @@
         }
       });
 
-      if (!existing) showAI();
+      showAI();
 
       async function showAI() {
         try {
@@ -597,34 +623,77 @@
           return;
         }
         if (!node.isConnected || opts.publicView && !st.ai.enabled) return;
+        const section = form.querySelector('[data-info]');
+        const cost = st.ai.credits?.text > 0 ? ' · ' + l('ai_cost', {cost:st.ai.credits.text}) : '';
+        const infoRow = document.createElement('div');
+        infoRow.className = 'med-ai-row';
+        infoRow.innerHTML = button('✦ ' + l('info_ask') + cost);
+        section.querySelector('h3').after(infoRow);
+        // The form is long: the answer to this button has to show next to it, not at the bottom.
+        const infoError = document.createElement('p');
+        infoError.className = 'med-error';
+        infoError.setAttribute('role', 'alert');
+        infoRow.after(infoError);
+        section.hidden = false;
+        const loadAI = () => {
+          premiumScript ||= new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = window.asset(base + '/ai-ui.js');
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.append(script);
+          }).catch(error => { premiumScript = null; throw error; });
+          return premiumScript;
+        };
+        // Both AI buttons are locked without Premium and unavailable while AI is switched off.
+        const wire = (row, run, message = err) => {
+          const aiButton = row.querySelector('button');
+          if (!st.ai.premium) window.mvmOS.premiumGate?.(row);
+          aiButton.onclick = async () => {
+            if (!st.ai.enabled) {
+              message.textContent = t('ai_unavailable');
+              return;
+            }
+            aiButton.disabled = true;
+            message.textContent = '';
+            try {
+              await loadAI();
+              if (node.isConnected) await run(aiButton);
+            } catch (error) {
+              if (error.message !== 'credit_cancelled') message.textContent = describe(error);
+            } finally {
+              aiButton.disabled = false;
+            }
+          };
+        };
+        wire(infoRow, async aiButton => {
+          const name = form.elements.name.value.trim();
+          if (!name) {
+            infoError.textContent = t('info_need_name');
+            return;
+          }
+          const label = aiButton.innerHTML;
+          aiButton.textContent = t('info_asking');
+          try {
+            const info = await window.MedicationsAI.info({
+              body:{ name, strength:form.elements.strength.value.trim(), form:form.elements.form.value, lang:lang() },
+              ask:body => request(aiBase + '/info', {method:'POST', body:JSON.stringify(body)}, true),
+            });
+            if (!node.isConnected) return;
+            form.elements.info.value = info;
+            showSources();
+            form.elements.info.hidden = section.querySelector('.med-notice').hidden = false;
+            infoError.textContent = t('ai_review');
+          } finally {
+            aiButton.innerHTML = label;
+          }
+        }, infoError);
+        if (existing) return;
         const row = document.createElement('div');
         row.className = 'med-ai-row';
         row.innerHTML = button('✦ ' + l('ai_add'));
         form.prepend(row);
-        const aiButton = row.querySelector('button');
-        if (!st.ai.premium) {
-          window.mvmOS.premiumGate?.(row);
-          aiButton.onclick = () => { err.textContent = t('ai_unavailable'); };
-          return;
-        }
-        aiButton.onclick = async () => {
-          if (!st.ai.enabled) {
-            err.textContent = t('ai_unavailable');
-            return;
-          }
-          aiButton.disabled = true;
-          try {
-            if (!premiumScript) {
-              premiumScript = new Promise((resolve, reject) => {
-                const script = document.createElement('script');
-                script.src = window.asset(base + '/ai-ui.js');
-                script.onload = resolve;
-                script.onerror = reject;
-                document.head.append(script);
-              }).catch(error => { premiumScript = null; throw error; });
-            }
-            await premiumScript;
-            if (!node.isConnected) return;
+        wire(row, () => {
             window.MedicationsAI.open(node, {
               t, l, opts:st.ai, describe,
               extract:body => request(aiBase, {method:'POST', body:JSON.stringify({...body, lang:lang()})}, true),
@@ -632,16 +701,15 @@
                 for (const key of ['name','strength','form']) {
                   if (draft[key]) form.elements[key].value = draft[key];
                 }
+                if (draft.amount) form.elements.amount.value = draft.amount;
+                if (draft.unit) form.elements.unit.value = draft.unit;
+                if (draft.rules) drawRules(draft.rules.map(rule => ({...rule, start:rule.start || today(),
+                  times:rule.times.length || rule.mode === 'as_needed' ? rule.times : ['08:00']})));
                 preview();
                 err.textContent = t('ai_review');
               },
             });
-          } catch {
-            err.textContent = t('ai_unavailable');
-          } finally {
-            aiButton.disabled = false;
-          }
-        };
+        });
       }
     }
 

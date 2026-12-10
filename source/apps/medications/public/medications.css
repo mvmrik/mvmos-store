@@ -307,6 +307,11 @@
 .med-ai-row{display:flex;justify-content:end}
 .med-ai .med-field{margin:5px 0}
 .med-admin{display:grid;gap:9px;padding:9px 0}
+.med-info .med-sources{margin:6px 0;padding-left:18px;font-size:.78rem;overflow-wrap:anywhere}
+.med-info .med-sources:empty{display:none}
+.med-info .med-sources a{color:inherit}
+.med-info textarea{width:100%;box-sizing:border-box;line-height:1.5;resize:vertical}
+.med-info .med-notice{font-size:.78rem;opacity:.8;line-height:1.45}
 @container(max-width:850px){
   .med-loose .med-pill i{scale:1.3}
   .med-tray{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -327,7 +332,12 @@
   .med-stage{border-radius:18px}
   .med-dose .med-pill{width:27px;height:28px}
   .med-dose .med-pill i{scale:.8}
-  .med-editor-top{grid-template-columns:1fr}
+  .med-editor-top{grid-template-columns:minmax(0,1fr)}
+  .med-dialog .med-grid{grid-template-columns:minmax(0,1fr)}
   .med-editor-top [data-preview]{display:none}
   .med-metrics article{padding:10px}
 }
+/* Phones zoom into a focused field with text under 16px and leave the page scrolling sideways. */
+@media (pointer:coarse){.med-app select,.med-app textarea,.med-app input:not([type=checkbox],[type=radio],[type=hidden]){font-size:16px}}
+.med-dialog{overflow-x:hidden}
+.med-dialog fieldset{min-width:0}

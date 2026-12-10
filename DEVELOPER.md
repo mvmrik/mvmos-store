@@ -1247,7 +1247,7 @@ Apps Hub owns profiles, the shared header and credit prices. The reference for a
 
 • **Profile, avatar, logout:** `requires_apphub: true` on the desktop, and the header injected automatically on `/pub/<app-id>/`. Do not draw your own profile area, account menu or logout button.
 • **Settings:** `appSettings: true` with `onAppSettings` opening `AppStore.openWindow({section: 'my-apps', appId})`. Extra administrator fields go in `renderSettingsExtra` / `saveSettingsExtra`.
-• **AI switches:** exactly three, `assistant`, `images` and `public`, kept in the app's own database. Without the premium module they are locked and open the premium prompt. Do not add limits, quotas or other fields unless the owner asks.
+• **AI switches:** kept in the app's own database. Apps built like mvmOffice or mvmDesign have exactly three, `assistant`, `images` and `public`; health and diary apps (Nutrition, Fitness, Medications) have one AI switch which covers text and photo, in the window and on the public page, with a short hint under it. Without the premium module the switches are locked and open the premium prompt. Do not add limits, quotas or other fields unless the owner asks.
 • **AI credits** come from the app's `credit_features` (such as `ai_message` and `ai_image`). The administrator sets prices in Apps Hub → Paid Apps. mvmAI applies the effective price for the requesting profile and operation. Return effective prices and the balance from the status and call responses. Hide the balance badge when every offered operation is free.
 
 ### Shared mvmAI charging

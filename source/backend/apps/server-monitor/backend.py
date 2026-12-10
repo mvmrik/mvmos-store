@@ -8,6 +8,7 @@ Routes: /api/apps/server-monitor/...
 import asyncio
 import glob
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -167,9 +168,7 @@ def _disk_io():
             continue
         dev = parts[2]
         # only physical disks (sda, vda, nvme0n1, xvda...), skip partitions
-        if not any(dev.startswith(p) for p in ("sd", "vd", "nvme", "xvd", "hd")):
-            continue
-        if dev[-1].isdigit() and not dev.startswith("nvme"):
+        if not re.fullmatch(r"(sd|vd|xvd|hd)[a-z]+|nvme\d+n\d+", dev):
             continue
         try:
             read_b  += int(parts[5])  * 512
@@ -322,88 +321,94 @@ def _collect():
     return row
 
 
-# ── Plant hourly logic ────────────────────────────────────────────────────────
+# ── Plant logic ───────────────────────────────────────────────────────────────
+# Each server indicator gets a score from 0 (bad) to 1 (good). Their weighted sum
+# is the server's condition, which drives both health and growth. Growth never
+# stops: a very bad server still gets GROWTH_MIN per day.
+
+GROWTH_MIN       = 0.1    # % per day, whatever the server does
+GROWTH_CONDITION = 0.9    # % per day added by a perfect condition
+GROWTH_UPLOAD    = 0.5    # % per day, upper limit of the upload bonus
+HEALTH_NEUTRAL   = 0.6    # condition at which health neither rises nor falls
+HEALTH_SWING     = 25.0   # % per day per whole point of condition
+HEALTH_DOWNLOAD  = 3.0    # % per day, upper limit of the download bonus
+NET_HALF_MB_H    = 500.0  # traffic that earns half of a network bonus
+WEIGHTS = {"cpu": 0.35, "ram": 0.25, "disk": 0.25, "io": 0.15}
+
+
+def _clamp(v, lo=0.0, hi=1.0):
+    return max(lo, min(hi, v))
+
+
+def _plant_rates(rows, boosted):
+    """Rates per day for the given metric samples; the screen shows these as they are."""
+    def avg(field):
+        vals = [r[field] for r in rows if r[field] is not None]
+        return sum(vals) / len(vals) if vals else 0.0
+
+    cpu, ram, disk = avg("cpu"), avg("ram_used_pct"), avg("disk_used_pct")
+    read, write    = avg("disk_read_mb"), avg("disk_write_mb")
+    net_in, net_out = avg("net_in_mb") * 3600, avg("net_out_mb") * 3600   # MB/h
+
+    scores = {
+        "cpu":  _clamp((90.0 - cpu) / 70.0),    # full up to 20%, zero from 90%
+        "ram":  _clamp((95.0 - ram) / 45.0),    # full up to 50%, zero from 95%
+        "disk": _clamp((95.0 - disk) / 25.0),   # full up to 70%, zero from 95%
+        # writing up to 0.5 MB/s more than is read is ordinary background work
+        "io":   1.0 / (1.0 + max(0.0, write - read - 0.5) / 5.0),
+    }
+    condition = sum(WEIGHTS[k] * v for k, v in scores.items())
+
+    download = HEALTH_DOWNLOAD * net_in / (net_in + NET_HALF_MB_H)
+    upload   = GROWTH_UPLOAD * net_out / (net_out + NET_HALF_MB_H)
+    health_base = (condition - HEALTH_NEUTRAL) * HEALTH_SWING
+    growth_base = GROWTH_CONDITION * condition ** 2
+
+    health_day = health_base + download
+    growth_day = GROWTH_MIN + growth_base + upload
+    if boosted:
+        health_day = max(0.0, health_day)
+        growth_day *= 2.0
+
+    return {
+        "cpu": round(cpu, 2), "ram": round(ram, 2), "disk": round(disk, 2),
+        "disk_read_mb": round(read, 3), "disk_write_mb": round(write, 3),
+        "net_in_mb_h": round(net_in, 1), "net_out_mb_h": round(net_out, 1),
+        "scores": {k: round(v, 3) for k, v in scores.items()},
+        "condition": round(condition, 3),
+        "health_base": round(health_base, 3), "health_download": round(download, 3),
+        "growth_min": GROWTH_MIN, "growth_base": round(growth_base, 3),
+        "growth_upload": round(upload, 3),
+        "health_day": round(health_day, 3), "growth_day": round(growth_day, 3),
+        "boosted": boosted,
+    }
+
+
+def _last_hour_rows(c, now):
+    return [dict(r) for r in c.execute(
+        "SELECT * FROM server_metrics WHERE ts >= ? AND ts <= ?", (now - 3600, now)
+    ).fetchall()]
+
 
 def _plant_hourly():
-    """Called once per hour if plant is started. Updates health and growth."""
+    """Updates health and growth once an hour. Safe to call every minute."""
     now = int(time.time())
     with _conn() as c:
         plant = dict(c.execute("SELECT * FROM plant WHERE id=1").fetchone())
-        if not plant["started"]:
+        # last_hourly is stored, so a restart cannot add an extra hour of growth
+        if not plant["started"] or now - (plant["last_hourly"] or 0) < 3570:
             return
 
-        # get avg metrics for the last hour from server_metrics
-        rows = [dict(r) for r in c.execute(
-            "SELECT * FROM server_metrics WHERE ts >= ? AND ts <= ?",
-            (now - 3600, now)
-        ).fetchall()]
-
+        rows = _last_hour_rows(c, now)
         if not rows:
             return
 
-        cpu  = sum(r["cpu"]          for r in rows) / len(rows)
-        ram  = sum(r["ram_used_pct"] for r in rows) / len(rows)
-        disk = sum(r["disk_used_pct"] for r in rows) / len(rows)
-
         boosted = now < plant["boost_until"]
-
-        # net_in/out are MB/s averages → convert to MB/hour
-        net_in_hr  = sum(r["net_in_mb"]  for r in rows) / len(rows) * 60
-        net_out_hr = sum(r["net_out_mb"] for r in rows) / len(rows) * 60
-
-        # disk I/O — penalty only when write > read, smooth asymptotic formula
-        disk_read_avg  = sum(r["disk_read_mb"]  for r in rows) / len(rows)
-        disk_write_avg = sum(r["disk_write_mb"] for r in rows) / len(rows)
-        if disk_write_avg > disk_read_avg:
-            if disk_read_avg > 0:
-                r_ = disk_write_avg / disk_read_avg
-                x  = r_ - 1
-                weed_pct = 3.0 * x / (x + 2.0)
-            else:
-                weed_pct = 3.0
-        else:
-            weed_pct = 0.0
-
-        # ── Health delta ──────────────────────────────────────────────────────
-        # CPU: neutral at 20%, -4.17%/hr at 100%, +4.17%/hr at 0%
-        # RAM: >50% always worsens (amplifies dmg, reduces heal), <50% always helps
-        cpu_raw    = (cpu - 20.0) / 80.0 * (100.0 / 24.0)
-        ram_mod    = (ram - 50.0) / 50.0 * 0.5          # -0.5 to +0.5
-        cpu_effect = cpu_raw - abs(cpu_raw) * ram_mod    # RAM always works against plant when >50%
-
-        # Download bonus: asymptotic, max +3%/day
-        dl_bonus = (3.0 * net_in_hr / (net_in_hr + 50.0)) / 24.0
-
-        health_delta = -cpu_effect + dl_bonus
-
-        # Boost: if health would decrease → clamp to 0 (no damage)
-        if boosted and health_delta < 0:
-            health_delta = 0.0
-
-        new_health = max(0.0, min(100.0, plant["health"] + health_delta))
-
-        # ── Growth delta ──────────────────────────────────────────────────────
-        # Base: 1%/day = 1/24 per hour
-        base_growth = 1.0 / 24.0
-
-        # Disk slows growth above 50%: at 100% disk → growth = 0
-        disk_mult = 1.0 - max(0.0, (disk - 50.0) / 50.0)
-
-        # Upload bonus: asymptotic, max +3%/day
-        ul_bonus = (3.0 * net_out_hr / (net_out_hr + 50.0)) / 24.0
-
-        growth_delta = max(0.0, base_growth * disk_mult + ul_bonus)
-
-        # Weed penalty: weed_pct is %/day → convert to %/h; growth floored at 0
-        if weed_pct > 0:
-            health_delta -= weed_pct / 24.0
-            growth_delta = max(0.0, growth_delta - weed_pct / 24.0)
-
-        # Boost: double the growth
-        if boosted:
-            growth_delta *= 2.0
-
-        new_growth = max(0.0, min(100.0, plant["growth"] + growth_delta))
+        r = _plant_rates(rows, boosted)
+        health_delta = r["health_day"] / 24.0
+        growth_delta = r["growth_day"] / 24.0
+        new_health = _clamp(plant["health"] + health_delta, 0.0, 100.0)
+        new_growth = _clamp(plant["growth"] + growth_delta, 0.0, 100.0)
 
         c.execute("""
             UPDATE plant SET health=?, growth=?, last_hourly=? WHERE id=1
@@ -416,10 +421,18 @@ def _plant_hourly():
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (now, round(new_health,4), round(new_growth,4),
               round(health_delta,4), round(growth_delta,4),
-              round(cpu,2), round(ram,2), round(disk,2),
-              round((net_in_hr + net_out_hr) / 60, 3),
+              r["cpu"], r["ram"], r["disk"],
+              round((r["net_in_mb_h"] + r["net_out_mb_h"]) / 3600, 3),
               1 if boosted else 0,
-              round(disk_read_avg,3), round(disk_write_avg,3), round(weed_pct,1)))
+              r["disk_read_mb"], r["disk_write_mb"],
+              round((1 - r["scores"]["io"]) * 100, 1)))
+
+
+def _warm_up():
+    """Take a first reading of the counters, so the first sample has a difference."""
+    global _prev_cpu, _prev_disk, _prev_net, _prev_ts
+    _prev_cpu, _prev_disk, _prev_net = _cpu_stat(), _disk_io(), _net_io()
+    _prev_ts = int(time.time())
 
 
 async def _monitor_loop():
@@ -428,17 +441,12 @@ async def _monitor_loop():
     # runs forever in the same process as everything else, so on the event loop
     # it was a stall for every user, once a minute, whether or not anyone had
     # the monitor open.
-    await asyncio.to_thread(lambda: (_cpu_stat(), _disk_io(), _net_io()))
+    await asyncio.to_thread(_warm_up)
     await asyncio.sleep(5)
-    _last_hourly = [0]
     while True:
         try:
             await asyncio.to_thread(_collect)
-            # run plant hourly update
-            now = int(time.time())
-            if now - _last_hourly[0] >= 3600:
-                await asyncio.to_thread(_plant_hourly)
-                _last_hourly[0] = now
+            await asyncio.to_thread(_plant_hourly)
         except Exception as e:
             print(f"[server-monitor] collect error: {e}")
         await asyncio.sleep(60)
@@ -549,6 +557,7 @@ async def get_metrics(
     return JSONResponse({
         "period": period, "from_ts": f, "to_ts": t,
         "bucket": bucket, "points": _aggregate(rows, bucket), "raw_count": len(rows),
+        "cpus": os.cpu_count() or 1,
     })
 
 
@@ -563,11 +572,13 @@ async def get_plant(session=Depends(get_current_session)):
         archive = [dict(r) for r in c.execute(
             "SELECT * FROM plant_archive ORDER BY archived_at DESC"
         ).fetchall()]
+        recent = _last_hour_rows(c, int(time.time()))
     now = int(time.time())
     plant["boost_active"]    = now < plant["boost_until"]
     plant["boost_remaining"] = max(0, plant["boost_until"] - now)
     plant["log"]     = list(reversed(log))
     plant["archive"] = archive
+    plant["rates"] = _plant_rates(recent, plant["boost_active"]) if recent else None
     pd = _plant_def(plant.get("generation", 1))
     plant["name"] = pd["name"]
     plant["seed"] = pd["seed"]
@@ -596,7 +607,8 @@ async def do_plant(session=Depends(get_current_session)):
         gen  = row.get("generation") or 1
         seed = _plant_def(gen)["seed"]
         c.execute("""UPDATE plant SET started=1, health=100.0, growth=0.0,
-                     boost_until=0, created_at=strftime('%s','now'), seed=?
+                     boost_until=0, created_at=strftime('%s','now'),
+                     last_hourly=strftime('%s','now'), seed=?
                      WHERE id=1""", (seed,))
     _ensure_loop()
     return JSONResponse({"ok": True})

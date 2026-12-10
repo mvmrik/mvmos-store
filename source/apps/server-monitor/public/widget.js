@@ -87,6 +87,8 @@
   function hColor(h) { return h > 60 ? '#22c55e' : h > 30 ? '#f59e0b' : '#ef4444'; }
 
   // ── Build static skeleton once, update only values on refresh ────────────────
+  function _t(k) { const t = window.SM_I18N || {}; return t[window.mvmOS?.lang]?.[k] || t.en?.[k] || k; }
+
   function buildSkeleton(container, size, p) {
     const sz      = SIZES[size] || SIZES.m;
     const boosted = p.boost_active;
@@ -98,7 +100,7 @@
       container.innerHTML = `
         <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:8px;padding:10px;box-sizing:border-box">
           <div style="opacity:.35">${drawPlant(0, 100, plantPx)}</div>
-          <button id="bgw-plant" style="background:#22c55e;color:#fff;border:none;border-radius:6px;padding:5px 12px;font-size:.72rem;cursor:pointer;font-weight:600">🌱 Plant</button>
+          <button id="bgw-plant" style="background:#22c55e;color:#fff;border:none;border-radius:6px;padding:5px 12px;font-size:.72rem;cursor:pointer;font-weight:600">🌱 ${_t('plant_btn')}</button>
         </div>`;
       container.querySelector('#bgw-plant').addEventListener('click', async () => {
         await fetch('/api/apps/server-monitor/plant/plant', { method: 'POST' });
@@ -117,13 +119,13 @@
           <div style="flex:1;display:flex;flex-direction:column;gap:5px">
             <div>
               <div style="display:flex;justify-content:space-between;font-size:.6rem;color:#94a3b8;margin-bottom:2px">
-                <span>Health</span>
+                <span>${_t('health_lbl')}</span>
               </div>
               <div class="bgw-bar"><div id="bgw-hbar" class="bgw-fill"></div></div>
             </div>
             <div>
               <div style="display:flex;justify-content:space-between;font-size:.6rem;color:#94a3b8;margin-bottom:2px">
-                <span>Growth</span>
+                <span>${_t('growth_lbl')}</span>
               </div>
               <div class="bgw-bar"><div id="bgw-gbar" class="bgw-fill" style="background:#3b82f6"></div></div>
             </div>
@@ -138,12 +140,12 @@
           <div id="bgw-svg" style="cursor:pointer;flex-shrink:0"></div>
           <div style="width:100%;display:grid;grid-template-columns:1fr 1fr;gap:5px">
             <div style="background:rgba(255,255,255,.06);border-radius:6px;padding:5px 7px">
-              <div style="font-size:.6rem;color:#94a3b8">Health</div>
+              <div style="font-size:.6rem;color:#94a3b8">${_t('health_lbl')}</div>
               <div id="bgw-hval" style="font-size:.88rem;font-weight:700"></div>
               <div class="bgw-bar" style="margin-top:3px"><div id="bgw-hbar" class="bgw-fill"></div></div>
             </div>
             <div style="background:rgba(255,255,255,.06);border-radius:6px;padding:5px 7px">
-              <div style="font-size:.6rem;color:#94a3b8">Growth</div>
+              <div style="font-size:.6rem;color:#94a3b8">${_t('growth_lbl')}</div>
               <div id="bgw-gval" style="font-size:.88rem;font-weight:700;color:#3b82f6"></div>
               <div class="bgw-bar" style="margin-top:3px"><div id="bgw-gbar" class="bgw-fill" style="background:#3b82f6"></div></div>
             </div>
@@ -159,21 +161,21 @@
           <div style="flex:1;display:flex;flex-direction:column;gap:7px;min-width:0">
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
               <div style="background:rgba(255,255,255,.06);border-radius:6px;padding:6px 8px">
-                <div style="font-size:.6rem;color:#94a3b8">Health</div>
+                <div style="font-size:.6rem;color:#94a3b8">${_t('health_lbl')}</div>
                 <div id="bgw-hval" style="font-size:1rem;font-weight:700"></div>
                 <div class="bgw-bar" style="margin-top:3px"><div id="bgw-hbar" class="bgw-fill"></div></div>
               </div>
               <div style="background:rgba(255,255,255,.06);border-radius:6px;padding:6px 8px">
-                <div style="font-size:.6rem;color:#94a3b8">Growth</div>
+                <div style="font-size:.6rem;color:#94a3b8">${_t('growth_lbl')}</div>
                 <div id="bgw-gval" style="font-size:1rem;font-weight:700;color:#3b82f6"></div>
                 <div class="bgw-bar" style="margin-top:3px"><div id="bgw-gbar" class="bgw-fill" style="background:#3b82f6"></div></div>
               </div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px;font-size:.7rem">
-              <div style="color:#94a3b8">CPU: <span id="bgw-cpu" style="color:#94a3b8"></span></div>
-              <div style="color:#94a3b8">RAM: <span id="bgw-ram" style="color:#94a3b8"></span></div>
-              <div style="color:#94a3b8">Disk: <span id="bgw-disk" style="color:#94a3b8"></span></div>
-              <div style="color:#94a3b8">Net: <span id="bgw-net" style="color:#94a3b8"></span></div>
+              <div style="color:#94a3b8">${_t('cpu')}: <span id="bgw-cpu" style="color:#94a3b8"></span></div>
+              <div style="color:#94a3b8">${_t('ram')}: <span id="bgw-ram" style="color:#94a3b8"></span></div>
+              <div style="color:#94a3b8">${_t('disk')}: <span id="bgw-disk" style="color:#94a3b8"></span></div>
+              <div style="color:#94a3b8">${_t('net')}: <span id="bgw-net" style="color:#94a3b8"></span></div>
             </div>
             <div id="bgw-boost" style="font-size:.68rem;color:#60a5fa;min-height:14px"></div>
           </div>
@@ -219,7 +221,7 @@
     // boost line
     const boostEl = container.querySelector('#bgw-boost');
     if (boostEl) {
-      boostEl.textContent = boosted ? `💧 Boost — ${boostH}h` : '';
+      boostEl.textContent = boosted ? `💧 ${_t('boost_active')} — ${boostH}${_t('per_hour')}` : '';
     }
 
     // L size extras
@@ -259,6 +261,13 @@
 
   if (window._bgwRegistered) return;
   window._bgwRegistered = true;
+
+  if (!window.SM_I18N) await new Promise(resolve => {
+    const el = document.createElement('script');
+    el.src = window.asset ? window.asset('/apps/server-monitor/i18n.js') : '/apps/server-monitor/i18n.js';
+    el.onload = el.onerror = resolve;
+    document.head.appendChild(el);
+  });
 
   let _lastData = null;
 
