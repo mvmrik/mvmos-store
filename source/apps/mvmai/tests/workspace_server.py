@@ -11,6 +11,7 @@ from test_agents import AgentTests, agent
 
 fixture=AgentTests();asyncio.run(fixture.asyncSetUp())
 app=FastAPI();root=Path(__file__).resolve().parents[1];calls=0
+fixture.desk.CLI_PROVIDERS=[{'id':'codex-cli','name':'Codex CLI','reasoning_efforts':['low','high']}]
 
 def call(name,args,cid):return {'id':cid,'type':'function','function':{'name':name,'arguments':json.dumps(args)}}
 
@@ -19,7 +20,10 @@ async def model(body,*args):
     calls+=1
     source="import json,sys\nd=json.load(sys.stdin)\np=d['params']['percent']\nprint(json.dumps({'summary':'Calculated result','columns':['Before','After'],'rows':[{'Before':100,'After':100*(1+p/100)}]}))"
     context=fixture.api._AGENT_CONTEXT.get()
-    assert 'workspace_present' in {s['function']['name'] for s in context['tools']}
+    tools_seen={s['function']['name'] for s in context['tools']}
+    if 'workspace_start_work' in tools_seen:
+        return JSONResponse({'message':{'role':'assistant','content':'I received your message.'}})
+    assert 'workspace_present' in tools_seen
     content='Project organized' if calls%2 else 'Selection received'
     tools=[call('workspace_overview',{'summary':'A general project workspace'},'overview'),
         call('workspace_remember',{'title':'Project notes','content':'Known facts and decisions','source':'Initial research'},'note'),
@@ -40,7 +44,9 @@ async def state():return {'model_calls':calls}
 @app.get('/pub/mvmai/me')
 async def me():return {'id':'a','is_admin':True,'agents':True,'bridge_premium':True,'provider':'fake','model':'model-a'}
 @app.get('/pub/mvmai/model-options')
-async def model_options():return {'provider':'fake','model':'model-a','label':'fake · model-a','cli_providers':[],'api_providers':[{'id':'fake','name':'fake'},{'id':'other','name':'other'}]}
+async def model_options():return {'provider':'fake','model':'model-a','label':'fake · model-a','cli_providers':[{'id':'codex-cli','name':'Codex CLI','model_choices':['model-c'],'reasoning_efforts':['low','high']}],'api_providers':[{'id':'fake','name':'fake'},{'id':'other','name':'other'}]}
+@app.get('/pub/mvmai/cli-usage')
+async def cli_usage():return {'five_hour':{'used_percent':18},'week':{'used_percent':47}}
 @app.post('/pub/mvmai/model-options/models')
 async def model_list(request:Request):return {'models':['model-a','model-b']}
 @app.post('/pub/mvmai/attach')

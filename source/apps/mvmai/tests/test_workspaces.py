@@ -19,6 +19,10 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
     async def ws(self,path='',body=None,method=None,token='admin'):
         return await self.request('workspaces'+path,body,method,token)
 
+    async def send_work(self, project, message):
+        return await agent.workspaces().submit_message(
+            self.api, agent, self.private(project), message, self.users['admin'], 'admin', '', None)
+
     async def settle(self):
         for _ in range(10):
             pending=list(agent.JOBS.values())
@@ -69,7 +73,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
             {'role':'assistant','tool_calls':[self.call('agent_save_item',{'title':'Inspect source','status':'completed','result':'Recorded unavailable source'},'step'),self.call('agent_finish',{'result':'Source failure documented'},'finish')]}
         ]
         with patch.object(agent,'web_read',read):
-            await self.ws('/'+project['id']+'/message',{'message':'Inspect the source'})
+            await self.send_work(project,'Inspect the source')
             await entered.wait()
             running=json.loads((await self.ws('/'+project['id'])).body)['workspace']['tasks'][0]
             record=running['trace'][-1]
@@ -94,7 +98,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.outputs[:]=[{'role':'assistant','tool_calls':[self.call('agent_run_command',{'command':'printf reviewed','reason':'Prepare a reviewed action'},'queue'),self.call('agent_save_item',{'title':'Record the request','status':'completed','result':'Exact action queued'},'record')]}]
         execute=AsyncMock()
         with patch.object(agent,'execute_command',execute):
-            await self.ws('/'+project['id']+'/message',{'message':'Prepare the action'});await self.settle()
+            await self.send_work(project,'Prepare the action');await self.settle()
         task=agent.workspaces().active(self.api,agent,self.private(project))
         queued=next(r for r in task['trace'] if r['kind']=='prepare')
         self.assertEqual(queued['status'],'awaiting_approval')
@@ -113,6 +117,26 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(task['result'],'Verified result')
         self.assertFalse(any(e['code']=='input_requested' for e in task['events']))
 
+    async def test_progress_message_is_saved_after_resuming_a_task(self):
+        project = await self.create_project()
+        task = project['tasks'][0]
+        progress = 'I checked the existing project files.'
+        self.outputs[:] = [{
+            'role': 'assistant',
+            'content': progress,
+            'tool_calls': [
+                self.call('agent_save_item', {'title': 'Inspect files', 'status': 'completed', 'result': progress}),
+                self.call('agent_finish', {'result': 'Inspection complete'}, 'finish'),
+            ],
+        }]
+        response = await self.ws('/' + project['id'] + '/task', {'id': task['id'], 'action': 'start'})
+        self.assertEqual(response.status_code, 200, response.body)
+        await self.settle()
+
+        project = json.loads((await self.ws('/' + project['id'])).body)['workspace']
+        self.assertEqual(project['tasks'][0]['status'], 'completed')
+        self.assertIn(progress, [message['content'] for message in project['messages']])
+
     async def test_text_only_provider_stops_with_explicit_diagnosis(self):
         project=await self.create_project([{'role':'assistant','content':'Working on it'}]*3)
         task=project['tasks'][0]
@@ -125,7 +149,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
         await self.ws('/'+project['id']+'/approval',{'level':'auto'})
         question='Publishing reaches everyone. Publish now or keep the draft? I recommend keeping the draft.'
         self.outputs[:]=[{'role':'assistant','tool_calls':[self.call('agent_wait',{'next_action':question})]}]
-        await self.ws('/'+project['id']+'/message',{'message':'Prepare the announcement'})
+        await self.send_work(project,'Prepare the announcement')
         await self.settle()
         current=agent.workspaces().active(self.api,agent,self.private(project))
         self.assertEqual(current['status'],'awaiting_user')
@@ -134,6 +158,47 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
         context=agent.workspaces().context(self.api,agent,current)
         self.assertIn('approval mode: auto',context)
         self.assertIn('major decision',context)
+
+    async def test_only_the_current_question_for_each_task_needs_an_answer(self):
+        project=await self.create_project([{'role':'assistant','tool_calls':[
+            self.call('agent_wait',{'next_action':'Choose the source.'},'first'),
+            self.call('agent_wait',{'next_action':'Choose the format.'},'second'),
+        ]}])
+        workspaces=agent.workspaces()
+        current=project['questions'][0]
+        self.assertEqual(len(project['questions']),1)
+        self.assertEqual(current['text'],'Choose the source.')
+
+        # Simulate a stale open card saved by an older version.
+        stored=self.private(project)
+        stored['questions'].insert(0,{**current,'id':'obsolete','text':'Which old source?'})
+        workspaces.save(self.api,stored)
+
+        independent=await workspaces.create_task(self.api,agent,stored,'Separate job',self.users['admin'],'admin','',None)
+        self.outputs[:]=[{'role':'assistant','tool_calls':[
+            self.call('agent_wait',{'next_action':'Choose the destination.'})]}]
+        agent.start(self.api,independent,'admin','',None)
+        await self.settle()
+        path='/'+project['id']
+        rejected=await self.ws(path+'/question',{'id':'obsolete','action':'reply','mode':'act','message':'Use A'})
+        self.assertEqual(rejected.status_code,400,rejected.body)
+        self.assertEqual(json.loads(rejected.body)['error'],'question_closed')
+
+        self.outputs[:]=[{'role':'assistant','tool_calls':[
+            self.call('agent_wait',{'next_action':'Now choose the format for A.'})]}]
+        reply=await self.ws(path+'/question',{'id':current['id'],'action':'reply','mode':'act','message':'Use source A'})
+        self.assertEqual(reply.status_code,200,reply.body)
+        await self.settle()
+        updated=json.loads((await self.ws(path)).body)['workspace']
+        opened={question['text']:question for question in updated['questions'] if question['status']=='open'}
+        self.assertEqual(set(opened),{'Now choose the format for A.','Choose the destination.'})
+        self.assertTrue(all(not question['unread'] and not question['waiting']
+                            for question in updated['questions'] if question['status']=='resolved'))
+        closed=await self.ws(path+'/question',{'id':opened['Now choose the format for A.']['id'],'action':'close'})
+        self.assertEqual(closed.status_code,200,closed.body)
+        updated=json.loads(closed.body)['workspace']
+        self.assertEqual([q['text'] for q in updated['questions'] if q['status']=='open'],['Choose the destination.'])
+        self.assertEqual(next(t for t in updated['tasks'] if t['id']==current['task_id'])['status'],'paused')
 
     async def test_agent_builds_knowledge_views_and_continues_one_conversation(self):
         calls=[self.call('workspace_overview',{'summary':'A verified project overview'},'overview'),
@@ -216,30 +281,104 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
     async def test_model_can_request_same_tool_and_cannot_activate_it(self):
         project=await self.create_project();tool=await self.create_tool(project);await self.activate(project,tool)
         self.outputs[:]=[{'role':'assistant','tool_calls':[self.call('workspace_request_tool',{'tool_id':tool['id'],'phase':'preview','params':{'percent':12}},'request')]}]
-        response=await self.ws('/'+project['id']+'/message',{'message':'Use the saved calculation'})
-        self.assertEqual(response.status_code,200,response.body);await self.settle()
+        await self.send_work(project,'Use the saved calculation');await self.settle()
         p=json.loads((await self.ws('/'+project['id'])).body)['workspace']
         self.assertEqual(p['tasks'][0]['pending'][0]['name'],'workspace_tool')
         self.assertEqual(p['tasks'][0]['status'],'awaiting_approval')
         names=[t['function']['name'] for t in agent.workspaces().model_tools()]
         self.assertNotIn('workspace_activate',names)
 
-    async def test_new_messages_queue_while_agent_is_working(self):
-        entered=asyncio.Event();release=asyncio.Event();count=0
-        async def slow(body,*args):
-            nonlocal count
-            count+=1
-            if count==1:entered.set();await release.wait()
-            return __import__('fastapi.responses',fromlist=['JSONResponse']).JSONResponse({'message':{'role':'assistant','content':'Reply '+str(count),'tool_calls':[self.call('agent_wait',{'next_action':'Which source should I use?'})]}})
-        self.api._chat=slow
-        response=await self.ws('',{'description':'A generic project','lang':'en'});project=json.loads(response.body)['workspace']
-        await entered.wait()
-        response=await self.ws('/'+project['id']+'/message',{'message':'Also organize this'})
-        self.assertEqual(json.loads(response.body)['workspace']['queued'],1)
-        release.set();await self.settle()
+    async def test_chat_answers_and_starts_independent_work_while_worker_is_busy(self):
+        entered=asyncio.Event()
+        release=asyncio.Event()
+        answered=asyncio.Event()
+        from fastapi.responses import JSONResponse
+
+        async def model(body,*args):
+            context=self.api._AGENT_CONTEXT.get()
+            tools={tool['function']['name'] for tool in context['tools']}
+            latest=body.messages[-1]
+            if 'workspace_start_work' not in tools:
+                if latest['content']=='Initial work':
+                    entered.set();await release.wait()
+                return JSONResponse({'message':{'role':'assistant','tool_calls':[
+                    self.call('agent_save_item',{'title':'Run verification','status':'completed','result':'Passed'}),
+                    self.call('agent_finish',{'result':'Verified'},'done')]}})
+            self.assertFalse(context['full_access'])
+            self.assertNotIn('agent_run_command',tools)
+            if latest['role']=='tool':
+                return JSONResponse({'message':{'role':'assistant','content':'I started the other job.'}})
+            if latest['content']=='What is happening?':
+                answered.set()
+                return JSONResponse({'message':{'role':'assistant','content':'The first job is in progress.'}})
+            return JSONResponse({'message':{'role':'assistant','tool_calls':[
+                self.call('workspace_start_work',{'brief':'Separate work'},'delegate')]}})
+
+        self.api._chat=model
+        response=await self.ws('',{'description':'Initial work','lang':'en'})
+        project=json.loads(response.body)['workspace']
+        try:
+            await asyncio.wait_for(entered.wait(),3)
+            response=await self.ws('/'+project['id']+'/message',{'message':'What is happening?'})
+            self.assertEqual(response.status_code,200,response.body)
+            await asyncio.wait_for(answered.wait(),3)
+            await self.ws('/'+project['id']+'/message',{'message':'Do the separate work too'})
+            for _ in range(100):
+                refreshed=json.loads((await self.ws('/'+project['id'])).body)['workspace']
+                if (any(m['content']=='I started the other job.' for m in refreshed['messages'])
+                        and any(t['title']=='Separate work' and t['status']=='completed' for t in refreshed['tasks'])):break
+                await asyncio.sleep(.01)
+            self.assertIn('The first job is in progress.',[m['content'] for m in refreshed['messages']])
+            self.assertIn('I started the other job.',[m['content'] for m in refreshed['messages']])
+            self.assertEqual({task['title']:task['status'] for task in refreshed['tasks']},
+                             {'Initial work':'running','Separate work':'completed'})
+            self.assertEqual(refreshed['queued'],0)
+        finally:
+            release.set()
+            await self.settle()
+
+    async def test_chat_answers_while_action_awaits_approval(self):
+        project=await self.create_project([{'role':'assistant','tool_calls':[
+            self.call('agent_run_command',{'command':'pwd','reason':'Find project directory'})]}])
+        task=project['tasks'][0]
+        self.assertEqual(task['status'],'awaiting_approval')
+        self.outputs[:]=[{'role':'assistant','content':'I am waiting for your approval to inspect the directory.'}]
+        response=await self.ws('/'+project['id']+'/message',{'message':'What is blocking you?'})
+        self.assertEqual(response.status_code,200,response.body)
+        await self.settle()
         project=json.loads((await self.ws('/'+project['id'])).body)['workspace']
-        self.assertEqual(project['queued'],0);self.assertEqual(count,2)
-        self.assertEqual([m['content'] for m in project['messages'] if m['role']=='user'],['A generic project','Also organize this'])
+        self.assertEqual(project['messages'][-1]['content'],'I am waiting for your approval to inspect the directory.')
+        self.assertEqual(project['tasks'][0]['pending'],task['pending'])
+
+    async def test_chat_renews_a_worker_without_rotating_the_visible_conversation(self):
+        project=await self.create_project()
+        workspaces=agent.workspaces()
+        task=workspaces.active(self.api,agent,self.private(project))
+        from fastapi.responses import JSONResponse
+
+        async def model(body,*args):
+            context=self.api._AGENT_CONTEXT.get()
+            tools={tool['function']['name'] for tool in context['tools']}
+            if 'workspace_continue_work' not in tools:
+                self.assertIn('execution checkpoint',body.messages[0]['content'])
+                self.assertEqual(body.messages[-1]['content'],'Check the new source.')
+                return JSONResponse({'message':{'role':'assistant','tool_calls':[
+                    self.call('agent_wait',{'next_action':'The source needs a decision.'})]}})
+            if body.messages[-1]['role']=='tool':
+                self.assertTrue(json.loads(body.messages[-1]['content'])['session_renewed'])
+                return JSONResponse({'message':{'role':'assistant','content':'I sent the new source to the same job.'}})
+            return JSONResponse({'message':{'role':'assistant','tool_calls':[
+                self.call('workspace_continue_work',{'id':task['id'],'instructions':'Check the new source.','renew':True})]}})
+
+        self.api._chat=model
+        await self.ws('/'+project['id']+'/message',{'message':'Continue with the new source instead.'})
+        await self.settle()
+        updated=agent.load(self.api,task['id'],'a')
+        self.assertNotEqual(updated['session_id'],task['session_id'])
+        self.assertEqual(updated['previous_session_ids'],[task['session_id']])
+        project=json.loads((await self.ws('/'+project['id'])).body)['workspace']
+        self.assertEqual(len(project['tasks']),1)
+        self.assertIn('I sent the new source to the same job.',[m['content'] for m in project['messages']])
 
     async def test_long_internal_context_rotates_without_new_visible_chat(self):
         project=await self.create_project();w=agent.workspaces();private=self.private(project);task=w.active(self.api,agent,private)
@@ -251,7 +390,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_model_is_shown_and_change_continues_unfinished_task_in_new_session(self):
         project=await self.create_project()
-        self.assertEqual(project['model_info'],{'provider':'fake','model':'model-a','label':'fake · model-a'})
+        self.assertEqual(project['model_info'],{'provider':'fake','model':'model-a','label':'fake · model-a','reasoning_effort':''})
         w=agent.workspaces();private=self.private(project);task=w.active(self.api,agent,private);old=task['session_id']
         response=await self.ws('/'+project['id']+'/model',{'provider':'fake','model':'model-a'})
         self.assertTrue(json.loads(response.body).get('unchanged'));self.assertEqual(w.active(self.api,agent,private)['session_id'],old)
@@ -267,8 +406,29 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
         # A new task on this project uses the chosen model.
         self.outputs[:]=[{'role':'assistant','content':'ok','tool_calls':[self.call('agent_wait',{'next_action':'ok'})]}]
         task['status']='completed';agent.save(self.api,task)
-        response=await self.ws('/'+project['id']+'/message',{'message':'Next'});await self.settle()
+        await self.send_work(project,'Next');await self.settle()
         newest=w.tasks(self.api,agent,w.load(self.api,project['id'],'a'))[0];self.assertEqual((newest['provider'],newest['model']),('other','model-b'))
+
+    async def test_reasoning_effort_pins_both_sessions_and_survives_renewal(self):
+        self.desk.CLI_PROVIDERS=[{'id':'codex-cli','reasoning_efforts':['low','high']}]
+        self.outputs[:]=[{'role':'assistant','tool_calls':[self.call('agent_wait',{'next_action':'One question'})]}]
+        response=await self.ws('',{'description':'A project','provider':'codex-cli','model':'model-a','reasoning_effort':'low'})
+        self.assertEqual(response.status_code,200,response.body)
+        project=json.loads(response.body)['workspace'];await self.settle()
+        self.assertEqual(project['model_info']['reasoning_effort'],'low')
+        self.outputs[:]=[{'role':'assistant','content':'A useful answer.'}]
+        await self.ws('/'+project['id']+'/message',{'message':'A question'});await self.settle()
+        result=await self.ws('/'+project['id']+'/model',{'provider':'codex-cli','model':'model-a','reasoning_effort':'high'})
+        self.assertEqual(result.status_code,200,result.body)
+        self.assertEqual(json.loads(result.body)['workspace']['model_info']['reasoning_effort'],'high')
+        workspaces=agent.workspaces()
+        current=workspaces.tasks(self.api,agent,self.private(project),include_chat=True)
+        self.assertEqual(len(current),2)
+        with self.api._sdb() as conn:
+            for task in current:
+                self.assertEqual(conn.execute('SELECT reasoning_effort FROM pub_sessions WHERE id=?',(task['session_id'],)).fetchone()[0],'high')
+        rejected=await self.ws('/'+project['id']+'/model',{'provider':'codex-cli','model':'model-a','reasoning_effort':'unsupported'})
+        self.assertEqual(rejected.status_code,400)
 
     async def test_model_cannot_change_while_working_and_status_shows_activity(self):
         entered=asyncio.Event();release=asyncio.Event();seen={}
@@ -289,13 +449,13 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
         project=await self.create_project();w=agent.workspaces();private=self.private(project);task=w.active(self.api,agent,private)
         first=task['session_id'];self.assertEqual(task['status'],'awaiting_user')
         self.outputs[:]=[{'role':'assistant','content':'Second answer','tool_calls':[self.call('agent_wait',{'next_action':'Second answer'})]}]
-        await self.ws('/'+project['id']+'/message',{'message':'Soon after'});await self.settle()
+        await self.send_work(project,'Soon after');await self.settle()
         task=w.active(self.api,agent,w.load(self.api,project['id'],'a'));self.assertEqual(task['session_id'],first)
         # After the provider cache has expired the same task continues in a new session with a short checkpoint.
         task['updated_at']=int(time.time())-3*3600;agent.save(self.api,task);task['updated_at']=int(time.time())-3*3600
         with self.api._sdb() as c:c.execute('UPDATE agent_tasks SET data=? WHERE id=?',(json.dumps(task),task['id']))
         self.outputs[:]=[{'role':'assistant','content':'Third answer','tool_calls':[self.call('agent_wait',{'next_action':'Third answer'})]}]
-        await self.ws('/'+project['id']+'/message',{'message':'Two days later'});await self.settle()
+        await self.send_work(project,'Two days later');await self.settle()
         task=w.active(self.api,agent,w.load(self.api,project['id'],'a'))
         self.assertNotEqual(task['session_id'],first);self.assertEqual(task['previous_session_ids'],[first])
         self.assertEqual(task['messages'][0]['role'],'user');self.assertIn('execution checkpoint',task['messages'][0]['content'])
@@ -416,7 +576,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
         async def state():return json.loads((await self.ws('/'+project['id'])).body)['workspace']['tasks'][0]['status']
         async def ask(command):
             self.outputs[:]=[{'role':'assistant','tool_calls':[self.call('agent_run_command',{'command':command,'reason':'Check '+command})]},{'role':'assistant','content':'Done.','tool_calls':[self.call('agent_wait',{'next_action':'Done.'})]}]
-            response=await self.ws('/'+project['id']+'/message',{'message':'Please run '+command});self.assertEqual(response.status_code,200,response.body);await self.settle()
+            await self.send_work(project,'Please run '+command);await self.settle()
         with patch.object(agent,'execute_command',execute):
             await ask('ls /tmp');self.assertEqual((execute.call_count,await state()),(0,'awaiting_approval'))
             # Raising the level releases the waiting read-only command.
@@ -496,7 +656,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
             {'role':'assistant','tool_calls':[self.call('agent_save_item',{'title':'Step','status':'completed','result':'done'},'item')]},
             {'role':'assistant','tool_calls':[self.call('agent_wait',{'next_action':'Done'},'done')]},
         ]
-        await self.ws('/'+project['id']+'/message',{'message':'Do the task'})
+        await self.send_work(project,'Do the task')
         await self.settle()
         self.assertGreaterEqual(len(seen),2)
         self.assertTrue(all(x['full_access'] for x in seen))

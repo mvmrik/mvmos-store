@@ -2237,6 +2237,10 @@ async def _run_cli_chat(
                 kind = event.get("type")
                 if kind == "thread.started":
                     codex_thread = event.get("thread_id") or ""
+                elif kind == "turn.completed" and isinstance(event.get("usage"), dict):
+                    turn = CHAT_TURN.get()
+                    if turn and turn.get("agent_usage"):
+                        turn["usage"] = {key: event["usage"].get(key) for key in ("input_tokens", "cached_input_tokens", "output_tokens")}
                 elif kind == "item.completed" and (event.get("item") or {}).get("type") == "agent_message":
                     answer = event["item"].get("text") or ""
                 elif kind in ("error", "turn.failed"):
@@ -2273,6 +2277,10 @@ async def _run_cli_chat(
             if result is not None and result.get("is_error") and proc.returncode != 0 and not (result.get("result") or "").strip():
                 return JSONResponse({"error": proc.stderr.strip() or f"exit code {proc.returncode}"}, status_code=502)
             content = ((result or {}).get("result") or "").strip()
+            turn = CHAT_TURN.get()
+            token_usage = (result or {}).get("usage")
+            if turn and turn.get("agent_usage") and isinstance(token_usage, dict):
+                turn["usage"] = {key: token_usage.get(key) for key in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
             usage = (result or {}).get("modelUsage") or {}
             if not model_used and usage:
                 model_used = max(usage, key=lambda name: (usage[name] or {}).get("costUSD") or 0)

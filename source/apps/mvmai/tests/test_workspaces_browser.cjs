@@ -9,12 +9,14 @@ if(!fs.existsSync(path.join(root,'apps/mvmai/premium/workspaces.py'))){console.l
   try{
     let ready=false;for(let i=0;i<80;i++){try{if((await fetch(base)).ok){ready=true;break;}}catch(_){}await new Promise(r=>setTimeout(r,100));}
     assert(ready,logs);
-    browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+    browser=await chromium.launch({headless:true,executablePath:process.env.MVMAI_CHROMIUM,args:['--no-sandbox']});
     for(const width of [1280,390]){
       const p=await browser.newPage({viewport:{width,height:900}});const errors=[];p.on('pageerror',e=>errors.push(e.message));
       await p.goto(base);await p.evaluate(()=>{localStorage.setItem('apphub_token','admin');window.asset=x=>x;window.mvmOS={lang:'en',premiumStatus:'premium',premiumGate:()=>{}};window.t=k=>window._i18n?.[k]||k;});
       for(const file of ['i18n.js','mvmai-widget.js'])await p.addScriptTag({content:fs.readFileSync(path.join(root,'apps/mvmai/public',file),'utf8')});
       await p.evaluate(()=>window.handle=MvmaiWidget.mount(document.querySelector('#root'),{isDesktopApp:true}));
+      await p.locator('.mvmai-new-chat').click();
+      await p.locator('.mvmai-model-confirm').click();
       await p.locator('.mvmai-input').fill('Keep my ordinary chat draft');await p.locator('.mva-agent-mode').click();
       await p.locator('.mws').waitFor();await p.locator('.mws-side [data-action=new]').click();
       await p.locator('.mws-dialog [name=name]').fill('General project '+width);
@@ -32,6 +34,17 @@ if(!fs.existsSync(path.join(root,'apps/mvmai/premium/workspaces.py'))){console.l
       assert((await p.locator('.mws-messages').innerText()).includes('other · model-b'));
       const wid=await p.locator('.mws-side [aria-selected=true]').getAttribute('data-project');
       const direct=async(url,body,token='admin')=>p.evaluate(async({url,body,token})=>{const r=await fetch(url,{method:body?'POST':'GET',headers:{'X-Pub-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()};},{url,body,token});
+      await p.locator('.mws-model').click();
+      await p.locator('.mws-dialog [name=provider]').selectOption('codex-cli');
+      await p.locator('.mws-dialog [name=model]:not([disabled])').selectOption('model-c');
+      await p.locator('.mws-dialog [name=reasoning_effort]').selectOption('high');
+      await p.locator('.mws-dialog [type=submit]').click();
+      await p.locator('.mws-usage progress').first().waitFor();
+      assert.deepEqual(await p.locator('.mws-usage progress').evaluateAll(bars=>bars.map(b=>b.value)),[18,47]);
+      await p.locator('.mws-model').click();
+      await p.locator('.mws-dialog [name=reasoning_effort]').waitFor();
+      assert.equal(await p.locator('.mws-dialog [name=reasoning_effort]').inputValue(),'high');
+      await p.locator('.mws-dialog [data-action=close]').click();
       const before=(await direct('/pub/mvmai/agents/workspaces/'+wid)).data.workspace;
       assert(before.knowledge.length>0);assert(before.views.length>0);assert(before.tools.length>0);
       assert.equal((await direct('/pub/mvmai/agents/workspaces/'+wid,undefined,'other')).status,404);
@@ -109,6 +122,10 @@ if(!fs.existsSync(path.join(root,'apps/mvmai/premium/workspaces.py'))){console.l
             next_action:'Publish to all subscribers? <img src=x onerror=alert(1)> I recommend saving a draft.',result:'Latest verified result',items:[],events:[],pending:[],rounds:1,max_rounds:30,
             activity:{kind:'read',detail:'Reviewing sources',since:Date.now()/1000}},
             {id:'older',title:'Old request',status:'completed',result:'Obsolete result',items:[],events:[],pending:[]}];
+          data.workspace.questions=[
+            {id:'active-question',task_id:'latest',text:'Publish to all subscribers?',status:phase==='question'?'open':'resolved',unread:false,waiting:false,thread:[]},
+            {id:'old-question',task_id:'older',text:'An obsolete question.',status:'resolved',unread:false,waiting:false,thread:[]}
+          ];
           data.workspace.messages.push({id:999,role:'assistant',content:'**Verified** result\n```text\n<img src=x onerror=alert(1)>\n```\n[Source](https://example.com)'});
           await route.fulfill({response:res,json:data});
         });
@@ -126,7 +143,17 @@ if(!fs.existsSync(path.join(root,'apps/mvmai/premium/workspaces.py'))){console.l
         assert((await p.locator('.mws-message pre code').innerText()).includes('<img'));
         await p.locator('[data-graph-node=user]').click();await p.locator('.mws-inspector-question',{hasText:'Publish to all subscribers?'}).waitFor();
         await p.locator('.mws-inspector [data-action=reply]').click();assert(await input.evaluate(el=>el===document.activeElement));
-        phase='done';await p.locator('[data-graph-node=result].completed').waitFor({timeout:6000});await p.locator('[data-graph-node=result]').click();await p.locator('.mws-inspector-body',{hasText:'Latest verified result'}).waitFor();await p.keyboard.press('Escape');
+        await p.locator('[data-tab=questions]').click();
+        const questionTab=p.locator('[data-tab=questions]');
+        assert.match(await questionTab.innerText(),/\(1\)/);
+        assert.equal(await p.locator('.mws-question').first().getAttribute('data-key'),'q:active-question');
+        assert.equal(await p.locator('.mws-question form').count(),1);
+        assert.match(await p.locator('.mws-question').first().locator('h3').innerText(),/Latest request/);
+        phase='done';
+        await p.waitForFunction(()=>!document.querySelector('[data-tab=questions]').classList.contains('mws-needs-action'));
+        assert.equal(await p.locator('.mws-question form').count(),0);
+        await p.locator('[data-tab=live]').click();
+        await p.locator('[data-graph-node=result].completed').waitFor({timeout:6000});await p.locator('[data-graph-node=result]').click();await p.locator('.mws-inspector-body',{hasText:'Latest verified result'}).waitFor();await p.keyboard.press('Escape');
         assert(!(await p.locator('.mws-dashboard').innerText()).includes('Obsolete result'));
         await p.unroute(new RegExp('/agents/workspaces/'+wid+'$'));
       }

@@ -2467,6 +2467,12 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
 
     try:
         data = r.json()
+        if agent_context and isinstance(data.get("usage"), dict):
+            usage = data["usage"]
+            details = usage.get("prompt_tokens_details")
+            agent_context["usage"] = {"input_tokens": usage.get("prompt_tokens"),
+                                      "output_tokens": usage.get("completion_tokens"),
+                                      "cached_input_tokens": details.get("cached_tokens") if isinstance(details, dict) else None}
         msg = data["choices"][0]["message"]
         msg["content"] = _safe_download_content(me["id"], msg.get("content"))
     except Exception:
@@ -2481,7 +2487,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         me["id"], body.session_id, body.messages, msg, project_id, meta=pin, new_id=chat_id)
     if not body.no_persist and sid is None:
         return JSONResponse({"error": "archived"}, status_code=409)
-    if sid:
+    if sid and not agent_context:
         _queue_session_title(sid, me["id"], x_mvmai_surface, os_session, body.lang)
     return _chat_reply(desk, is_admin, sid, msg, pin, "")
 

@@ -361,14 +361,16 @@
       .mvmai-widget{height:100%;width:100%;display:flex;flex-direction:column;background:var(--pub-bg,#1e1e2e);
         color:var(--pub-fg,#cdd6f4);font-family:system-ui,sans-serif;overflow:hidden;position:relative}
       .mvmai-chat-col{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-      /* Desktop mvmOS window: persistent side-by-side sidebar, never an off-canvas
-         overlay — unlike the public page, which stays a mobile-style slide-over. */
       .mvmai-widget.mvmai-desktop{flex-direction:row;--pub-accent:var(--accent,#89b4fa);--pub-on-accent:var(--on-accent,#1e1e2e)}
-      .mvmai-widget.mvmai-desktop .mvmai-sidebar-backdrop{display:none}
-      .mvmai-widget.mvmai-desktop .mvmai-hist-btn{display:none}
-      .mvmai-widget.mvmai-desktop .mvmai-sidebar{
-        position:relative!important;top:auto;left:auto;bottom:auto;width:240px;max-width:240px;
-        transform:none!important;box-shadow:none;border-right:1px solid var(--pub-border,#45475a)}
+      .mvmai-widget.mvmai-native-sidebar :is(.mvmai-sidebar-backdrop,.mvmai-hist-btn){display:none}
+      .window:has(.mvmai-widget.mvmai-agent-active) .as-mobile-menu-btn{display:none!important}
+      @media(min-width:768px){
+        .window:has(.mvmai-native-sidebar) .as-mobile-menu-btn{display:none!important}
+        .mvmai-widget.mvmai-desktop :is(.mvmai-sidebar-backdrop,.mvmai-hist-btn){display:none}
+        .mvmai-widget.mvmai-desktop .mvmai-sidebar{
+          position:relative;top:auto;left:auto;bottom:auto;width:240px;max-width:240px;
+          transform:none;box-shadow:none}
+      }
       .mvmai-login,.mvmai-error{display:flex;align-items:center;justify-content:center;height:100%;
         color:var(--pub-fg2,#a6adc8);text-align:center;padding:1.25rem}
       .mvmai-header{display:flex;align-items:center;gap:.6rem;padding:.75rem .9rem;flex-shrink:0;
@@ -688,11 +690,12 @@
       .mvmai-sidebar-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.4);z-index:4;
         opacity:0;pointer-events:none;transition:opacity .18s ease}
       .mvmai-sidebar-backdrop.open{opacity:1;pointer-events:auto}
-      .mvmai-sidebar{position:absolute;top:0;left:0;bottom:0;width:80%;max-width:280px;
+      .mvmai-sidebar{
         background:var(--pub-surface1,#181825);border-right:1px solid var(--pub-border,#45475a);
-        transform:translateX(-100%);transition:transform .18s ease;z-index:5;display:flex;flex-direction:column;
-        overflow:hidden}
-      .mvmai-sidebar.open{transform:translateX(0)}
+        display:flex;flex-direction:column;flex-shrink:0;padding:0;gap:0;overflow:hidden}
+      .mvmai-sidebar:not(.as-sidebar){position:absolute;top:0;left:0;bottom:0;width:80%;max-width:280px;
+        transform:translateX(-100%);transition:transform .18s ease;z-index:5}
+      .mvmai-sidebar:not(.as-sidebar).open{transform:translateX(0)}
       .mvmai-sidebar-head{padding:.7rem;border-bottom:1px solid var(--pub-border,#45475a);flex-shrink:0;
         display:flex;align-items:center;gap:.5rem}
       .mvmai-new-chat{flex:1;min-width:0;padding:.5rem;border:1px solid var(--pub-border,#45475a);border-radius:.5rem;
@@ -933,6 +936,7 @@
     var agentMode = false;
     var agentModeSync = function () {};
     var sessionMenuCleanup = null;
+    var mobileSidebarCleanup = null;
     var openChatCleanup = null;
     var reviewCleanups = new Set();
 
@@ -1021,15 +1025,16 @@
     }
 
     function renderShell() {
+      var desktopBody = isDesktop && window.mvmOS?.initMobileSidebar && root.closest('.window-body');
       var priceHint = '';
       if (me.credit_price) {
         priceHint = '<div class="mvmai-price">' + esc(t('mvmai_pub_price_hint', {
           price: me.credit_price, balance: me.credit_balance
         })) + '</div>';
       }
-      root.innerHTML = `<div class="mvmai-widget${isDesktop ? ' mvmai-desktop' : ''}">
+      root.innerHTML = `<div class="mvmai-widget${isDesktop ? ' mvmai-desktop' : ''}${desktopBody ? ' mvmai-native-sidebar' : ''}">
         <div class="mvmai-sidebar-backdrop"></div>
-        <div class="mvmai-sidebar">
+        <div class="mvmai-sidebar${desktopBody ? ' as-sidebar' : ''}">
           <div class="mvmai-sidebar-head">
             <button class="mvmai-new-chat">+ ${esc(t('mvmai_pub_new_chat'))}</button>
             ${me.is_admin ? `<div class="mvmai-exec-wrap">
@@ -1112,6 +1117,8 @@
       root.prepend(modes); root.appendChild(agentsRoot);
       function setAgentMode(value) {
         agentMode = value;
+        if (value) closeSidebar();
+        chatShell.classList.toggle('mvmai-agent-active', value);
         chatShell.style.display = value ? 'none' : '';
         agentsRoot.style.display = value ? '' : 'none';
         modes.querySelector('.mva-chat-mode').setAttribute('aria-pressed', String(!value));
@@ -1366,6 +1373,7 @@
       function updateUsage(force) {
         var provider = currentUsageProvider();
         var model = provider === 'gemini-cli' ? currentUsageModel() : '';
+        if (agentMode) return;
         if (!me.is_admin || archivedSession || !['claude-cli', 'codex-cli', 'gemini-cli'].includes(provider) || projectStartState()) {
           usageProvider = null; usageModel = null; usageData = null; usageRequest++;
           return;
@@ -1492,6 +1500,8 @@
           me = freshMe;
           agentModeSync();
           refreshComposer();
+        }, function () {
+          // Keep the last metadata until a later refresh succeeds.
         });
       }
 
@@ -3144,7 +3154,30 @@
       function scrollDown() { listEl.scrollTop = listEl.scrollHeight; }
 
       function openSidebar() { sidebarEl.classList.add('open'); backdropEl.classList.add('open'); }
-      function closeSidebar() { closeSessionMenu(); closeSessionActions(); sidebarEl.classList.remove('open'); backdropEl.classList.remove('open'); }
+      function closeSidebar() {
+        closeSessionMenu();
+        closeSessionActions();
+        sidebarEl.classList.remove('open', 'mobile-open');
+        backdropEl.classList.remove('open');
+        if (desktopBody) chatShell.querySelector('.as-sidebar-overlay')?.remove();
+      }
+      if (desktopBody) {
+        var mobileSidebarQuery = window.matchMedia('(max-width: 767px)');
+        var sidebarInitialized = false;
+        function syncDesktopSidebar() {
+          if (!mobileSidebarQuery.matches) {
+            if (sidebarInitialized) closeSidebar();
+            return;
+          }
+          if (!sidebarInitialized) {
+            window.mvmOS.initMobileSidebar(desktopBody);
+            sidebarInitialized = true;
+          }
+        }
+        syncDesktopSidebar();
+        mobileSidebarQuery.addEventListener('change', syncDesktopSidebar);
+        mobileSidebarCleanup = function () { mobileSidebarQuery.removeEventListener('change', syncDesktopSidebar); };
+      }
       histBtn.onclick = function () { openSidebar(); refreshSessionList(); };
       backdropEl.onclick = closeSidebar;
       archiveLinkEl.onclick = function () {
@@ -5425,6 +5458,7 @@
     return { destroy: function () {
       clearInterval(projectPoll); clearInterval(providerPoll); clearInterval(usagePoll); clearInterval(browserPoll); clearTimeout(titleRefreshTimer);
       if (sessionMenuCleanup) sessionMenuCleanup();
+      if (mobileSidebarCleanup) mobileSidebarCleanup();
       if (openChatCleanup) openChatCleanup();
       reviewCleanups.forEach(function (cleanup) { cleanup(); });
       if (isDesktop) window.removeEventListener('settings-changed', refreshMessageTimes);

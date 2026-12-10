@@ -50,7 +50,7 @@ class LockTests(unittest.IsolatedAsyncioTestCase):
     async def test_next_turn_waits_until_maintenance_finishes(self):
         entered, release, order = asyncio.Event(), asyncio.Event(), []
 
-        async def run(body, *args):
+        async def run(body, *args, **kwargs):
             order.append(body.name)
             if body.compact_last is not None:
                 entered.set()
