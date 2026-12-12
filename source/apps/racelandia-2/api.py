@@ -93,7 +93,7 @@ def garage(user) -> dict:
         "hours": data.HOURS, "hour": data.default_hour(),
         "laps": {"min": data.MIN_LAPS, "max": data.MAX_LAPS},
         "games": list(data.GAMES.keys()),
-        "training_levels": data.training_levels(d["skills"]) if d["has_driver"] else {}, "training_refs": data.training_references(d["skills"]) if d["has_driver"] else {},
+        "training_levels": data.training_levels(data.training_rules.reach(d)) if d["has_driver"] else {}, "training_refs": data.training_references(data.training_rules.reach(d)) if d["has_driver"] else {},
         "training_hall": data.training_hall(user["id"]),
         "skills": data.SKILLS,
     }
@@ -225,7 +225,7 @@ async def train_start(request: Request):
     if err:
         return JSONResponse({"error": err}, status_code=400)
     session = data.training_session(user["id"], tid)
-    return JSONResponse({"settings": data.crew_training.settings(session["difficulty"]) if session["subject"] and session["mechanic"] != "staff" else None, "training_hall": data.training_hall(user["id"]), "crew": data.public_crew(data.get_driver(user["id"])), "specialists": data.public_specialists(data.get_driver(user["id"])), "tid": tid, "difficulty": session["difficulty"], "training_refs": data.training_references(data.get_driver(user["id"])["skills"]) if not session["subject"] else None,
+    return JSONResponse({"settings": data.crew_training.settings(session["difficulty"]) if session["subject"] and session["mechanic"] != "staff" else None, "training_hall": data.training_hall(user["id"]), "crew": data.public_crew(data.get_driver(user["id"])), "specialists": data.public_specialists(data.get_driver(user["id"])), "tid": tid, "difficulty": session["difficulty"], "training_refs": data.training_references(data.training_rules.reach(data.get_driver(user["id"]))) if not session["subject"] else None,
                          "driver": data.public_driver(data.get_driver(user["id"]))})
 
 
@@ -239,7 +239,7 @@ async def train_finish(request: Request):
     if err:
         return JSONResponse({"error": err}, status_code=400)
     d = data.get_driver(user["id"])
-    return JSONResponse({**res, "training_hall": data.training_hall(user["id"]), "driver": data.public_driver(d), "training_levels": data.training_levels(d["skills"]) if d["has_driver"] else {}, "training_refs": data.training_references(d["skills"]) if d["has_driver"] else {},
+    return JSONResponse({**res, "training_hall": data.training_hall(user["id"]), "driver": data.public_driver(d), "training_levels": data.training_levels(data.training_rules.reach(d)) if d["has_driver"] else {}, "training_refs": data.training_references(data.training_rules.reach(d)) if d["has_driver"] else {},
                          "crew": data.public_crew(d), "specialists": data.public_specialists(d)})
 
 
@@ -361,7 +361,7 @@ async def academy_action(action: str, request: Request):
     user = _user(request)
     if not user:
         return JSONResponse({"error": "signin"}, status_code=401)
-    if action not in ("sign", "graduate"):
+    if action not in ("sign", "graduate", "release"):
         return JSONResponse({"error": "action"}, status_code=404)
     body = await _body(request)
     return _answer(user, data.academy_action(user["id"], user.get("language", "en"),
@@ -580,6 +580,15 @@ def finances(request: Request, before: int = None, category: str = None):
     user=_user(request)
     if not user:return JSONResponse({"error":"signin"},status_code=401)
     return JSONResponse(data.finance_state(user['id'],before,category))
+
+
+@router.post("/finances/loan/{action}")
+async def finance_loan(action: str, request: Request):
+    user = _user(request)
+    if not user:
+        return JSONResponse({"error": "signin"}, status_code=401)
+    result = await run_in_threadpool(data.loan_action, user["id"], action, await _body(request))
+    return JSONResponse(result, status_code=400 if "error" in result else 200)
 
 
 @router.post("/sponsors/sign")

@@ -168,7 +168,8 @@ def train(pilot, entry, timed_laps, race_laps, wear, ref, mistakes, coach, engin
     for key, before in pilot['skills'].items():
         measured = metrics[key] if timed_laps else -.55
         performance = min(1.0, max(-1.0, measured - .14 * mistakes + .30 * (covered - 1)))
-        after = round(engine.capped(before, performance + coach, 25, max(before, pilot['potential'][key])), 3)
+        # Juniors learn straight from racing; nothing but 100 limits a skill (no hidden talent ceiling).
+        after = round(engine.capped(before, performance + coach, 25), 3)
         if after != before:
             pilot['skills'][key] = after
             gains[key] = round(after - before, 3)

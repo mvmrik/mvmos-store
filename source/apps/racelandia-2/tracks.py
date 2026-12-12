@@ -28,6 +28,15 @@ CALIBRATION_BEST = 55.3167
 AI_SCALE = 1.10
 FLOOR_RATIO, FAST_RATIO, SLOW_RATIO = 51.0 / 55.8167, 55.0 / 55.8167, 70.0 / 55.8167
 
+# A computer driver's practice/qualifying lap in calibration-circuit seconds, before a circuit's `pace`
+# (which already holds AI_SCALE). Measured with public/sim.js: default setup, fresh mediums, a stock car
+# (level 20) and every skill at 50 gives 1.10x the perfect lap, and each skill point is worth about 0.2%.
+AI_LAP_BASE, AI_LAP_PER_SKILL, AI_LAP_PER_CAR = 55.6, 0.107, 0.07
+
+
+def ai_lap(skill: float, car: float) -> float:
+    return AI_LAP_BASE - AI_LAP_PER_SKILL * (skill - 50) - AI_LAP_PER_CAR * (car - 20)
+
 # Travel money, per kilometre as the crow flies, charged to the team's budget.
 RACE_TRAVEL_BASE = 25_000     # the whole team and its equipment
 PRACTICE_TRAVEL_BASE = 8_000  # the cars, drivers and a small crew

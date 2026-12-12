@@ -48,11 +48,11 @@ for (const water of [0, 2, 4.6, 6]) {
   assert.equal(run.waiting, 'service');
   assert.ok(Math.hypot(run.x - x, run.y - y) < .3);
 
-  // Tyres and fuel can be changed, then the same run must leave the pit lane.
+  // Tyres can be changed, fuel is never added at the box, then the same run must leave the pit lane.
   const fuel = run.fuel;
   run.service({ compound: 'W', fuel: 4 });
   assert.equal(run.compoundNow, 'W');
-  assert.ok(run.fuel > fuel + 3.9);
+  assert.ok(run.fuel <= fuel, 'Nothing is refuelled at the box');
   driveUntil(run, () => run.pitState === null, run.t + 100);
   assert.equal(run.pits.length, 1);
   assert.ok(run.events.some(e => e.type === 'pit-out'));

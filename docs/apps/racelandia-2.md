@@ -8,9 +8,15 @@ Each career has its own transfer market. The opening auction fills the two drive
 
 The scout offers teenage drivers for the junior squad. Train them in five-lap kart races on your own circuit. The academy shows which starts are available and how long the next one takes to recharge. At 17 they can join your senior team or be sold directly through an auction.
 
+## Training and potential
+
+The training hall no longer raises a skill directly. It raises the skill's **potential**, the level the skill may grow to. Driving on the circuit turns that potential into skill: every practice, qualifying, race and personal practice session is judged on its own laps, up to one point for each skill, and a coach multiplies the result up to twice. The driver receives only as much as the remaining potential allows, and the rest is reported as lost. A driver's character stays permanent, and the scout now finds juniors with stronger character. Computer teams follow the same rules. Junior kart races still teach directly.
+
 ## League
 
 Your team and 29 computer teams compete across three divisions. Practice runs on Friday, qualifying on Saturday and the race on Sunday. The first ten weekends fill the divisions. Regular seasons have twenty rounds and end with promotion and relegation between divisions.
+
+League qualifying runs in three parts. When a part ends, every lap already begun in it is finished and counted, and the slowest cars of the part are out and keep their places on the grid. The qualifying screen shows the cut and the cars still in.
 
 Run each session during its scheduled day to watch and manage it. The game simulates missed sessions and computer-team activity in chronological order.
 
@@ -21,6 +27,10 @@ The schedule and circuit cards show the same weekend estimate, including transpo
 Your own circuit can host a round in every division. Build a home circuit at least 5 km long and 12 m wide to get the league calendar once the opening auction is complete and all teams have two drivers. Circuit editing is locked for the whole weekend it hosts. To earn hosting income, the circuit also needs 2,000 seated places and 20 VIP places.
 
 Private tests have their own start allowance. The test screen shows how many are available. One start returns every 24 hours.
+
+## Bank loan
+
+Open **Finance** and then **Bank loan** to borrow from the bank. A team has one loan at a time. Choose an amount and a term from 7 days to a year, and calculate the loan to see the daily installment, interest, total repayment and the first and last installments. The bank limits the amount by the team's expected daily income, and a team with its own circuit can also borrow within the circuit value and the expected sponsor surplus. Installments are taken daily and appear in the finance history. You can refinance the loan, which pays off the existing principal and starts a new term, or repay it early.
 
 ## Career notifications
 

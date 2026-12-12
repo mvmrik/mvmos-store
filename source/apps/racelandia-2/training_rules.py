@@ -131,3 +131,40 @@ def minimum_seconds(game, level, default):
 
 def driving_energy(base, fitness):
     return round(base*(1.2-.7*effective_skill(fitness)/100),2)
+
+
+# ── Potential: the hall prepares a skill, driving makes it real ──────────────
+# `reach` is the level each skill may grow to now. The training hall raises it; driving on the circuit raises
+# the skill up to it (drive_training.py). It starts at the skill itself, so a driver without hall work has none.
+# The older `potential` of a profile was a hidden talent ceiling; nothing limits a skill by it any more.
+
+def reach(profile):
+    """Every skill's reachable level: never below the skill itself."""
+    stored = profile.get('reach') or {}
+    return {k: round(max(v, float(stored.get(k, v))), 3) for k, v in profile['skills'].items()}
+
+
+def raise_reach(profile, key, step):
+    """A hall session: moves the skill's reachable level by `step`, between the skill and 100."""
+    levels = reach(profile)
+    skill = profile['skills'][key]
+    before = levels[key]
+    levels[key] = round(min(max(100.0, skill), max(skill, before + step)), 3)
+    profile['reach'] = levels
+    return round(levels[key] - before, 3)
+
+
+def lower_with_skill(profile, key, loss):
+    """Age takes the same from the reachable level as from the skill, so the prepared part stays."""
+    if loss > 0 and key in (profile.get('reach') or {}):
+        profile['reach'][key] = max(25.0, profile['reach'][key] - loss)
+
+
+def rating(skills, character):
+    """Stars: the current skills together with the permanent character. Skills can reach 100; the
+    character never changes, so it alone decides how close to five stars a driver can get."""
+    values = [float(v) for v in skills.values()] + [float(v) for v in (character or {}).values()]
+    if not values:
+        return 1.0
+    score = sum(values) / len(values)
+    return round(min(5.0, max(1.0, 1.0 + 4.0 * (score - 30.0) / 70.0)), 1)

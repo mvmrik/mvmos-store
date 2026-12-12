@@ -4,7 +4,7 @@ import json
 import random
 import uuid
 
-ROSTER_LIMIT = 20
+KART_FIELD = 20        # the best juniors by overall race in the kart; the academy itself has no limit
 OFFER_COUNT = 4
 GRADUATION_AGE = 17
 
@@ -18,8 +18,8 @@ def schema(conn):
 
 
 def _candidate(identity, cap, skills, rng):
-    potential = {key: round(min(cap, max(35, rng.gauss(cap - 10, 5))), 2) for key in skills}
-    starting_levels = {key: round(min(potential[key], rng.uniform(25, 35)), 2) for key in skills}
+    starting_levels = {key: round(rng.uniform(25, 35), 2) for key in skills}
+    potential = dict(starting_levels)   # legacy field: no talent ceiling limits a skill any more
     return {
         'id': uuid.uuid4().hex,
         'name': identity['latin'],
@@ -27,7 +27,8 @@ def _candidate(identity, cap, skills, rng):
         'age': rng.randint(15, 16),
         'skills': starting_levels,
         'potential': potential,
-        'character': {key: rng.randint(0, 100) for key in ('aggression', 'defence', 'patience')},
+        # The scout finds stronger characters. The character never changes, so it sets how high the driver can be rated.
+        'character': {key: rng.randint(max(0, int(cap) - 45), int(cap)) for key in ('aggression', 'defence', 'patience')},
     }
 
 
@@ -63,19 +64,35 @@ def public(state, now, year_seconds, recruit_interval):
                     age=age, age_days=age_days, skills=skills, character=person.get('character', {}),
                     overall=round(sum(skills.values()) / len(skills), 1))
 
-    return dict(country=state['country'], signed=bool(state['signed']), limit=ROSTER_LIMIT,
+    racing = {p['id'] for p in kart_field(state['roster'], now, year_seconds)}
+    return dict(country=state['country'], signed=bool(state['signed']), field=KART_FIELD,
                 refresh_at=(state['week'] + 1) * recruit_interval,
                 offers=[card(p) for p in state['offers']],
-                roster=[dict(card(p),
+                roster=[dict(card(p), racing=p['id'] in racing,
                              ready=now >= p['joined_at'] + (GRADUATION_AGE - p['age']) * year_seconds)
                         for p in state['roster']])
+
+
+def kart_field(roster, now, year_seconds):
+    """Who races in the kart: the KART_FIELD best by overall among the juniors under 17."""
+    young = [p for p in roster if now < p['joined_at'] + (GRADUATION_AGE - p['age']) * year_seconds]
+    young.sort(key=lambda p: -sum(p['skills'].values()) / max(1, len(p['skills'])))
+    return young[:KART_FIELD]
+
+
+def release(conn, pid, state, pilot_id):
+    """A junior the team does not want leaves the academy for good, without money either way."""
+    if not any(p['id'] == pilot_id for p in state['roster']):
+        return 'member'
+    roster = [p for p in state['roster'] if p['id'] != pilot_id]
+    conn.execute('UPDATE academy SET roster=? WHERE player_id=?', (json.dumps(roster), pid))
+    state['roster'] = roster
+    return None
 
 
 def sign(conn, pid, state, offer_id, now):
     if state['signed']:
         return 'academy_week'
-    if len(state['roster']) >= ROSTER_LIMIT:
-        return 'academy_full'
     offer = next((p for p in state['offers'] if p['id'] == offer_id), None)
     if offer is None:
         return 'offer'

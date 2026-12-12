@@ -1049,6 +1049,18 @@ It runs right after the notification is stored, in the thread that created it, s
 2. Later, when the user opens that specific conversation/document/order in your app, your frontend calls `mvmOS.markNotifsRead('my-app', sender_id)`.
 3. Only notifications matching *both* `source` and `ref` for the current user flip to read — notifications about other conversations stay unread, so the user still sees they have something new elsewhere.
 
+### Clearing notifications from the backend
+
+When the event is settled somewhere your frontend never sees — a dose recorded from a Community card, an order handled by another person — clear the bell from `api.py`:
+
+```python
+notif = sys.modules.get("backend.notifications")
+if notif:
+    notif.resolve("my-app", [event_key])   # marks every unread notification with this source and ref read, for all recipients
+```
+
+`resolve(app_id, refs)` never raises. Community cards do this automatically: when a card published with `community_cards.publish(app_id, key, ...)` is settled by `finish()` or by a button, the notifications your app created with `ref=key` are read too, so use the same key for both. This needs Core 1.38.0 or later; set `min_core_version` accordingly.
+
 If you don't need this precision, just omit `ref` (or leave it `None`) — the notification then only clears via the bell icon / Notifications app, same as a plain `mvmOS.notify()` call. Chat uses this exact pattern: `ref` is the sender's user id, and opening that sender's thread clears just their pending notification.
 
 ---

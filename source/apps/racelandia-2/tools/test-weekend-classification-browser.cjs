@@ -5,9 +5,9 @@ const root=path.resolve(__dirname,'../public'),read=n=>fs.readFileSync(path.join
 const url=n=>'data:text/javascript;base64,'+Buffer.from(read(n)).toString('base64');
 const mp=read('mp.js'),paint=mp.slice(mp.indexOf('  function mateRows()'),mp.indexOf('  function lapStartOf('));
 (async()=>{
- const browser=await chromium.launch({args:['--no-sandbox']});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
  try{
- for(const width of [390,640,1360])for(const kind of ['fp1','fp2','fp3','qualifying','race']){
+ for(const width of [390,640,1360])for(const kind of ['fp1','fp2','fp3','qualifying','knockout','race']){
   const page=await browser.newPage({viewport:{width,height:844}});await page.setContent('<style>body{margin:0;font:14px Arial}#host{height:844px}.ap-view{height:100%!important}</style><div id="host"></div>');await page.addStyleTag({content:read('style.css')});
   await page.evaluate(async cfg=>{
    const [D,R,S,T]=await Promise.all(cfg.modules.map(u=>import(u)));const host=document.querySelector('#host'),t=(k,v)=>k==='ap_classification'?'Classification':k==='ap_lapn'?`Lap ${v.n}/${v.m}`:k;
@@ -22,10 +22,17 @@ const mp=read('mp.js'),paint=mp.slice(mp.indexOf('  function mateRows()'),mp.ind
     view.onTick(.2);window.draw=()=>view.onTick(.2);window.controller=state;
    }else{
     host.innerHTML='<div class="ap-view"><div class="ap-hud"><div class="ap-tower"><div class="ap-tower-head"><b>Classification</b><span>Best</span></div><div id="h-own-position" hidden></div><div id="h-order"></div></div><div class="ap-hud-l">Tyres and speed</div><div class="ap-hud-t"><div id="h-lap" data-n="2">Lap 2</div><div id="h-session-clock">10:00</div></div></div><div class="ap-ctl"><div class="ap-watch"><button data-car="0" data-team-car="player" class="on">Driver Alpha</button><button data-car="1" data-team-car="player2">Driver Bravo</button></div><button>Box</button></div></div>';
-    const make=(key,name,best)=>({key,name,msg:{compound:'M'},run:{frames:[0,1],FRAME:1,pits:[],done:false,laps:[{n:1,t0:10,time:best,valid:true}]}});
+    const make=(key,name,best)=>({key,name,msg:{compound:'M'},run:{frames:[0,1],FRAME:1,pits:[],events:[],lightsOut:0,done:false,laps:[{n:1,t0:10,time:best,valid:true}]}});
     const cars=[make('player','Driver Alpha',110),make('player2','Driver Bravo',105)];let carIdx=0,run=cars[0].run;
     const field=Array.from({length:18},(_,i)=>({id:'ai-'+i,name:'Rival '+i,laps:[{valid:true,start:0,at:80+i,time:80+i,sectors:[25,25,30+i]}]}));
-    const pb={t:130,lightsOut:0,msg:{timing_field:field}},mods={TIMING:T,DIVISION:D},$=s=>host.querySelector(s),G={driver:{name:'Driver Alpha'}},simMod=S,secStr=String,lapStr=x=>x==null?'—':x.toFixed(3),esc=String,personName=p=>p?.name||'',_t=t;
+    const pb={t:cfg.kind==='knockout'?1000:130,lightsOut:0,msg:{timing_field:field}},mods={TIMING:T,DIVISION:D},$=s=>host.querySelector(s),G={driver:{name:'Driver Alpha'}},simMod=S,secStr=String,lapStr=x=>x==null?'—':x.toFixed(3),esc=String,personName=p=>p?.name||'',_t=t;
+    // a qualifying in parts after the first cut: the five slowest of Q1, both of ours among them, are out
+    const koState=cfg.kind==='knockout'?{ko:{cuts:[900,1800],drop:[5,5]},zero:0,decided:[{at:950,out:['ai-15','ai-16','ai-17','player2','player'],places:{}}]}:null;
+    const koField=()=>koState?T.knockoutField(field,koState.ko,koState.decided,pb.t-pb.lightsOut):field;
+    let mateTiming=null;const soloSession=()=>false,splitTime=(x)=>x==null?'—':x.toFixed(3);const teamKoLaps=(r,time)=>T.knockoutTeamLaps(r,time,koState.zero),fieldKoLaps=(b,e)=>T.knockoutFieldLaps(b,e);
+    if(koState)cars.forEach(c=>{c.run.done=true;c.run.finishT=950;c.run.knocked=1;});
+    // a car retired at the box (no parts to repair it) says it is out, not that it is in the box
+    if(cfg.kind==='fp2')Object.assign(cars[1].run,{done:true,dnf:'retired',finishT:100});
     eval(cfg.paint+';window.draw=()=>{paintOrder(run.laps[0].time,{marks:[],cells:[]},{lap:2,pit:0});D.fitHud(host.querySelector(".ap-view"),t)};');
     host.querySelectorAll('[data-car]').forEach(b=>b.onclick=()=>{carIdx=+b.dataset.car;run=cars[carIdx].run;host.querySelectorAll('[data-car]').forEach(x=>x.classList.toggle('on',x===b));const order=$('#h-order');order._timingTick=-1;window.draw();});window.draw();
    }
@@ -34,7 +41,7 @@ const mp=read('mp.js'),paint=mp.slice(mp.indexOf('  function mateRows()'),mp.ind
   if(mobile){
    assert.equal(await team.count(),1);assert(await team.isVisible());assert(!(await page.locator('.ap-tower').isVisible()));
    assert.equal(await page.locator('.ap-ph-team').count(),0);
-   assert.equal(await page.locator('.ap-ph-runners button').count(),kind==='race'?19:1);
+   assert.equal(await page.locator('.ap-ph-runners button').count(),kind==='race'?19:kind==='knockout'||kind==='fp2'?0:1);
    assert((await page.locator('.ap-ph-pos').innerText()).length<12,'compact chip grew into a heading');
    assert(await page.locator('.ap-ph-runners').evaluate(el=>el.getBoundingClientRect().height<=180));
    assert((await page.locator('.ap-ph-laps').innerText()).includes(kind==='race'?'Lap':'2'),'lap counter missing');
@@ -48,6 +55,13 @@ const mp=read('mp.js'),paint=mp.slice(mp.indexOf('  function mateRows()'),mp.ind
   await rows.locator(':scope > .ap-order-row:not(.ap-order-pin)').last().scrollIntoViewIfNeeded();assert(await page.locator('.ap-tower').isVisible());
   if(process.env.WEEKEND_SCREENSHOTS)await page.screenshot({path:path.join(process.env.WEEKEND_SCREENSHOTS,kind+'-'+width+'.png')});
   if(mobile){await page.locator('.ap-tower-head b').click();assert(!(await page.locator('.ap-tower').isVisible()));assert(await team.nth(0).isVisible());if(process.env.WEEKEND_SCREENSHOTS)await page.screenshot({path:path.join(process.env.WEEKEND_SCREENSHOTS,kind+'-compact-'+width+'.png')});}
+  if(kind==='fp2')assert.equal(await page.locator('#h-order > .ap-order-row:not(.ap-order-pin)[data-team-car="player2"]').getAttribute('data-track-status'),'knocked','a retired car is shown as out');
+  if(kind==='knockout'){
+   const order=await page.locator('#h-order > .ap-order-row:not(.ap-order-pin)').evaluateAll(els=>els.sort((a,b)=>+a.style.getPropertyValue('--i')-+b.style.getPropertyValue('--i')).map(el=>({id:el.dataset.teamCar,status:el.dataset.trackStatus,text:el.textContent})));
+   assert.deepEqual(order.slice(15).map(r=>r.id),['ai-15','ai-16','ai-17','player2','player'],'the cars out of Q1 keep the last places');
+   assert(order.slice(15).every(r=>r.status==='knocked'&&r.text.includes('ap_status_knocked')),'a car that is out says so in place of its sectors');
+   assert(order.slice(0,15).every(r=>r.status!=='knocked'));
+  }
   console.log('PASS',kind,width,'20 cars, team positions/switching, lap counter, classification access/scroll and gap mode');await page.close();
  }
  }finally{await browser.close();}

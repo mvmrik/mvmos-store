@@ -72,13 +72,16 @@ function balanceNotes(c, bal) {
 }
 
 // ── a part in the warehouse ──
+// During a race weekend a car keeps the parts it began it with: a better design waits for the end of the race.
+const weekendLocked = (c, u) => (u.weekend_locked_cars || []).includes(c.G.driver.car_id);
+
 export function partRowHtml(c, u) {
   const wear = u.wear, left = u.quality;
   return `<div class="ap-part" data-ui-key="part-${c.esc(u.id)}"><div class="ap-part-i">${partArt(u.part)}</div>
       <div class="ap-part-b"><div class="ap-set-h"><label>${c.esc(designName(c, u.part, u))}</label><output style="color:${c.healthCol(wear)}">${left}%</output></div>
         <div class="ap-meter"><i style="width:${left}%;background:${c.healthCol(wear)}"></i></div>
         <div class="ap-stats">${statBars(c, u.part, u.stats)}</div></div>
-      <div class="ap-part-a"><button class="ap-btn ap-sm" data-fit="${c.esc(u.id)}" ${c.G.career.active_session ? 'disabled' : ''}>${c.esc(c.t('ap_wh_fit'))}</button>
+      <div class="ap-part-a">${weekendLocked(c, u) ? `<span class="ap-hint">${c.esc(c.t('ap_weekend_parts'))}</span>` : `<button class="ap-btn ap-sm" data-fit="${c.esc(u.id)}" ${c.G.career.active_session ? 'disabled' : ''}>${c.esc(c.t('ap_wh_fit'))}</button>`}
         <button class="ap-btn ap-sm ap-ghost" data-sellunit="${c.esc(u.id)}" ${c.G.career.active_session ? 'disabled' : ''}>${c.esc(c.t('ap_wh_sell', { price: c.money(u.sale) }))}</button></div></div>`;
 }
 
@@ -197,8 +200,8 @@ function productionCard(c, L, part) {
 
 function carCard(c, L) {
   const rows = PARTS.map(p => {
-    const d = L.designs[p].find(x => x.id === L.fitted[p]) || L.designs[p][0], wear = c.G.driver.parts[p] || 0;
-    return `<button type="button" class="ap-part ap-part-prod ap-lab-open" data-open-part="${p}"><div class="ap-part-i">${partArt(p)}</div><div class="ap-part-b"><div class="ap-set-h"><label>${c.esc(designName(c, p, d))}</label><output style="color:${c.healthCol(wear)}">${L.research?.part === p ? (L.research.status === 'ready' ? '🔬✔ ' : '🔬 ') : ''}${L.queue.some(o => o.part === p) ? '🏭 ' : ''}${Math.round((1 - wear) * 100)}% ↗</output></div>
+    const d = L.designs[p].find(x => x.id === L.fitted[p]) || L.designs[p][0];
+    return `<button type="button" class="ap-part ap-part-prod ap-lab-open" data-open-part="${p}"><div class="ap-part-i">${partArt(p)}</div><div class="ap-part-b"><div class="ap-set-h"><label>${c.esc(designName(c, p, d))}</label><output>${L.research?.part === p ? (L.research.status === 'ready' ? '🔬✔ ' : '🔬 ') : ''}${L.queue.some(o => o.part === p) ? '🏭 ' : ''}↗</output></div>
       <div class="ap-stats">${statBars(c, p, d.stats)}</div></div></button>`;
   }).join('');
   return `<div class="ap-card"><h2>🏎️ ${c.esc(c.t('ap_lab_car'))}</h2><p class="ap-hint">${c.esc(c.t('ap_lab_car_hint'))}</p>${balanceNotes(c, L.balance)}

@@ -2,7 +2,7 @@
 const PIT_LANE=1.6;   // the fast lane of the pit lane is this far from its centre on one side, the working lane at the garages on the other
 const DT=.1, TYRES={S:[1.018,.000015],M:[1,.000009],H:[.986,.000005],I:[.91,.000011],W:[.86,.000008]};
 // Water on the track: speed is scaled by 1/sqrt(1+(water/WD)^1.2). Keep in sync with race_engine.py.
-const WD={S:.7,M:.7,H:.7,I:2.2,W:4.5};
+const WD={S:.7,M:.7,H:.7,I:5,W:20};   // the rain tyres are made for water: little of their pace goes with it
 export function waterAt(cfg,t){const w=cfg.weather||{},u=Math.min(1,Math.max(0,(t-cfg.lights)/Math.max(1,w.span??840)));return (w.w0||0)+((w.w1||0)-(w.w0||0))*u;}
 const waterFactor=(c,w)=>w>0?1/Math.sqrt(1+(w/WD[c])**1.2):1;
 // The time a car stands in its box: the stop of its crew, fixed in advance for every stop it can make. Keep in sync with race_engine.py.
@@ -130,7 +130,7 @@ export function skillSpeed(e,base,upcoming,water,t,distance,length,fatigue){
   let factor=(1+.18*(sk.cornering-.5)*bend)*(1+.14*(sk.braking-.5)*braking);
   factor*=1-.04*(1-sk.consistency)*variation;
   factor*=1-.18*(1-sk.focus)*lapse;
-  factor*=1-.20*Math.min(1,water/.6)*(1-sk.wet);
+  factor*=1-.10*Math.min(1,water/.6)*(1-sk.wet);
   factor*=1-.015*(1-sk.feedback)*Math.exp(-Math.max(0,distance)/(length*3));
   factor*=1-.08*fatigue*bend*(1+(1-sk.fitness));   // a tired driver loses time in the bends, never on the straights
   return factor;
@@ -142,6 +142,8 @@ export class Race {
     this.laps_by={};this.bests={};this.bestAt={};for(const e of cfg.entries)if(e.mine)this.laps_by[e.id]=[];this.player_laps=this.laps_by.player||[];this.length=cfg.profile.length;
     this.profileTop = cfg.profile.speeds.reduce((top, speed) => Math.max(top, speed), 0);
     this.cars=cfg.entries.map(e=>({e,parts:{...(e.parts||{})},hold:null,clear_at:null,pen_due:0,stop_pen:0,stall_until:0,p:-8-e.grid*7,v:0,lane:e.grid%2===0?-1.4:1.4,pass_id:null,pass_lane:0,blue_for:null,yield_lane:0,defend_id:null,defend_lane:0,compound:e.compound,wear:e.wear0||0,request_set:null,request_tyres:true,request_wing:false,wing:e.front_wing_wear||0,wing_stops:[],fuel:e.fuel,pit:false,box:null,stop_until:0,serviced:false,request:null,stops:0,used:[e.compound],dnf:null,finish:null,penalty:0,lap_start:cfg.lights,sector_start:cfg.lights,sectors:[],lap_pit:false,laps:0}));
+    // each car keeps its own sets: one taken off goes back on with the wear it came off with
+    for(const c of this.cars)if(c.e.sets){c.sets={...c.e.sets};c.set_id=c.e.set0??null;}
     this.by_id={};for(const c of this.cars)this.by_id[c.e.id]=c;
   }
   order(){return this.cars.slice().sort((a,b)=>Number(!!a.dnf)-Number(!!b.dnf)||Number(a.finish===null)-Number(b.finish===null)||((a.finish!==null?a.finish+a.penalty:-a.p)-(b.finish!==null?b.finish+b.penalty:-b.p))||a.e.id.localeCompare(b.e.id));}
@@ -292,7 +294,7 @@ export class Race {
         if(busy&&!c.serviced)target=Math.min(target,Math.sqrt(2*9*Math.max(0,c.box-6-old)));
         if(!c.serviced&&!busy&&old>=c.box-1&&(!boxes||!modern||c.lane<-PIT_LANE+.35)){
           if(c.retire_requested){c.dnf='retired';c.v=0;c.clear_at=t;continue;}
-          if(c.stop_until===0){c.stop_until=t+pitDuration(e,c.stops,c.request_tyres,c.request_wing,c.request_service)+c.pen_due;c.stop_pen=c.pen_due;c.v=0;}if(t<c.stop_until)continue;{const rs=c.request_set;if(c.request_tyres){c.compound=c.request||c.compound;c.used.push(c.compound);c.wear=(this.cfg.tyre_sets||{})[rs]||0;}{const spares=this.cfg.spares||{},stop=round(c.p,4),swapped={};if(c.request_wing)swapped.frontWing=c.request_wing_unit;Object.assign(swapped,c.request_service||{});if('frontWing' in swapped){c.wing=spares[swapped.frontWing]||0;c.wing_stops.push(stop);}for(const part in swapped)if(swapped[part] in spares)c.parts[part]=spares[swapped[part]];if(Object.keys(swapped).length)(c.service_stops=c.service_stops||[]).push({p:stop,swap:swapped});c.request_wing_unit=null;c.request_service={};if(c.stop_pen){this.events.push({t:round(t,2),type:'served',id:e.id,secs:c.stop_pen});c.pen_due=Math.max(0,c.pen_due-c.stop_pen);c.stop_pen=0;}}c.request=null;c.request_set=null;c.request_wing=false;c.serviced=true;c.stops++;c.stop_until=0;}}else if(!c.serviced)target=Math.min(target,Math.sqrt(2*9*Math.max(0,c.box-old)));
+          if(c.stop_until===0){c.stop_until=t+pitDuration(e,c.stops,c.request_tyres,c.request_wing,c.request_service)+c.pen_due;c.stop_pen=c.pen_due;c.v=0;}if(t<c.stop_until)continue;{const rs=c.request_set;if(c.request_tyres){c.compound=c.request||c.compound;c.used.push(c.compound);if(c.sets&&rs!=null){if(c.set_id!=null)c.sets[c.set_id]=c.wear;c.wear=rs in c.sets?c.sets[rs]:(this.cfg.tyre_sets||{})[rs]||0;c.set_id=rs;}else c.wear=(this.cfg.tyre_sets||{})[rs]||0;}{const spares=this.cfg.spares||{},stop=round(c.p,4),swapped={};if(c.request_wing)swapped.frontWing=c.request_wing_unit;Object.assign(swapped,c.request_service||{});if('frontWing' in swapped){c.wing=spares[swapped.frontWing]||0;c.wing_stops.push(stop);}for(const part in swapped)if(swapped[part] in spares)c.parts[part]=spares[swapped[part]];if(Object.keys(swapped).length)(c.service_stops=c.service_stops||[]).push({p:stop,swap:swapped});c.request_wing_unit=null;c.request_service={};if(c.stop_pen){this.events.push({t:round(t,2),type:'served',id:e.id,secs:c.stop_pen});c.pen_due=Math.max(0,c.pen_due-c.stop_pen);c.stop_pen=0;}}c.request=null;c.request_set=null;c.request_wing=false;c.serviced=true;c.stops++;c.stop_until=0;}}else if(!c.serviced)target=Math.min(target,Math.sqrt(2*9*Math.max(0,c.box-old)));
         if(boxes){
           // The working lane holds a queued teammate; passing traffic has
           // priority. There is no timeout that can force an unsafe release.
@@ -393,5 +395,5 @@ export class Race {
         mistakes: this.events.filter(event => event.id === car.e.id && ['contact', 'penalty'].includes(event.type)).length,
       },
     ])) : null;
-    return {...(kartTelemetry && {kart_telemetry: kartTelemetry}),classification:this.order().map((c,i)=>({id:c.e.id,name:c.e.name,position:i+1,time:c.finish!==null?round(c.finish+c.penalty,3):null,laps:c.laps,dnf:c.dnf||(c.finish===null?'recovery':null),stops:c.stops,pen_due:c.pen_due,penalty:c.penalty})),laps:this.player_laps,laps_by:this.laps_by,rival_best_at:Object.fromEntries(Object.entries(this.bestAt).filter(([id])=>!this.by_id[id].e.mine)),rival_bests:Object.fromEntries(Object.entries(this.bests).filter(([id])=>!this.by_id[id].e.mine)),duration:round(this.t-this.cfg.lights,3),safety_cars:this.safety_cars,red_flags:this.red_flags,events:this.events,contact_damage:this.contact_damage,wing_replacements:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.wing_stops])),service_stops:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.service_stops||[]]))};}
+    return {...(kartTelemetry && {kart_telemetry: kartTelemetry}),classification:this.order().map((c,i)=>({id:c.e.id,name:c.e.name,position:i+1,time:c.finish!==null?round(c.finish+c.penalty,3):null,laps:c.laps,dnf:c.dnf||(c.finish===null?'recovery':null),stops:c.stops,pen_due:c.pen_due,penalty:c.penalty})),laps:this.player_laps,laps_by:this.laps_by,rival_best_at:Object.fromEntries(Object.entries(this.bestAt).filter(([id])=>!this.by_id[id].e.mine)),rival_bests:Object.fromEntries(Object.entries(this.bests).filter(([id])=>!this.by_id[id].e.mine)),duration:round(this.t-this.cfg.lights,3),safety_cars:this.safety_cars,red_flags:this.red_flags,events:this.events,contact_damage:this.contact_damage,wing_replacements:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.wing_stops])),service_stops:Object.fromEntries(this.cars.filter(c=>c.e.mine).map(c=>[c.e.id,c.service_stops||[]])),tyre_sets:Object.fromEntries(this.cars.filter(c=>c.e.mine&&c.sets).map(c=>[c.e.id,{...c.sets,...(c.set_id!=null?{[c.set_id]:round(c.wear,4)}:{})}]))};}
 }

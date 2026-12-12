@@ -38,7 +38,7 @@ export function createRadio() {
       const e = E[s.ev++];
       if (e.type === 'sector') {
         if (!(e.lap >= 1 || run.race) || !(e.time > 0)) continue;
-        if (E.some(x => x.lap === e.lap && x.t <= t && ['limits','crash','pit-in','recovering','recovery','fuel'].includes(x.type))) continue;
+        if (E.some(x => x.lap === e.lap && x.t <= t && ['limits','crash','pit-in','recovering','recovery','fuel','outlap'].includes(x.type))) continue;
         const ref = [s.secBest[e.sec], c.refSectors?.[e.sec]].filter(x => x > 0), best = ref.length ? Math.min(...ref) : 0;
         if (best && e.time < best - 0.0005) say('sector_best', { n: e.sec + 1, time: (c.fmtS || c.fmt)(e.time), delta: c.fmtD(best - e.time) }, { tone: 'best', cool: 5 });
         if (!(s.secBest[e.sec] > 0) || e.time < s.secBest[e.sec]) s.secBest[e.sec] = e.time;

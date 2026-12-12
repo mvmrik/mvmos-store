@@ -7,6 +7,9 @@ import uuid
 DAY = 86400
 TERM = 30 * DAY
 BRANDS = ('Northstar Tools', 'Vertex Energy', 'Summit Logistics', 'Orbit Telecom', 'Pioneer Motors', 'Cobalt Systems', 'Atlas Components', 'Horizon Labs', 'Momentum Sports')
+TIER_SCALE = (1, 1.6, 2.4, 3.5)
+SLOT_SCALE = (1, .45, .3)
+VARIANTS = ((30000, 0, 40000, 'finish'), (22000, 240000, 60000, 'points'), (16000, 0, 180000, 'top10'))
 D = None
 
 
@@ -30,8 +33,12 @@ def schema(conn):
 def reputation(conn, d):
     stats = conn.execute('SELECT COALESCE(SUM(finished),0),COALESCE(SUM(points),0),COALESCE(SUM(podium),0) FROM sponsor_event WHERE player_id=?', (d['player_id'],)).fetchone()
     races, points, podiums = stats
-    tier = 3 if races >= 15 and podiums >= 3 else 2 if races >= 5 and points >= 10 else 1 if d['license_unlocked'] else 0
+    tier = _tier(d, races, points, podiums)
     return dict(tier=tier, slots=min(3, 1+tier), races=races, points=points, podiums=podiums)
+
+
+def _tier(d, races, points, podiums):
+    return 3 if races >= 15 and podiums >= 3 else 2 if races >= 5 and points >= 10 else 1 if d['license_unlocked'] else 0
 
 
 def accrue(conn, d, now):
@@ -54,11 +61,56 @@ def offers(conn, d, now):
     out = []
     for slot in range(rep['slots']):
         # Side sponsors have smaller budgets; reputation raises the available guarantees.
-        scale = (1, 1.6, 2.4, 3.5)[rep['tier']] * (1, .45, .3)[slot]
-        for variant, (daily, advance, bonus, goal) in enumerate(((30000, 0, 40000, 'finish'), (22000, 240000, 60000, 'points'), (16000, 0, 180000, 'top10'))):
+        scale = TIER_SCALE[rep['tier']] * SLOT_SCALE[slot]
+        for variant, (daily, advance, bonus, goal) in enumerate(VARIANTS):
             ident = hashlib.sha256(f"{d['player_id']}:{d['created']}:{week}:{rep['tier']}:{slot}:{variant}".encode()).hexdigest()[:32]
             out.append(dict(id=ident, slot=slot, variant=variant, name=BRANDS[slot*3+variant], daily=int(daily*scale*factor), advance=int(advance*scale*factor), bonus=int(bonus*scale*factor), goal=goal, days=30))
     return out
+
+
+def credit_forecast(conn, d, now, days, race):
+    """Total signed and probability-weighted future sponsorship income by term."""
+    contracts = {}
+    for row in conn.execute(
+        'SELECT profile, expires, paid_at FROM sponsor_contract WHERE player_id=? AND expires>? ORDER BY expires',
+        (d['player_id'], now - TERM),
+    ):
+        profile = json.loads(row['profile'])
+        contracts[profile['slot']] = (profile, row['expires'], row['paid_at'])
+    if not contracts:
+        return {term: 0 for term in days}
+
+    rep = reputation(conn, d)
+    factor = D['specialists'].sponsor_factor(conn, d['player_id'])
+    forecasts = {}
+    total = 0
+    for day in range(1, max(days) + 1):
+        at = now + day * DAY
+        weeks = max(0, 1 + (at - race['next_race']) // (7 * DAY)) * race['manual_share'] if race else 0
+        tier = _tier(d, rep['races'] + weeks, rep['points'] + weeks * race['points'],
+                     rep['podiums'] + weeks * race['podium_share']) if race else rep['tier']
+        for slot in range(min(3, tier + 1)):
+            contract = contracts.get(slot)
+            if contract:
+                profile, expires, paid_at = contract
+                if at - DAY < expires:
+                    # Preserve the last signed payment even if the contract expires mid-day.
+                    paid = int(max(0, at - DAY - paid_at) // DAY)
+                    due = int(max(0, min(at, expires) - paid_at) // DAY)
+                    total += profile['daily'] * (due - paid)
+                    continue
+                variant = profile['variant']
+                weight = .85
+            else:
+                # The team may leave additional sponsorship slots empty.
+                variant = 1
+                weight = .35
+            current = TIER_SCALE[rep['tier']] if slot < rep['slots'] else 0
+            scale = (current + TIER_SCALE[tier]) / 2
+            total += VARIANTS[variant][0] * scale * SLOT_SCALE[slot] * factor * weight
+        if day in days:
+            forecasts[day] = int(total)
+    return forecasts
 
 
 def state(conn, d, now=None):

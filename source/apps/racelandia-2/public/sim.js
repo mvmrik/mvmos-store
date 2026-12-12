@@ -200,17 +200,20 @@ function buildPit(T) {
   }
   P.line = lineFromPoints(T, px, py, off);
   P.boxes = Array.from({ length: 10 }, (_, n) => at(P.box + Math.round((n - 5) * 12 / T.ds)));
-  const route = service => {
+  const route = (service, early = false) => {
     const x = new Float64Array(N), y = new Float64Array(N), offsets = new Float64Array(N);
     for (let i = 0; i < N; i++) {
       const distance = (at(i - P.box + N / 2) - N / 2) * T.ds;
-      const turn = service ? ramp(distance, -55, -14) * (1 - ramp(distance, 9, 50)) : 0;
+      // stay in the fast lane past the other garages, turn into the own box just before it,
+      // as the race does (race_engine: the working lane only in the last 12-18 m before the box). A car that finds
+      // its box taken (the teammate is in it) moves over early and waits behind it, out of the fast lane.
+      const turn = service ? (early ? ramp(distance, -55, -14) : ramp(distance, -18, -4)) * (1 - ramp(distance, 9, 50)) : 0;
       const lane = P.lane * (1 - 2 * turn) * blend[i];
       x[i] = px[i] + T.nx[i] * lane; y[i] = py[i] + T.ny[i] * lane; offsets[i] = off[i] + lane;
     }
     return lineFromPoints(T, x, y, offsets);
   };
-  P.fastLine = route(false); P.serviceLine = route(true);
+  P.fastLine = route(false); P.serviceLine = route(true); P.queueLine = route(true, true);
   P.inLane = i => { const k = i >= N / 2 ? i - N : i; return k >= P.inA - N && k <= P.outB; };
   P.inLimit = i => { const k = i >= N / 2 ? i - N : i; return k >= P.inB - N - 6 && k <= P.outA + 6; };
   T.pit = P;
@@ -358,12 +361,19 @@ export function condAt(forecast, hour) {
 
 // ── Tyres ────────────────────────────────────────────────────────────────────
 
+// `heat` brings each dry compound to the same distance from its own working window (Topt) on a normal push:
+// a soft set warms more readily than a medium, a hard one needs more work to reach its higher window.
+// A lap that cannot count (out lap, deleted lap, in lap) is driven gently: corners and straights below the limit.
+const EASY_CORNER = 0.86, EASY_STRAIGHT = 0.86;
+// How much of the aquaplaning each tyre still suffers: the treaded rain tyres are made to clear the water.
+const AQUAPLANING = { I: 0.5, W: 0.2 };
+
 export const COMPOUNDS = {
-  S: { mu: 2.14, Topt: 98, Wd: 19, B: 17.5, wear: 1.9, heat: 0.82, d: 0.7, start: 84 },
+  S: { mu: 2.14, Topt: 98, Wd: 19, B: 17.5, wear: 1.9, heat: 0.97, d: 0.7, start: 84 },
   M: { mu: 2.03, Topt: 100, Wd: 22, B: 17.0, wear: 1.0, heat: 1.0, d: 0.7, start: 84 },
-  H: { mu: 1.93, Topt: 104, Wd: 28, B: 16.5, wear: 0.55, heat: 0.92, d: 0.7, start: 84 },
-  I: { mu: 1.66, Topt: 72, Wd: 30, B: 15.5, wear: 1.3, heat: 1.15, d: 2.2, start: 62 },
-  W: { mu: 1.46, Topt: 58, Wd: 34, B: 14.5, wear: 0.9, heat: 0.85, d: 4.5, start: 52 },
+  H: { mu: 1.93, Topt: 104, Wd: 28, B: 16.5, wear: 0.55, heat: 1.08, d: 0.7, start: 84 },
+  I: { mu: 1.66, Topt: 72, Wd: 30, B: 15.5, wear: 1.3, heat: 1.15, d: 5, start: 62 },
+  W: { mu: 1.46, Topt: 58, Wd: 34, B: 14.5, wear: 0.9, heat: 0.85, d: 20, start: 52 },
 };
 
 // ── The car ──────────────────────────────────────────────────────────────────
@@ -515,6 +525,13 @@ export class Run {
     this.launchAt = this.lightsOut + this.drv.launchDelay + (1-this.startEnergy/100)*.18;
     this.lap = -1;                        // -1 pre-lap, 0 out lap, 1..N push laps
     this.lapStart = 0; this.lapValid = true; this.lapMaxN = 0;
+    // Outside a race a lap that cannot count is driven gently: the out lap, a lap that has been deleted, the lap
+    // into the box. The out lap and a deleted lap are pushed again from the last corner, so the next lap starts at speed.
+    this.lapKind = this.race ? 'race' : 'out'; this.lapOut = !this.race; this.easy = false; this.armLap = null; this.armAt = 0;
+    {
+      const starts = T.line.corners.map(c => c[0]).filter(a => a < T.N);
+      this.attackIdx = starts.length ? Math.max(T.N / 2 + 1, Math.max(...starts) - 10) : T.N - Math.round(300 / T.ds);
+    }
     this.sectorT = [0, 0, 0]; this.sectorMark = 0;
     this.prevS = this.sOf(i);
     this.tCross = 0;
@@ -644,7 +661,7 @@ export class Run {
       const p = 0.75 * d.mistake * (0.6 + 0.8 * pressure * (1 - 0.75 * d.compo)) + fat + this.fatigue()*.10;
       if (this.rand() < p) { this.mistakeAt = Math.floor(this.rand() * n); this.mistakeAmt = 0.03 + 0.06 * this.rand(); }
     }
-    this.lapPaceMul = push ? 1 - Math.max(0, lap - (6 + 8 * d.fit)) * 0.0025 : 0.86;
+    this.lapPaceMul = push ? 1 - Math.max(0, lap - (6 + 8 * d.fit)) * 0.0025 : 1;
     if (this.race && lap === 0) this.lapPaceMul = 0.95;
     this.lapPen = 0; this.lapPenalised = false; this.lapPitted = false;
   }
@@ -691,7 +708,7 @@ export class Run {
     const base = straightPace * this.lapPaceMul;
     for (let ci = 0; ci < T.line.corners.length; ci++) {
       const [a, b] = T.line.corners[ci];
-      let f = base * (1-.08*this.fatigue()) * this.kc[ci] * (1 + this.lapNoise[ci]);
+      let f = base * (1-.08*this.fatigue()) * this.kc[ci] * (1 + this.lapNoise[ci]) * (this.easy ? EASY_CORNER : 1);
       if (ci === this.mistakeAt) f *= 1 + this.mistakeAmt;
       for (let i = a - 8; i <= b + 6; i++) {
         const j = ((i % N) + N) % N;
@@ -744,6 +761,8 @@ export class Run {
         if (va < v[j]) v[j] = va;
       }
     }
+    // a gentle lap also stays well below the top speed on the straights
+    if (this.easy) { let top = 0; for (let i = 0; i < N; i++) top = Math.max(top, v[i]); top *= EASY_STRAIGHT; for (let i = 0; i < N; i++) v[i] = Math.min(v[i], top); }
     this.prof = v;
     this.profTop = vTop;
     this.profStraight = vTop * straightCap;
@@ -821,7 +840,7 @@ export class Run {
         if (this.lazy && !this.decisionReady) { this.waiting = 'decide'; return this.cmd || [0, 0, 0]; }
         this.pitChecked = this.lap; this.decisionReady = false;
         const yes = this.lazy ? (this.replay ? this.replay.pit[this.lap] || false : this.pitRequest) : this.pitPlan.includes(this.lap);
-        if (this.lazy && yes) this.inputs.push({ k: 'pit', lap: this.lap, ...(yes === 'pass' ? { pass: true } : {}) });
+        if (this.lazy && yes) this.inputs.push({ k: 'pit', lap: this.lap, at: this.armLap === this.lap ? this.armAt : this.t, ...(yes === 'pass' ? { pass: true } : {}) });
         this.pitRequest = false;
         if (yes) { this.path = yes === 'pass' ? T.pit.fastLine : T.pit.serviceLine; this.pitState = yes === 'pass' ? 'through' : 'in'; this.lapPitted = true; this.events.push({ t: this.t, type: 'pit-in', lap: this.lap }); this._profile(this.condNow); return this.cmd || [0, 0, 0]; }
       }
@@ -945,12 +964,14 @@ export class Run {
   step() {
     const dt = this.dt, T = this.T, P = this.P, k = P.comp, m = this.P.mass + this.fuel;
     const hour = this.startHour + this.t / 3600;
-    if (((this.t * 4) | 0) !== this._ct) { this._ct = (this.t * 4) | 0; this.condNow = condAt(this.forecast, hour); }
+    if (((this.t * 4) | 0) !== this._ct) { this._ct = (this.t * 4) | 0; this.condBase = condAt(this.forecast, hour); this.condNow = { ...this.condBase }; }
     // Driving warms the track and lays rubber: each lap is a little better than the one before, fading in the wet.
+    // The warming is an offset from the forecast, set again every step; adding it to the shared condition object
+    // compounded it 240 times a second until the next forecast refresh (asphalt +100 °C, runaway tyre heat and grip).
     this.driven += Math.abs(this.u) * dt;
-    const c = this.condNow, laps = this.driven / T.len, dry = 1 - Math.min(1, c.water / 0.5);
-    c.track += 8 * (1 - Math.exp(-laps / 5)) * dry;
-    c.rubber += 0.045 * (1 - Math.exp(-laps / 6)) * dry;
+    const base = this.condBase || this.condNow, c = this.condNow, laps = this.driven / T.len, dry = 1 - Math.min(1, base.water / 0.5);
+    c.track = base.track + 8 * (1 - Math.exp(-laps / 5)) * dry;
+    c.rubber = base.rubber + 0.045 * (1 - Math.exp(-laps / 6)) * dry;
     // Shift selection runs once per physics step; force queries remain pure.
     const speed = Math.hypot(this.u,this.v), limits=GEAR_RATIOS;
     this.gear = this.gear || 1;
@@ -971,6 +992,7 @@ export class Run {
     this.ctlAcc += dt;
     if (this.ctlAcc >= 1 / 60) {
       this.ctlAcc -= 1 / 60;
+      this._lapIntent();
       if (this.t - this.profAt > 6) this._profile(c);
       const cmd = this._control(c);
       this.q.push(cmd);
@@ -1071,8 +1093,8 @@ export class Run {
       const alpha = Math.atan2(lat, Math.max(Math.abs(lon), 3));
       const mu0 = this._muTyre(this.Tt[i], this.wear[i], front ? P.pF : P.pR, front ? P.camF : P.camR, c, Fz[i], 0);
       let mu = mu0 * muLoad(Fz[i]) * surf[i] * P.suspK;
-      // aquaplaning: a film of water and speed
-      if (c.water > 1.0 && V > 55) mu *= 1 - clamp((V - 55) / 90, 0, 0.35) * Math.min(1, c.water / 4);
+      // aquaplaning: a film of water and speed; the grooves of the rain tyres clear most of it
+      if (c.water > 1.0 && V > 55) mu *= 1 - clamp((V - 55) / 90, 0, 0.35) * Math.min(1, c.water / 4) * (AQUAPLANING[P.compKey] ?? 1);
       const Dn = mu * Fz[i];
       D[i] = Dn;
       const Bf = k.B * (1 - 0.18 * this.wear[i]);
@@ -1153,6 +1175,11 @@ export class Run {
     }
     if (this.sub === 'dead' && V < 2.5) this._endRun(this.fuelEmpty?'fuel':'failure');
     if (this.sub === 'error' && V < 4) this.sub = 'spun';
+    // a busy box is seen from far enough: queue behind it in the working lane instead of stopping in the fast lane
+    if (this.pitState === 'in' && this.path === T.pit.serviceLine && !this.sub) {
+      const p = this.pitPosition().p;
+      if (p > -75 && p < -14 && !this.pitBoxFree()) { this.path = T.pit.queueLine; this._profile(this.condNow); }
+    }
     // arriving at the box, and leaving it
     if (this.pitState === 'in' && !this.sub && V < 0.45) {
       const p = this.pitPosition().p;
@@ -1186,7 +1213,8 @@ export class Run {
       const slipP = Math.abs(FY[i] * lat) + Math.abs(FX[i]) * Math.abs(lon) * Math.min(0.14, Math.abs(FX[i]) / Math.max(D[i], 1) * 0.12);
       const roll = 0.0016 * Fz[i] * V;
       const pHot = (front ? P.pF : P.pR) * (273 + this.Tt[i]) / 333;
-      const heat = (slipP * 0.30 + roll * 3.5) * (front ? 1.55 : 0.98) * k.heat * (1 + 0.035 * (25.5 - pHot));
+      // Calibrated so a normal push holds a dry set near its working window (Topt) at about 25 °C air.
+      const heat = (slipP * 0.525 + roll * 6.125) * (front ? 1.55 : 0.98) * k.heat * (1 + 0.035 * (25.5 - pHot));
       const wet = 1 + 2.2 * Math.min(1, c.water / 1.5);
       const cool = (22 + 0.55 * V) * (this.Tt[i] - Tair) * wet + 55 * (this.Tt[i] - Ttr);
       this.Tt[i] += (heat - cool) / 5200 * dt;
@@ -1291,10 +1319,10 @@ export class Run {
       for (let k = 0; k < 4; k++) { mean += this.Tt[k] / 4; wear += this.wear[k] / 4; maxT = Math.max(maxT, this.Tt[k]); }
       this.laps.push({
         n: this.lap, time, t0: this.lapStart, sectors: this.sectorT.slice(),
-        valid: this.lapValid && (this.race || this.lap >= 1) && !this.lapPitted && !this.lapPen, pen: this.lapPen, pit: this.lapPitted, compound: this.compoundNow,
-        out: !this.race && this.lap === 0, tyreT: Array.from(this.Tt), wear: Array.from(this.wear),
+        valid: this.lapValid && (this.race || this.lap >= 1) && !this.lapPitted && !this.lapPen && !this.lapOut, pen: this.lapPen, pit: this.lapPitted, compound: this.compoundNow,
+        out: !this.race && (this.lap === 0 || this.lapOut), tyreT: Array.from(this.Tt), wear: Array.from(this.wear),
         fuel: this.fuel, from: this.lapStartFrame, to: this.frames.length / this.FRAME,
-        topSpeed: this.lapTop || 0, m: this._lapMetrics(),
+        topSpeed: this.lapTop || 0, m: this._lapMetrics(), slip: this.errored || this.mistakeAt >= 0, water: this.condNow?.water || 0,
       });
       this._learn();
     }
@@ -1302,11 +1330,15 @@ export class Run {
     this.lapStart = t; this.sectorStart = t; this.sectorMark = 0; this.sectorT = [0, 0, 0];
     this.lapValid = true; this.lapTop = 0;
     this.lapPen = 0; this.lapPenalised = false; this.lapPitted = false; this.lapLimits = false;
+    // a lap begun in the pit lane is an out lap, it is not timed
+    this.lapOut = !this.race && (this.lap === 0 || !!this.pitState);
+    if (this.lapOut && this.lap > 0) this.events.push({ t, type: 'outlap', lap: this.lap });
     this.lapStartFrame = this.frames.length / this.FRAME;
     this.ersDep = 0; this.ersHarv = 0;
     this.cornerDev.fill(0);
     if (this.lap > this.pushLaps || this.sessionDuration && t >= this.lightsOut + this.sessionDuration) { this.state = 'done'; this.finishT = t; this.done = true; return; }
     this._newLapPlan(this.lap);
+    this._lapIntent(true);
     this._profile(this.condNow);
     this.events.push({ t, type: 'lap', lap: this.lap });
   }
@@ -1334,7 +1366,42 @@ export class Run {
   }
 
   // The player decided about the pit call (or ran out of time to): go on.
+  // What the driver is doing on this lap, and whether the car is driven gently. Outside a race only.
+  _lapIntent(noProfile) {
+    if (this.race || this.lap < 0 || this.state !== 'going' || this.done) return;
+    let armed = false;
+    if (!this.pitState && this.lap < this.pushLaps) {
+      if (!this.lazy) armed = this.pitPlan.includes(this.lap);
+      else if (this.replay) { const at = this.replay.armAt[this.lap]; armed = !!this.replay.pit[this.lap] && at != null && this.t >= at - 1e-9; }
+      else armed = !!this.pitRequest;
+    }
+    if (this.lazy && !this.replay) {
+      if (armed && this.armLap !== this.lap) { this.armLap = this.lap; this.armAt = this.t; }
+      else if (!armed && !this.pitState && this.armLap === this.lap) this.armLap = null;
+    }
+    const kind = armed || this.lapPitted ? 'in' : this.lapOut ? 'out' : !this.lapValid && this.lap >= 1 ? 'void' : 'push';
+    if (kind !== this.lapKind) { this.lapKind = kind; this.events.push({ t: this.t, type: 'lapkind', lap: this.lap, kind }); }
+    // From the last corner the out lap and a deleted lap are pushed again, when there is another lap to drive.
+    if (this.sub) return;   // a spin or a recovery is handled first; the gentle pace follows once the car drives again
+    const more = this.sessionDuration ? this.t < this.lightsOut + this.sessionDuration : this.lap < this.pushLaps;
+    const late = more && this.idx >= this.attackIdx;
+    const easy = kind === 'in' || (kind === 'out' || kind === 'void') && !late;
+    if (easy !== this.easy) { this.easy = easy; if (!noProfile) this._profile(this.condNow); }
+  }
+
   resolve() { this.decisionReady = true; if (this.waiting === 'decide') this.waiting = null; }
+
+  // Out of a league qualifying at a cut: the session of this car ends where it is, as if it had stopped.
+  knockOut(part) {
+    if (this.done) return;
+    this.waiting = null; this.pitRequest = false;
+    this.knocked = part; this.state = 'done'; this.done = true; this.finishT = this.t;
+    this.events.push({ t: this.t, type: 'knocked', lap: this.lap, part });
+  }
+  // Whether the lap being driven was begun before `at` (absolute time) and can still be timed.
+  timedLapBefore(at) {
+    return !this.done && !this.race && this.lap >= 1 && this.lapStart < at && this.lapValid && !this.lapOut && !this.lapPitted && !this.lapPen;
+  }
 
   // Work at the box: new tyres, wings, brake bias and so on. Returns how long
   // the car stands there.
@@ -1345,13 +1412,15 @@ export class Run {
       this.waiting = null;
       this.dnf = 'retired';
       this.state = 'done';
-      this.done = true;
+      this.done = true; this.finishT = this.t;
       return 0;
     }
     if(this.lockedSetup)ch={...(ch.set?{set:ch.set}:ch.compound?{compound:ch.compound}:ch.newTyres?{newTyres:true}:{}),fuel:ch.fuel,swap:ch.swap,mods:ch.mods};
-    const added=this.race?0:Math.min(Math.max(0,Number(ch.fuel)||0),CAR.fuelMax-this.fuel);
+    // Nothing is refuelled at the box: the fuel loaded before the session is all the car has, and an empty car stays in.
+    // Only a refuel recorded in a session started before this rule is replayed as it happened.
+    const added=this._rs&&!this.race?Math.min(Math.max(0,Number(ch.fuel)||0),CAR.fuelMax-this.fuel):0;
     if(this.fuel+added<=0)return 0;
-    this.fuel+=added;this.fuelEmpty=false;
+    if(added>0){this.fuel+=added;this.fuelEmpty=false;}
     const s = Object.assign({}, this.setup);
     let dur = 0.5, tyres = false, wings = 0, bars = 0;
     if (ch.set) { tyres = true; this.compoundNow = ch.set.compound; } else if (ch.compound) { tyres = true; this.compoundNow = ch.compound; } else if (ch.newTyres) tyres = true;
@@ -1382,7 +1451,7 @@ export class Run {
       if (ch.set) { this.wear.set(mounted(ch.set.wear || [0, 0, 0, 0])); this.mount = { id: ch.set.id, lapAt: this.laps.length }; } else this.wear.fill(0);
     }
     this.pits.push({ t: this.t, lap: this.lap, compound: this.compoundNow, tyres, fuel:added, changes: ch });
-    if (this.lazy) this.inputs.push({ k: 'svc', t: this.t, ch });
+    if (this.lazy) this.inputs.push({ k: 'svc', t: this.t, ch: { ...ch, fuel: added } });   // the fuel really added, so a reload replays it
     this.serviceEnd = this.t + dur; this.waiting = null;
     return dur;
   }
@@ -1480,7 +1549,7 @@ export class Run {
           this.lapPitted=true;this.lapValid=false;this.dnf=null;this.endAt=0;this.u=0;this.v=0;this.r=0;
           this.prevS=this.idx*T.ds;this.q.length=0;this.cmd=[0,1,0];this.spinT=0;this.stuck=0;
           this.waiting='service';this.events.push({t:this.t,type:'pit-stop',lap:this.lap});
-        }else{this.dnf=this.tow.reason || 'recovery';this.done=true;}
+        }else{this.dnf=this.tow.reason || 'recovery';this.done=true;this.finishT=this.t;}
       }
     } else {
       const r=this.recovery;
@@ -1570,9 +1639,9 @@ export class Run {
   // Run a stored session again, with the player's decisions, up to `until` seconds.
   // restoreStep() works for `ms` milliseconds at a time and returns true when it has caught up.
   restoreBegin(inputs, until, armed) {
-    const pit = {}, svc = [];
-    for (const x of inputs || []) { if (x.k === 'pit') pit[x.lap] = x.pass ? 'pass' : true; else if (x.k === 'svc') svc.push(x); }
-    this.replay = { pit }; this._rs = { svc, until, armed: armed === 'pass' ? 'pass' : !!armed, guard: 0 };
+    const pit = {}, armAt = {}, svc = [];
+    for (const x of inputs || []) { if (x.k === 'pit') { pit[x.lap] = x.pass ? 'pass' : true; if (Number.isFinite(x.at)) armAt[x.lap] = x.at; } else if (x.k === 'svc') svc.push(x); }
+    this.replay = { pit, armAt }; this._rs = { svc, until, armed: armed === 'pass' ? 'pass' : !!armed, guard: 0 };
   }
   restoreStep(ms) {
     const R = this._rs; if (!R) return true;
@@ -1613,8 +1682,10 @@ export class RunGroup {
     runs.forEach((r, n) => {
       r.pitId = n;
       if (n && r.t === 0 && !r.race) {
-        const T = r.T, i = (T.pit.box - Math.round(n * 12 / T.ds) + T.N) % T.N, L = T.pit.serviceLine;
+        // the other cars of the team wait one behind the other in the working lane, not in the fast lane
+        const T = r.T, i = (T.pit.box - Math.round(n * 12 / T.ds) + T.N) % T.N, L = T.pit.queueLine;
         r.idx = i; r.x = L.x[i]; r.y = L.y[i]; r.psi = L.psi[i]; r.prevS = r.sNow = r.sOf(i);
+        if (r.path === T.pit.serviceLine) r.path = L;
       }
     });
   }
@@ -1623,6 +1694,7 @@ export class RunGroup {
     const snapshot = this.runs.map(r => r.pitPosition());
     for (const r of this.runs) r.pitSnapshot = r.trafficSnap = snapshot;
     for (const r of this.runs) if (!r.done) r.step();
+    if (this.afterStep) this.afterStep(this.runs);
     // Steering and braking have reaction time. A late correction must produce
     // physical contact, not let two rendered cars pass through each other.
     for (let i = 0; i < this.runs.length; i++) for (let j = i + 1; j < this.runs.length; j++) {

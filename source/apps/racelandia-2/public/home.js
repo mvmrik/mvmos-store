@@ -151,15 +151,11 @@ function reports(c) {
 
   const a = G.academy;
   if (a) {
-    const ready = a.roster.filter(p => p.ready && !p.listed).length;
-    const full = a.roster.length >= a.limit;
     const offers = staff('ap_academy', 'academy', '[data-academy-offers]');
-    if (ready && !G.career.active_session) {
-      career('academy', 1, '🔭', t('ap_hm_academy_ready', { n: ready }), staff('ap_academy', 'academy', '[data-academy-action="graduate"]'));
-    } else if (a.can_sign && !full && !a.signed && a.offers.length) {
+    if (a.can_sign && !a.signed && a.offers.length) {
       career('academy', 1, '🔭', t('ap_hm_academy_offers', { n: a.offers.length }), offers);
-    } else if (full || a.signed) {
-      career('academy', 0, '🔭', t(full ? 'ap_academy_full' : 'ap_academy_week'), offers);
+    } else if (a.signed) {
+      career('academy', 0, '🔭', t('ap_academy_week'), offers);
     }
 
     if (!c.multi) {

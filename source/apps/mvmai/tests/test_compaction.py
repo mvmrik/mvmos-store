@@ -1,7 +1,6 @@
 """Provider confirmation and per-chat serialization without paid API calls."""
 
 import ast
-import contextvars
 import asyncio
 import importlib.util
 import json
@@ -122,7 +121,6 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '', reasoning_effort DEFAULT '')")
         conn.execute("CREATE TABLE pub_messages (session_id, role, content, tool_calls, seq)")
         ns = {"ChatRequest": object, "asyncio": asyncio, "json": json, "hashlib": hashlib,
-              "_AGENT_CONTEXT": contextvars.ContextVar("test_agent_context", default=None),
               "re": re, "time": time, "uuid": uuid, "JSONResponse": JSONResponse,
               "_CHART_PROMPT": "", "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
               "_archive_stale": lambda *args: None, "_hub": lambda: None,
@@ -178,7 +176,6 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
         conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '', reasoning_effort DEFAULT '')")
         conn.execute("CREATE TABLE pub_messages (session_id, role, content, tool_calls, seq)")
         ns = {"ChatRequest": object, "asyncio": asyncio, "json": json, "hashlib": hashlib,
-              "_AGENT_CONTEXT": contextvars.ContextVar("test_agent_context2", default=None),
               "re": re, "time": time, "uuid": uuid, "JSONResponse": JSONResponse,
               "_CHART_PROMPT": "", "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
               "_archive_stale": lambda *args: None, "_hub": lambda: None,

@@ -281,18 +281,29 @@ with tempfile.TemporaryDirectory() as tmp:
             (ledger_id, h['player_id'])).fetchone()
         market.advance(c, h, w, market._event_at(w, home_week * 4 - 1))
         assert w['results'][-1]['track'] == replacement
+        divisions = market.public_league(h, w)['divisions']
+        assert [division['level'] for division in divisions] == [3, 2, 1]
+        for division in divisions:
+            drivers = division['drivers']
+            assert len(drivers) >= 20
+            assert len({driver['id'] for driver in drivers}) == len(drivers)
+            assert [(driver['points'], driver['wins']) for driver in drivers] == sorted(
+                ((driver['points'], driver['wins']) for driver in drivers), reverse=True)
+            assert sum(driver['points'] for driver in drivers) == sum(team['points'] for team in division['teams'])
         fields = weekend['fields'][level]
         timed_laps = sum(count * sum(min(d.season.session_laps(duration) + 1, 1 + int(duration / row['time']))
                                     for row in fields[phase] if row['owner'] == 'human')
                          for phase, duration, count in [('practice', d.season.PRACTICE_SECONDS, 3),
                                                          ('qualifying', d.season.QUALIFY_SECONDS, 1)])
         race_laps = sum(row['laps'] for row in fields['race'] if row['owner'] == 'human')
-        actual_cost = travel + 100_000 + (timed_laps + race_laps) * d.LAP_COST
+        # the weekend sets are charged (2 x 50,000) and, never driven here, all go back at the new price
+        actual_cost = travel + (timed_laps + race_laps) * d.LAP_COST
         charges = [row['amount'] for row in c.execute(
             "SELECT amount FROM finance_ledger WHERE id>? AND player_id=? AND category='session' ORDER BY id",
             (ledger_id, h['player_id']))]
         assert charges == [-actual_cost]
         finance = w['results'][-1]['finance']
+        assert finance['expenses']['tyres'] == 100_000 and finance['expenses']['tyres_returned'] == -100_000
         assert finance['total_expenses'] == actual_cost <= estimate
         assert finance['net'] == finance['total_income'] - actual_cost
         assert not c.execute(
@@ -301,7 +312,9 @@ with tempfile.TemporaryDirectory() as tmp:
         h['own'] = own
         d.career_world.advance(c,h,w,d.career_world._event_at(w,119))
         assert all(t['points']==0 for t in w['teams'].values())
-        assert d.career_world.public_league(h,w)['season']==2
+        next_season = d.career_world.public_league(h, w)
+        assert next_season['season'] == 2
+        assert all(driver['points'] == 0 for division in next_season['divisions'] for driver in division['drivers'])
         assert c.execute("SELECT COUNT(*) FROM finance_ledger WHERE player_id=? AND category='championship_prize'",
                          (h['player_id'],)).fetchone()[0] >= 1
         assert w['calendar'].count(d.tracks.OWN) == 1

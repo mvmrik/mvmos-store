@@ -11,7 +11,7 @@ import time
 
 CAR_FIELDS = ('car_id', 'car_level', 'parts', 'fitted', 'setup', 'setups')
 PILOT_FIELDS = ('pilot_id', 'name', 'name_identity', 'age', 'age_origin', 'age_checked', 'recruited_at',
-                'skills', 'potential', 'character', 'energy', 'energy_ts', 'trainings')
+                'skills', 'potential', 'reach', 'character', 'energy', 'energy_ts', 'trainings')
 D = None
 
 
@@ -98,12 +98,14 @@ def sync(conn, d):
 
 def pilot_at(profile, now, regen=None):
     p=dict(profile);p.setdefault('name_identity',{});p['skills']=dict(p['skills']);p['potential']=dict(p['potential'])
+    p['reach']=D['training_rules'].reach(p)
     age=17+max(0,now-p['age_origin'])/D['AGE_YEAR_SECONDS']
     before=17+max(0,(p['age_checked'] or now)-p['age_origin'])/D['AGE_YEAR_SECONDS']
     for key in D['SKILLS']:
         loss=max(0,D['_age_penalty'](age,key)-D['_age_penalty'](before,key))
         p['skills'][key]=max(D['SKILL_FLOOR'],p['skills'][key]-loss)
         p['potential'][key]=max(D['SKILL_FLOOR'],p['potential'][key]-loss)
+        D['training_rules'].lower_with_skill(p,key,loss)
     p.update(age=int(age),age_checked=max(now,p['age_checked']),
              energy=min(100,p['energy']+max(0,now-p['energy_ts'])*(D['ENERGY_REGEN'] if regen is None else regen)),energy_ts=max(now,p['energy_ts']))
     return p
@@ -122,7 +124,7 @@ def roster(conn, d):
     for r in conn.execute('SELECT * FROM team_pilot WHERE player_id=? ORDER BY created,id',(pid,)):
         p=pilot_at(json.loads(r['profile']),now,regen)
         pilots.append(dict(**D['name_source'].public(p),id=r['id'],name=p['name'],age=p['age'],age_days=int(((now-p['age_origin'])/D['AGE_YEAR_SECONDS']%1)*365),overall=round(sum(p['skills'].values())/len(D['SKILLS']),1),
-                           energy=p['energy'],salary=salary(p),stars=round(min(5,max(1,2+(sum(p["potential"].values())/len(D["SKILLS"])-70)/8)),1)))
+                           energy=p['energy'],salary=salary(p),stars=D['training_rules'].rating(p['skills'],p.get('character'))))
     return dict(cars=cars,pilots=pilots,active_car=d['car_id'],active_pilot=d['pilot_id'],team_name=d.get('team_name',''))
 
 
@@ -294,7 +296,13 @@ def finances(conn,d,before=None,category=None):
     rows=[dict(r) for r in conn.execute('SELECT * FROM finance_ledger WHERE '+' AND '.join(conditions)+' ORDER BY id DESC LIMIT 51',args)]
     more=len(rows)>50;rows=rows[:50]
     for r in rows:r['detail']=json.loads(r['detail'])
-    totals=conn.execute("SELECT COALESCE(SUM(CASE WHEN amount>0 AND category!='opening' THEN amount ELSE 0 END),0),COALESCE(SUM(CASE WHEN amount<0 THEN -amount ELSE 0 END),0) FROM finance_ledger WHERE player_id=?",(pid,)).fetchone()
+    totals=conn.execute("""
+        SELECT COALESCE(SUM(CASE WHEN amount>0 AND category NOT IN ('opening','loan_draw','loan_refinance')
+                                THEN amount ELSE 0 END),0),
+               COALESCE(SUM(CASE WHEN category='loan_installment' THEN json_extract(detail,'$.interest')
+                                WHEN amount<0 AND category!='loan_payoff' THEN -amount ELSE 0 END),0)
+        FROM finance_ledger WHERE player_id=?
+    """,(pid,)).fetchone()
     team=roster(conn,d);cars=len(team['cars'])
     return dict(balance=d['budget'],income=totals[0],expenses=totals[1],ledger=rows,next_before=rows[-1]['id'] if more else None,
                 pilots=team['pilots'],daily_drivers=sum(p['salary'] for p in team['pilots']),daily_staff=cars*2400,daily_crew=D['crew'].daily_cost(conn,pid),daily_specialists=D['specialists'].daily_cost(conn,pid),
@@ -304,6 +312,7 @@ def finances(conn,d,before=None,category=None):
 
 
 FINANCE_CATEGORIES=['opening','sponsor','track_maintenance','driver_salary','crew_salary','staff_salary','car_purchase','driver_recruitment','driver_sale','crew_recruitment','specialist_salary','specialist_recruitment','tyres','tyre_sale','part_sale','research','production','repair','session','pit','prize','fastest_prize','championship_prize','tickets','sponsor_bonus','refund','hosting','track_build','grandstands','hall_upgrade','adjustment']
+FINANCE_CATEGORIES.extend(('loan_draw', 'loan_installment', 'loan_payoff', 'loan_refinance'))
 
 
 LIVERY_PARTS = frozenset(('body', 'nose', 'engineCover', 'sidepods', 'accents', 'frontWing',

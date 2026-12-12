@@ -142,11 +142,11 @@ def first_friday(now, timezone='UTC'):
 
 def new_pilot(ident, identity, rnd, *, junior=False, cap=98, now):
     low, high = (25, 35) if junior else (40, 50)
-    ceiling = rnd.uniform(max(high, cap - (18 if junior else 35)), cap)
-    potential = {k: round(min(cap, max(min(cap, high), ceiling + rnd.gauss(0, 5))), 2) for k in D['SKILLS']}
-    skills = {k: round(min(potential[k], rnd.uniform(low, high)), 2) for k in D['SKILLS']}
-    return dict(id=ident, name=identity['latin'], name_identity=identity, skills=skills, potential=potential,
-                character={k: rnd.randrange(101) for k in ('aggression', 'defence', 'patience')},
+    skills = {k: round(rnd.uniform(low, high), 2) for k in D['SKILLS']}
+    # No talent ceiling: the permanent character, found by the scout for juniors, sets how high a driver can be rated.
+    top = int(cap) if junior else 100
+    return dict(id=ident, name=identity['latin'], name_identity=identity, skills=skills, potential=dict(skills),
+                character={k: rnd.randint(max(0, top - 45), top) if junior else rnd.randrange(101) for k in ('aggression', 'defence', 'patience')},
                 age=rnd.randint(15, 16) if junior else 17, born_at=now)
 
 
@@ -302,7 +302,7 @@ def _receive(conn, d, world, buyer, pilot, at):
         pilot_id=ident, name=pilot['name'], name_identity=pilot['name_identity'],
         age=17 + int(max(0, at - age_origin) / D['AGE_YEAR_SECONDS']), age_origin=age_origin,
         age_checked=pilot.get('age_checked', max(age_origin, at)), recruited_at=at,
-        skills=pilot['skills'], potential=pilot['potential'], character=pilot['character'],
+        skills=pilot['skills'], potential=pilot['potential'], reach=dict(pilot.get('reach') or {}), character=pilot['character'],
         energy=pilot.get('energy', 100), energy_ts=pilot.get('energy_ts', at), trainings=pilot.get('trainings', 0),
     )
     conn.execute('INSERT INTO team_pilot VALUES (?,?,?,?,?)',
@@ -469,13 +469,18 @@ def _auction_responses(conn, d, world, at):
                 break
 
 
+def _junior_order(team):
+    """The juniors from the best to the weakest by overall: the first KART_FIELD race in the kart, as for the player."""
+    return sorted(team['juniors'], key=overall, reverse=True)
+
+
 def _bot_kart(team, rnd):
-    for pilot in team['juniors']:
+    for pilot in _junior_order(team)[:D['academy'].KART_FIELD]:
         day_form = rnd.gauss(.12, .26)
         for key, level in pilot['skills'].items():
             lap_samples = [rnd.gauss(day_form + (level - 32) / 140, .58) for _ in range(D['kart'].LAPS)]
             gain = max(-1, min(1, sum(lap_samples) / len(lap_samples))) + team['coach'] / 100
-            pilot['skills'][key] = round(D['training_rules'].capped(level, gain, 25, max(level, pilot['potential'][key])), 3)
+            pilot['skills'][key] = round(D['training_rules'].capped(level, gain, 25), 3)
 
 
 def _garage(team):
@@ -532,6 +537,30 @@ def _bot_home_sessions(conn, d, world, team_id, team, senior, at, day, rnd):
         team.update(practice_starts=starts, practice_stamp=stamp)
 
 
+def _bot_drive(team, pilot, rnd, *, race=False, wet=False, crash=False, share=1.0):
+    """A bot's session on the circuit: the driving earns points, the hall's potential decides how many become skill."""
+    dt = D['drive_training']
+    q = dt.bot_quality(pilot['skills'], rnd, race=race, wet=wet, crash=crash)
+    pilot['reach'] = D['training_rules'].reach(pilot)
+    return dt.realize(pilot, dt.points(q, share, team.get('coach', 0) / 100))
+
+
+def _bot_session_learning(world, weekend, level, key, rows):
+    """Every bot driver who took part in a league session learns from it, three practices counting as three."""
+    rnd = rng(world, 'drive learning', level, weekend['week'], key)
+    sessions = 3 if key == 'practice' else 1
+    for row in rows:
+        owner = row.get('owner')
+        team = world['teams'].get(owner) if owner and owner != HUMAN else None
+        pilot = next((p for p in (team or {}).get('senior', ()) if p.get('id') == row['id']), None)
+        if pilot is None:
+            continue
+        crash = row.get('dnf') == 'crash'
+        share = 1.0 if not row.get('dnf') else min(1.0, row.get('laps', 0) / max(1, weekend.get('laps', 1)))
+        for _ in range(sessions):
+            _bot_drive(team, pilot, rnd, race=key == 'race', crash=crash, share=share)
+
+
 def _bot_private_practice(conn, d, world, team_id, team, senior, venue, conditions, at):
     economy, tracks = D['economy'], D['tracks']
     cars = _garage(team)
@@ -551,6 +580,7 @@ def _bot_private_practice(conn, d, world, team_id, team, senior, venue, conditio
         used = distance * tyre_rate * (1.3 - .5 * pilot['skills']['tyreCare'] / 100)
         car.setdefault('practice_tyres', {})[compound] = min(1, (0 if replace else wear) + used)
         car['wear'] = min(.98, car['wear'] + part_rate * distance / (D['WEAR_KM'] * 1000))
+        _bot_drive(team, pilot, rng(world, 'practice learning', team_id, at), wet=conditions['water'] >= .3)
     _money(conn, d, world, team_id, sales['income'], 'tickets')
     activity(conn, d, world, team_id, at, 'training', laps=economy.PRACTICE_LAPS, tickets=sales)
     return True
@@ -576,13 +606,13 @@ def _grow_bot(conn, d, world, team_id, team, at, day):
         team['home'] = True
         team['balance'] -= BOT_HOME_COST
         record('circuit')
-    if day // 7 != team['scouting_week'] and len(team['juniors']) < 20:
+    if day // 7 != team['scouting_week']:
         team['scouting_week'] = day // 7
         people = D['name_source'].generate(country=team['country'], count=4, rng=rnd)
         cap = max(D['specialists'].NO_SCOUT_CAP, team['scout'])
         options = [new_pilot(f"{world['seed']}-junior-{team_id}-{day}-{i}", p, rnd, junior=True, cap=cap, now=at)
                    for i, p in enumerate(people)]
-        signed = max(options, key=lambda p: sum(p['potential'].values()))
+        signed = max(options, key=lambda p: D['training_rules'].rating(p['skills'], p['character']))
         team['juniors'].append(signed)
         record('academy_sign', person=_activity_person(signed))
     year = D['AGE_YEAR_SECONDS']
@@ -593,6 +623,14 @@ def _grow_bot(conn, d, world, team_id, team, at, day):
             team['senior'].append(pilot)
             team['juniors'].remove(pilot)
             record('academy_graduate', person=_activity_person(pilot))
+    # Like the player, a bot releases a junior who waits outside the kart field and is clearly behind its last driver.
+    ordered = _junior_order(team)
+    if len(ordered) > D['academy'].KART_FIELD:
+        last = overall(ordered[D['academy'].KART_FIELD - 1])
+        for pilot in ordered[D['academy'].KART_FIELD:]:
+            if overall(pilot) < last - 3:
+                team['juniors'].remove(pilot)
+                record('academy_release', person=_activity_person(pilot))
     if team.get('home'):
         _bot_home_sessions(conn, d, world, team_id, team, _senior(conn, d, world, team_id), at, day, rnd)
     for pilot in team['senior']:
@@ -604,12 +642,13 @@ def _grow_bot(conn, d, world, team_id, team, at, day):
             if loss > 0:
                 pilot['skills'][key] = max(25, pilot['skills'][key] - loss)
                 pilot['potential'][key] = max(25, pilot['potential'][key] - loss)
+                D['training_rules'].lower_with_skill(pilot, key, loss)
         pilot.update(age=int(age), age_origin=origin, age_checked=at)
     trainees = sorted(team['senior'], key=overall, reverse=True)[:2]
     for pilot in trainees:
+        # the hall prepares the skill (its potential); the bot's driving turns it into skill (_bot_drive)
         for key in rnd.sample(D['SKILLS'], k=3):
-            value = pilot['skills'][key]
-            pilot['skills'][key] = round(max(25, min(100, value + rnd.uniform(-.12, .85) + team['coach'] / 100)), 3)
+            D['training_rules'].raise_reach(pilot, key, rnd.uniform(-.12, .85) + team['coach'] / 100)
     if trainees:
         record('training')
     if team['balance'] >= 250_000:
@@ -656,9 +695,13 @@ def _bot_market(conn, d, world, team_id, team, at, day):
     _bot_bid(conn, d, world, team_id, team, rnd, at)
 
 
+def _bot_senior(team):
+    return sorted(team['senior'], key=overall, reverse=True)[:2]
+
+
 def _senior(conn, d, world, team_id):
     if team_id != HUMAN:
-        return sorted(world['teams'][team_id]['senior'], key=overall, reverse=True)[:2]
+        return _bot_senior(world['teams'][team_id])
     assigned = [entry['pilot_id'] for entry in D['team'].slots(conn, d) if entry['pilot_id']]
     rows = conn.execute('SELECT profile FROM team_pilot WHERE player_id=?', (d['player_id'],))
     at = _event_at(world, world['event'])
@@ -798,7 +841,7 @@ def _scores(world, weekend, level, phase):
     rows = []
     for p in weekend['rosters'][str(level)]:
         skill = p['skills']
-        pace = 66.9 - .30 * (overall(p) - 50) - .08 * (p['car'] - 24)
+        pace = _base_pace(p)
         if phase == 'race':
             pace += grid.get(p['id'], 10) * .065
             spread = (100 - skill['consistency']) / 45
@@ -829,6 +872,10 @@ def _scores(world, weekend, level, phase):
     return rows
 
 
+def _base_pace(pilot):
+    return D['tracks'].ai_lap(overall(pilot), pilot['car'])
+
+
 def _open_weekend(conn, d, world, week):
     if week == 1:
         for team_id in _waiting(conn, d, world)[:GRID]:
@@ -841,6 +888,13 @@ def _open_weekend(conn, d, world, week):
                             pace=circuit['ref']['pace'], laps=D['tracks'].race_laps(circuit), deferred_billing=True,
                             fields={str(level): {} for level in LEVELS},
                             rosters={key: _roster(conn, d, world, value) for key, value in members.items()})
+
+
+def team_weekend(world):
+    """True from the opening of a race weekend to its race when the team takes part: its drivers are at the circuit
+    and have only the official sessions there, no private practice anywhere."""
+    weekend = world.get('weekend') if world else None
+    return bool(weekend and any(HUMAN in members for members in (weekend.get('members') or {}).values()))
 
 
 def home_circuit_locked(world):
@@ -897,6 +951,90 @@ def weekend_estimate(d, track):
     return D['weekend_trip_fee'](d, track) + cars * (season.TYRE_FEE + laps * D['LAP_COST'])
 
 
+def _billed_timed_laps(stage, race_laps, lap_time):
+    season = D['season']
+    return min(season.billed_lap_limit(stage, race_laps),
+               1 + int(season.DURATIONS[stage] / max(1, lap_time)))
+
+
+def _expected_weekend_cost(d, track, entries, timed_share):
+    circuit = D['track_of'](d, track)
+    if not circuit:
+        return None
+    season = D['season']
+    race_laps = D['tracks'].race_laps(circuit)
+    pace = circuit['ref']['pace']
+    timed_stages = [stage for stage, duration in enumerate(season.DURATIONS) if duration is not None]
+    timed_laps = sum(_billed_timed_laps(stage, race_laps, _base_pace(pilot) * pace)
+                     for pilot in entries for stage in timed_stages)
+    laps = len(entries) * race_laps + round(timed_laps * timed_share)
+    return D['weekend_trip_fee'](d, track) + len(entries) * season.TYRE_FEE + laps * D['LAP_COST']
+
+
+def credit_forecast(conn, d, now):
+    """Estimate a weekly race budget from the current field and recent results."""
+    world = load(conn, d['player_id'])
+    if not world or world['friday'] is None:
+        return None
+    division = world['teams'][HUMAN]['division']
+    if division is None:
+        return None
+    event = world['event']
+    week = event // 4 + 1
+    prize_division = prize_level(week, division)
+    members = _members(world, division)
+    field = sorted(_roster(conn, d, world, members),
+                   key=lambda p: _base_pace(p) + (.4 if p['owner'] == HUMAN else 0))
+    if not any(p['owner'] == HUMAN for p in field):
+        return None
+    points = D['season'].POINTS
+    # Allow for variation in pace and reliability instead of underwriting a perfect race.
+    rows = [dict(p, position=i, points=points[i - 1] if i <= len(points) else 0,
+                 best_lap=None, dnf=False) for i, p in enumerate(field, 1)]
+    economy = D['economy']
+    awards = economy.race_awards(rows, prize_division)
+    own = [r for r in rows if r['owner'] == HUMAN]
+    model_prize = awards['teams'][HUMAN] + sum(awards['drivers'].get(r['id'], 0) for r in own)
+    model_points = sum(r['points'] for r in own)
+
+    recent = [r for r in world['results'][-5:] if r['week'] >= week - 5]
+    actual_points = [sum(r['points'] for r in result['classification'] if r['owner'] == HUMAN) for result in recent]
+    actual_prizes = [r.get('team_prize', 0) + r.get('driver_prize', 0) + r.get('fastest_prize', 0)
+                     for r in recent]
+    expected_points = (2 * model_points + sum(actual_points)) / (2 + len(actual_points))
+    expected_prize = (2 * model_prize + sum(actual_prizes)) / (2 + len(actual_prizes))
+    manual_share = sum(not r.get('simulated', True) for r in recent) / len(recent) if recent else .25
+    full_costs = [f['total_expenses'] for result in recent if (f := result.get('finance')) and not f.get('partial')]
+    tracks = world['calendar'][round_of(week) - 1:][:3]
+    estimates = [cost for track in tracks if (cost := _expected_weekend_cost(d, track, own, manual_share)) is not None]
+    costs = full_costs or estimates
+    cost = sum(costs) // len(costs) if costs else 0
+
+    # The forecast assumes the team stays in its current division. Only count the next season payout.
+    season_prize = 0
+    season_end = None
+    if week > FORMATION and len(recent) >= 2:
+        remaining = SEASON - round_of(week) + 1
+        standings = world['teams']
+        projected = standings[HUMAN]['points'] + remaining * expected_points
+        rank = 1 + sum(
+            standings[other]['points'] * (1 + remaining / max(1, round_of(week) - 1)) >= projected
+            for other in members if other != HUMAN
+        )
+        season_prize = economy.ranked_prize(rank, division)
+        season_end = _event_at(world, (week + remaining - 2) * 4 + 3)
+
+    latest = world.get('weekend')
+    if latest and division in latest.get('settled_divisions', ()):
+        week += 1
+    next_race = _event_at(world, (week - 1) * 4 + 3)
+    return dict(prize=int(expected_prize), cost=cost, points=expected_points,
+                next_race=max(now, next_race), season_prize=season_prize, season_end=season_end,
+                manual_share=manual_share,
+                podium_share=sum(any(row['owner'] == HUMAN and not row.get('dnf') and row['position'] <= 3
+                                     for row in r['classification']) for r in recent) / max(1, len(recent)))
+
+
 def record_timed_session(conn, d, run, outcome):
     world = load(conn, d['player_id'])
     weekend = world['weekend']
@@ -926,8 +1064,7 @@ def _track_session_costs(conn, d, world, rows, phase):
             accounted = {row['kind'] for row in _manual_sessions(conn, d, world)
                          if row['status'] == 1 or not row['deferred']}
             pending = [stage for stage in stages if 'd5_' + season.PHASES[stage] not in accounted]
-        laps = sum(min(season.billed_lap_limit(stage, weekend['laps']),
-                       1 + int(season.DURATIONS[stage] / max(1, entry['time'] or 67 * weekend['pace'])))
+        laps = sum(_billed_timed_laps(stage, weekend['laps'], entry['time'] or D['tracks'].ai_lap(50, 20) * weekend['pace'])
                    for stage in pending for entry in entries)
         expenses[owner] = expenses.get(owner, 0) + D['LAP_COST'] * laps
 
@@ -951,7 +1088,7 @@ def _settle_weekend_costs(conn, d, world, rows):
     by_owner = defaultdict(list)
     for row in rows:
         by_owner[row['owner']].append(row)
-    human_expenses = dict(transport=0, circuit=0, tyres=0, laps=0)
+    human_expenses = dict(transport=0, circuit=0, tyres=0, tyres_returned=0, laps=0)
     for owner, entries in by_owner.items():
         hire = tracks.OFFICIAL_RENT_RACE if track != tracks.OWN else 0
         tyres = len(entries) * season.TYRE_FEE
@@ -961,7 +1098,10 @@ def _settle_weekend_costs(conn, d, world, rows):
             transport = D['weekend_trip_fee'](d, track) - hire
             if state.get('trip_paid'):
                 transport = hire = 0
-            tyres = sum(season.TYRE_FEE for slot in state['slots'].values() if not slot.get('tyre_paid'))
+            charged = [slot for slot in state['slots'].values() if not slot.get('tyre_paid')]
+            tyres = len(charged) * season.TYRE_FEE
+            # the sets go back after the race: what is left of them is taken off the bill
+            returned = sum(season.tyre_return(slot) for slot in charged)
             if any(row['kind'] == 'd5_race' and not row['deferred']
                    for row in _manual_sessions(conn, d, world)):
                 race_laps = 0
@@ -976,6 +1116,8 @@ def _settle_weekend_costs(conn, d, world, rows):
                 hire = tracks.ENTRY_FEE
         laps = weekend.get('lap_expenses', {}).get(owner, 0) + D['LAP_COST'] * race_laps
         expenses = dict(transport=transport, circuit=hire, tyres=tyres, laps=laps)
+        if owner == HUMAN:
+            expenses['tyres_returned'] = -returned
         _money(conn, d, world, owner, -sum(expenses.values()), 'session')
         if owner == HUMAN:
             human_expenses = expenses
@@ -986,9 +1128,31 @@ def prize_level(week, level):
     return 3 if week <= FORMATION else level
 
 
+def _driver_rank(pilot):
+    return -pilot['points'], -pilot['wins'], pilot['name'], pilot['id']
+
+
 def driver_order(world, level):
     return sorted((p for p in world.get('driver_points', {}).values() if p['division'] == level),
-                  key=lambda p: (-p['points'], -p['wins'], p['name'], p['id']))
+                  key=_driver_rank)
+
+
+def _division_driver_standings(d, world, level, members, human_entries):
+    drivers = {pilot['id']: pilot for pilot in driver_order(world, level)}
+    for owner in members:
+        if owner == HUMAN:
+            entries = ((entry['pilot_id'], entry) for entry in human_entries if entry['pilot_id'])
+            team_name = d['team_name']
+        else:
+            team = world['teams'][owner]
+            entries = ((pilot['id'], pilot) for pilot in _bot_senior(team))
+            team_name = team['name']
+        for ident, pilot in entries:
+            record = drivers.get(ident, {})
+            drivers[ident] = dict(id=ident, name=pilot['name'], name_identity=pilot.get('name_identity'),
+                                  owner=owner, team=team_name, division=level,
+                                  points=record.get('points', 0), wins=record.get('wins', 0))
+    return sorted(drivers.values(), key=_driver_rank)
 
 
 def _grow_fans(world, rows, level):
@@ -1149,6 +1313,7 @@ def _end_phase(conn, d, world, phase, at):
             field[key] = _scores(world, weekend, level, key)
         if phase != 2:
             _track_session_costs(conn, d, world, field[key], key)
+        _bot_session_learning(world, weekend, level, key, field[key])
         for owner in dict.fromkeys(row['owner'] for row in field[key] if row['owner']):
             if owner != HUMAN or (key == 'race' and not weekend.get('human_race')):
                 activity(conn, d, world, owner, at, 'session', phase=key, track=weekend['track'])
@@ -1298,7 +1463,7 @@ def human_roster(conn, d):
             ))]
 
 
-def public_league(d, world):
+def public_league(d, world, *, human_entries=()):
     week = world['event'] // 4 + 1
     weekend = world['weekend']
     round_number = round_of(week)
@@ -1314,22 +1479,28 @@ def public_league(d, world):
             cost_estimate=weekend_estimate(d, track) if not result and calendar_week >= week else None,
             settled_cost=finance['total_expenses'] if finance and not finance['partial'] else None,
         ))
+    divisions = []
+    for level in LEVELS:
+        members = _order(world, _members(world, level))
+        divisions.append(dict(
+            level=level,
+            teams=[dict(name=d['team_name'] if team_id == HUMAN else world['teams'][team_id]['name'],
+                        mine=team_id == HUMAN, points=world['teams'][team_id]['points'],
+                        wins=world['teams'][team_id]['wins']) for team_id in members],
+            drivers=_division_driver_standings(d, world, level, members, human_entries),
+        ))
     return dict(week=week, formation=week <= FORMATION, round=round_number,
                 season=0 if week <= FORMATION else (week - FORMATION - 1) // SEASON + 1,
                 friday=_event_at(world, (week - 1) * 4), phase_until=_event_at(world, world['event']),
+                # the three days of the weekend: practices on Friday, qualifying on Saturday, the race on Sunday
+                windows=[dict(phase=name, start=_event_at(world, (week - 1) * 4 + k), end=_event_at(world, (week - 1) * 4 + k + 1))
+                         for k, name in enumerate(PHASES)] if world['friday'] is not None else None,
                 phase=PHASES[weekend['phase']] if weekend else None,
-                home_circuit_locked=home_circuit_locked(world),
+                home_circuit_locked=home_circuit_locked(world), team_weekend=team_weekend(world),
                 division=world['teams'][HUMAN]['division'],
                 calendar=calendar, results=world['results'][-SEASON:], hosting_results=world.get('hosting_results', []),
                 drivers=driver_order(world, world['teams'][HUMAN]['division']),
-                divisions=[
-                    dict(level=level, teams=[
-                        dict(name=d['team_name'] if team_id == HUMAN else world['teams'][team_id]['name'],
-                             mine=team_id == HUMAN, points=world['teams'][team_id]['points'],
-                             wins=world['teams'][team_id]['wins'])
-                        for team_id in _order(world, _members(world, level))])
-                    for level in LEVELS
-                ])
+                divisions=divisions)
 
 
 def session_state(conn, d, world, cached):

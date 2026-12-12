@@ -14,7 +14,7 @@ for (const wear of [[.13,.14,.73,.72],[.73,.72,.13,.14]]) {
 for (const compound of ['S','M','H','I','W']) {
   const water = compound === 'I' ? .6 : compound === 'W' ? 3 : 0;
   const r = make({ compound, forecast: S.dryDay({ water }) });
-  while (!r.done && r.t < 800) { if (r.waiting) r.resolve(); r.step(); }
+  while (!r.done && r.t < 800) { if (r.waiting === 'service') r.service({}); else if (r.waiting) r.resolve(); r.step(); }
   assert.ok(r.laps.length >= 4 && !r.crashes, compound + ': session must keep driving');
   const values = [...r.wear], mean = values.reduce((a,b) => a+b,0)/4;
   assert.ok(Math.max(...values) / Math.min(...values) < 2.34, compound + ': runaway wheel wear');

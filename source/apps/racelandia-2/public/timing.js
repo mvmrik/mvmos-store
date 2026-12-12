@@ -31,7 +31,8 @@ const fasterLap = (best, lap) => !lap ? best
 export const SECTOR_HOLD_SECONDS = 5;
 
 export function heldLap(laps, time) {
-  return laps.findLast(lap => !lap.out && lapFinish(lap) <= time + 1e-6 && time < lapFinish(lap) + SECTOR_HOLD_SECONDS);
+  // a lap that did not count (out lap, deleted, into the box) is not held up for reading
+  return laps.findLast(lap => !lap.out && lap.valid !== false && lapFinish(lap) <= time + 1e-6 && time < lapFinish(lap) + SECTOR_HOLD_SECONDS);
 }
 
 export function displayedSectors(timing, time) {
@@ -66,7 +67,7 @@ export function qualifyingTiming(run, time, lap, baseline = {}) {
   const events = run.events.filter(e => e.t <= time + 1e-6);
   const completed = run.laps.filter(l => l.t0 + l.time <= time + 1e-6);
   const clean = l => l.valid && !l.out && !l.pit && !l.pen;
-  const invalidTypes = ['limits', 'crash', 'pit-in', 'recovering', 'recovery', 'fuel'];
+  const invalidTypes = ['limits', 'crash', 'pit-in', 'recovering', 'recovery', 'fuel', 'outlap'];
   const invalidAt = (n, at) => (!run.race && n === 0) || events.some(e => e.lap === n && e.t <= at && invalidTypes.includes(e.type));
   const bestLapData = completed.filter(clean).reduce(fasterLap, null);
   const marks = [];
@@ -175,7 +176,7 @@ export function rivalTiming(driver,field,time,own=[]){
     const color=!shown.valid?'grey':holder&&holder.who===driver.id&&holder.key===shown.at?'purple':mine!=null&&shown.sectors[i]<=mine+.0005?(field?'green':'purple'):'yellow';
     return {time:shown.sectors[i],t:at,delta:prev.length?shown.sectors[i]-Math.min(...prev):null,color,valid:shown.valid};
   });
-  return {status,compound,cells,bestLapData,lapTime:cells[2] && shown.at<=time+1e-6 ? shown.time : null,lapStart:lap?.start??null,lapEnd:lap?.at??null};
+  return {status,compound,cells,bestLapData,lapTime:cells[2] && shown.at<=time+1e-6 ? shown.time : null,lapStart:lap?.start??null,lapEnd:lap?.void??lap?.at??null};
 }
 
 // Where a rival is on the circuit at a given session time, as a fraction of the lap from the
@@ -185,7 +186,11 @@ export function rivalPosition(driver, time, sectorCuts = [0.34, 0.68]) {
   if (!seg || seg.kind === 'pit') return null;
   const u = (time - seg.start) / Math.max(0.001, seg.end - seg.start);
   let frac = seg.kind === 'out' ? 0.03 + 0.97 * u : seg.kind === 'in' ? 0.9 * u : u;
-  if (seg.kind === 'flying') {
+  if (seg.kind === 'void') {
+    // a deleted lap goes on gently from the place where it was deleted to the line
+    const from = rivalPosition(driver, seg.start - 1e-3, sectorCuts)?.frac ?? 0;
+    frac = from + (1 - from) * u;
+  } else if (seg.kind === 'flying') {
     const lap = driver.laps.find(l => (l.start ?? l.at - l.time) <= time && time < l.at);
     if (lap && Array.isArray(lap.sectors) && lap.sectors.length === 3) {
       const t = time - (lap.start ?? lap.at - lap.time), cuts = [0, ...sectorCuts, 1];
@@ -197,4 +202,98 @@ export function rivalPosition(driver, time, sectorCuts = [0.34, 0.68]) {
     }
   }
   return { frac: Math.min(0.999, Math.max(0, frac)), kind: seg.kind };
+}
+
+// ── League qualifying in three parts (Q1, Q2, Q3), as in Formula 1 ──
+// When a part's time is up, every lap begun in it is finished and counted for it; then the slowest cars of the part are
+// out, keep their places on the grid and leave the track. The same rule is in season.py (knockout_order).
+// `entries`: [{id, laps:[{start, at, time}]}] with timed laps only, in session seconds. After `upto` cuts: the cars still
+// in by their time in the current part, then the cars that are out, the later part first.
+export function knockoutOrder(entries, ko, upto = ko.cuts.length) {
+  const bounds = [0, ...ko.cuts, Infinity], laps = new Map(entries.map(e => [e.id, e.laps]));
+  const byId = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  let active = [...laps.keys()].sort(byId), rank = new Map(active.map((id, n) => [id, n])), gone = [];
+  for (let part = 0; part <= upto; part++) {
+    const lo = bounds[part], hi = bounds[part + 1], best = new Map();
+    for (const id of active) {
+      for (const l of laps.get(id)) if (l.start >= lo && l.start < hi) {
+        const b = best.get(id);
+        if (!b || l.time < b.time || (l.time === b.time && l.at < b.at)) best.set(id, l);
+      }
+    }
+    const order = active.slice().sort((a, b) => {
+      const x = best.get(a), y = best.get(b);
+      return (!x - !y) || (x && y ? (x.time - y.time) || (x.at - y.at) : 0) || (rank.get(a) - rank.get(b)) || byId(a, b);
+    });
+    rank = new Map(order.map((id, n) => [id, n]));
+    const rows = order.map(id => ({ id, time: best.get(id)?.time ?? null, part: part + 1, out: false }));
+    if (part === upto) return [...rows, ...gone];
+    const drop = ko.drop[part], cut = rows.slice(rows.length - drop);
+    for (const r of cut) r.out = true;
+    gone = [...cut, ...gone];
+    active = order.slice(0, order.length - drop);
+  }
+  return gone;
+}
+
+// Which part of the qualifying is being driven at `elapsed`, with the cuts whose result is known by then.
+export function knockoutPart(ko, decided, elapsed) {
+  const known = (decided || []).filter(d => d.at <= elapsed + 1e-6).length;
+  const next = ko.cuts[known];
+  return { part: known + 1, known, until: next ?? null, waiting: next != null && elapsed >= next };
+}
+
+// The field as it can be shown at `elapsed`: a rival that is out has no more laps and leaves the track after the cut.
+export function knockoutField(field, ko, decided, elapsed) {
+  const out = new Map();
+  for (const [k, d] of (decided || []).entries()) if (d.at <= elapsed + 1e-6) for (const id of d.out) out.set(id, ko.cuts[k]);
+  if (!out.size) return field;
+  return field.map(r => {
+    const cut = out.get(r.id);
+    if (cut == null) return r;
+    const gone = (decided.find(d => d.out.includes(r.id)) || {}).at ?? cut;
+    return { ...r, knocked: true, laps: r.laps.filter(l => (l.start ?? l.at - l.time) < cut),
+      segments: (r.segments || []).filter(s => s.start < gone).map(s => s.end > gone && s.start >= cut && (s.kind === 'out' || s.kind === 'flying') ? { ...s, end: gone } : s) };
+  });
+}
+
+// The classification rows re-ordered by the parts of the qualifying: the time of each car in the part that places it,
+// and the cars that are out with their place kept. `laps`: id -> timed laps (as in knockoutOrder) known at this moment.
+export function knockoutRows(rows, laps, ko, known, playerId) {
+  const entries = rows.map(r => ({ id: r.pid, laps: laps.get(r.pid) || [] }));
+  const order = knockoutOrder(entries, ko, known);
+  // the gap of each car is to the fastest of the whole part that placed it, not only of the cars that went out there
+  const byId = new Map(rows.map(r => [r.pid, r])), lead = new Map();
+  for (let part = 1; part <= known + 1; part++) lead.set(part, knockoutOrder(entries, ko, part - 1)[0]?.time ?? null);
+  const mine = order.find(o => o.id === playerId);
+  return order.map((o, i) => ({ ...byId.get(o.id), best: o.time, position: i + 1, part: o.part, knocked: o.out,
+    status: o.out ? 'knocked' : byId.get(o.id).status,
+    gap: o.time != null && lead.get(o.part) != null ? o.time - lead.get(o.part) : null,
+    toPlayer: o.time != null && mine?.time != null && mine.part === o.part ? o.time - mine.time : null }));
+}
+
+export const knockoutTeamLaps = (r, time, zero) => r.laps.filter(l => l.valid && !l.out && !l.pit && !l.pen && l.t0 + l.time <= time + 1e-6)
+  .map(l => ({ start: l.t0 - zero, at: l.t0 + l.time - zero, time: l.time }));
+export const knockoutFieldLaps = (b, elapsed) => b.laps.filter(l => l.valid && l.at <= elapsed + 1e-6)
+  .map(l => ({ start: l.start ?? l.at - l.time, at: l.at, time: l.time }));
+
+// Run after every step of the simulation (RunGroup.afterStep). `K`: {ko, field, zero, decided}; `entries`: the team's
+// cars [{key, run}]. Once a part's time is up and every lap begun in it is over, the slowest cars of the part are out:
+// ours stop where they are (Run.knockOut), the rivals that are out leave the track in the replay (knockoutField).
+export function knockoutStep(K, entries) {
+  if (!K || K.decided.length >= K.ko.cuts.length) return null;
+  const live = entries.filter(e => !e.run.done); if (!live.length) return null;
+  const t = Math.max(...live.map(e => e.run.t)) - K.zero, k = K.decided.length, cut = K.ko.cuts[k];
+  if (t < cut || live.some(e => e.run.timedLapBefore(K.zero + cut))) return null;
+  const gone = new Set(K.decided.flatMap(d => d.out));
+  if (K.field.some(b => !gone.has(b.id) && b.laps.some(l => l.valid && (l.start ?? l.at - l.time) < cut && l.at > t))) return null;
+  const order = knockoutOrder([
+    ...K.field.map(b => ({ id: b.id, laps: knockoutFieldLaps(b, t) })),
+    ...entries.map(e => ({ id: e.key, laps: knockoutTeamLaps(e.run, t + K.zero, K.zero) })),
+  ], K.ko, k + 1);
+  const out = order.filter(o => o.out && o.part === k + 1).map(o => o.id);
+  const decision = { at: t, out, places: Object.fromEntries(order.map((o, i) => [o.id, i + 1])) };
+  K.decided.push(decision);
+  for (const e of entries) if (out.includes(e.key)) e.run.knockOut(k + 1);
+  return decision;
 }

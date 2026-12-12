@@ -14,7 +14,7 @@
   },
   "icon": "💊",
   "category": "Health & Fitness",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "tags": [
     "medications",
     "supplements",
@@ -24,7 +24,7 @@
   "entry": "main.js",
   "public_url": "/pub/medications/",
   "public_directory": true,
-  "min_core_version": "1.37.0",
+  "min_core_version": "1.38.0",
   "scheduler": "reminder_scheduler.py",
   "credit_features": [
     {

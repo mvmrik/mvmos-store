@@ -331,6 +331,18 @@
 .ap-rival-splits > div { display: grid; gap: 3px; text-align: center; padding: 4px 2px; border-top: 3px solid #505d70; background: #222e40; }
 .ap-rival-splits small,.ap-rival-splits em { font-size: 9px; color: #e4eaf4; font-style: normal; }.ap-rival-splits b { font-size: 11px; }
 .ap-rival-splits .purple { border-color: #cb87ff; }.ap-rival-splits .green { border-color: #50dc8e; }.ap-rival-splits .yellow { border-color: #ffd24a; }
+/* A lap that is not timed shows what the car is doing in place of its sectors. The timers sit on a fixed dark panel. */
+.ap-rival-state { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 600; color: #c9d3e4; }
+[data-track-status="void"] .ap-rival-state { color: #ff9a8f; }
+[data-track-status="in"] .ap-rival-state, [data-track-status="pit"] .ap-rival-state { color: #9fb0c8; }
+/* out of the qualifying at a cut: the place is kept, the row steps back */
+.ap-q-out { opacity: .72; font-weight: 700; }
+.ap-order-row[data-track-status="knocked"] { opacity: .62; }
+[data-track-status="knocked"] .ap-rival-state { color: #ff9a8f; }
+.ap-sec-state { display: none; }
+:is(.ap-sectors, .ap-rival-splits).idle > :not(.ap-sec-state) { display: none; }
+:is(.ap-sectors, .ap-rival-splits).idle > .ap-sec-state { display: block; grid-column: 1 / -1; padding: 5px 8px; border-radius: 6px; border: 0; background: rgba(38,48,70,.9); color: #e7ecf5; font-size: 12px; font-weight: 700; letter-spacing: .02em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media(max-width:650px){ :is(.ap-sectors, .ap-rival-splits).idle > .ap-sec-state { padding: 2px 6px; font-size: 10px; } }
 @media(max-width:650px){
  .ap-session-tower { width: 176px; }.ap-session-tower .ap-rival-meta { gap: 4px; }
  .ap-session-tower .ap-sector-bars { width: 37px; gap: 2px; }
@@ -763,12 +775,17 @@
 .ap-assigned-pilot > .ap-art { width: 85px; height: 85px; flex: 0 0 85px; background: #192c40; border-radius: 10px; }
 .ap-assignment-controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .ap-assignment-controls select { flex: 1; min-width: 0; }
-.ap-assignment-controls select,.ap-fin-filter select { border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--fg); font: inherit; padding: 10px; min-height: 44px; }
+.ap-assignment-controls select,.ap-fin-filter select,.ap-fin-loan-form :is(select,input) { border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--fg); font: inherit; padding: 10px; min-height: 44px; }
 .ap-offer-skill { display: flex; gap: 10px; justify-content: space-between; font-size: 11px; padding: 4px 0; color: var(--fg2); }
 .ap-offer-skill b { color: var(--fg); }
 .ap-recruit-offer details { margin: 8px 0; }
 .ap-recruit-offer summary { font-size: 12px; cursor: pointer; }
 .ap-finance-page .ap-garage { width: 100%; margin: 0; }
+.ap-fin-loan-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.ap-fin-loan-form label { display: grid; gap: 6px; flex: 1 1 140px; min-width: 0; }
+.ap-fin-loan-form :is(select,input) { width: 100%; min-width: 0; box-sizing: border-box; }
+.ap-fin-loan-form .ap-cond { flex: 1 0 100%; }
+.ap-finance-page [data-loan-accept] { margin-top: 12px; }
 .ap-fin-contract { display: flex; gap: 16px; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); }
 .ap-fin-contract small,.ap-fin-entry small { display: block; font-size: 11px; line-height: 1.5; margin-top: 5px; font-weight: 400; color: var(--fg2); }
 .ap-fin-contract > b { text-align: right; white-space: nowrap; }
@@ -974,7 +991,8 @@
 .ap-wxbox { background: rgba(8,12,20,.72); color: #e8edf7; border: 0; border-radius: 10px; padding: 6px 10px; font-size: 12px; line-height: 1.35; text-align: left; cursor: pointer; display: grid; gap: 2px; max-width: 190px; }
 .ap-wxbox:empty { display: none; }
 .ap-wxbox small { color: #aeb8cc; }
-#h-wx { cursor: pointer; }
+/* the HUD lets clicks through to the view; the weather box opens the forecast by lap, so it takes them on every screen size */
+#h-wx, .ap-hud .ap-wxbox { cursor: pointer; pointer-events: auto; }
 .ap-wxlaps { max-width: min(520px, 100%); }
 .ap-fb { display: grid; gap: 8px; padding: 6px 2px; container-type: inline-size; }
 .ap-fb-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 14px; }
@@ -1206,6 +1224,14 @@
 @media (max-width: 600px) { .ap-cartrow { grid-template-columns: 40px minmax(0, 1fr) auto; } .ap-cartrow .ap-qty { grid-column: 1 / -1; justify-content: flex-end; } .ap-whbar { flex-direction: column; align-items: stretch; } }
 
 .ap-setchip.held { opacity: .55; border-style: dashed; }
+/* keeping the set on the car: what it is and how much is left of each tyre, as in the HUD */
+.ap-setchip.ap-keepchip { flex-direction: row; align-items: center; gap: 12px; padding: 6px 12px; }
+.ap-keep-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.ap-keepchip .ap-wheel-grid { gap: 8px; }
+.ap-keepchip .ap-wheel-cell small { color: var(--fg2); }
+.ap-view .ap-keepchip .ap-hud-wheel { width: 30px; height: 30px; }
+.ap-view .ap-keepchip .ap-wheel-cell b { font-size: 11px; }
+
 
 .ap-sendsum { margin: 8px 0 4px; }
 .ap-sendrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n t" "c t"; gap: 0 10px; width: 100%; text-align: left; align-items: center; margin: 4px 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--fg); font: inherit; cursor: pointer; }
@@ -1301,6 +1327,11 @@
 .ap-subtabs { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x; scrollbar-width: none; }
 .ap-subtabs::-webkit-scrollbar { display: none; }
 .ap-subtabs button { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 520px) {
+  #ap-division [data-driver-division] .ap-table :is(th, td) { padding-inline: 5px; }
+  #ap-division [data-driver-division] .ap-table td:nth-child(2),
+  #ap-division [data-driver-division] .ap-table td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; }
+}
 .ap-tabs { touch-action: pan-x; -webkit-overflow-scrolling: touch; }
 .ap-screen, .ap-app { min-width: 0; max-width: 100%; }
 /* touch: quick taps never select text, open the iOS magnifier/copy menu, flash blue or zoom on a double tap */
@@ -1487,3 +1518,23 @@
   overflow-wrap: anywhere;
 }
 .ap-fastest-banner span { display: block; margin-top: .2em; font-size: .73em; font-style: normal; }
+
+/* league weekend: live countdown of the practice, qualifying and race days */
+.ap-weekend-clock{display:grid;gap:14px;margin:12px 0;padding:16px 18px;border:1px solid var(--border);border-radius:15px;background:var(--surface1);color:var(--fg)}
+.ap-wk-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px 14px}
+.ap-wk-copy{display:grid;gap:3px;min-width:0}
+.ap-wk-copy>span{color:var(--fg2);font-size:13px;line-height:1.5}
+.ap-wk-row>strong{font-size:26px;letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ap-wk-bar{grid-column:1/-1;height:6px;border-radius:4px;background:var(--surface2);box-shadow:inset 0 0 0 1px var(--border);overflow:hidden}
+.ap-wk-bar i{display:block;height:100%;width:var(--fill,0%);border-radius:4px;background:var(--green,#28b487)}
+.ap-wk-row.open>strong{color:var(--green,#28b487)}
+.ap-wk-row.soon>strong{color:var(--fg2)}
+.ap-wk-row.closed{opacity:.55}
+.ap-wk-row.closed .ap-wk-bar i{background:var(--fg2)}
+@media(max-width:520px){.ap-weekend-clock{padding:14px;gap:12px}.ap-wk-row{gap:6px 10px}.ap-wk-row>strong{font-size:20px}.ap-wk-row .ap-hall-icon{width:36px;height:36px;font-size:21px}}
+/* skill bar: the skill, then the lighter potential prepared in the hall */
+.ap-meter.ap-meter-reach { display: flex; }
+.ap-meter.ap-meter-reach i { flex: none; border-radius: 0; }
+.ap-meter.ap-meter-reach i:first-child { border-radius: 6px 0 0 6px; }
+.ap-meter.ap-meter-reach i.ap-reach { opacity: .35; border-radius: 0 6px 6px 0; }
+.ap-reach-v { color: var(--fg2); font-weight: 400; }

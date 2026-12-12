@@ -34,7 +34,6 @@ Trust model:
 
 import asyncio
 import base64
-import contextvars
 import hashlib
 import json
 import logging
@@ -75,9 +74,6 @@ def _sdb():
     conn = sqlite3.connect(_DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
-
-
-_AGENT_CONTEXT = contextvars.ContextVar("mvmai_agent_context", default=None)
 
 
 def _ensure_tables():
@@ -1420,7 +1416,6 @@ async def get_me(
         **({"provider_label": _label_from_cfg(desk, cfg) if desk else None,
             "provider": cfg.get("provider"), "model": cfg.get("model") or ""} if me.get("is_admin") else {}),
         # The terminal panel of the desktop chat (Premium module and setting);
-        "agents": bool(me.get("is_admin") and prem and hasattr(prem, "agents_enabled") and prem.agents_enabled(cfg)),
         "terminal": bool(is_desktop and me.get("is_admin") and prem and prem.terminal_enabled(desk._read_cfg())),
     })
 
@@ -1461,52 +1456,11 @@ async def premium_asset(
     if not me or not me.get("is_admin") or not prem or desk is None:
         return Response(status_code=404, headers={"Cache-Control": "no-store"})
     cfg = desk._read_cfg()
-    permitted = (asset == "terminal.js" and x_mvmai_surface == "desktop" and os_session and prem.terminal_enabled(cfg)) or (
-        asset == "agents.js" and hasattr(prem, "agents_enabled") and prem.agents_enabled(cfg))
+    permitted = asset == "terminal.js" and x_mvmai_surface == "desktop" and os_session and prem.terminal_enabled(cfg)
     content = prem.get_asset(asset) if permitted else None
     if content is None:
         return Response(status_code=404, headers={"Cache-Control": "no-store"})
     return Response(content=content, media_type="application/javascript", headers={"Cache-Control": "private, no-store"})
-
-
-@router.api_route("/agents/{path:path}", methods=["GET", "POST", "PATCH", "DELETE"])
-async def agent_api(request: Request, path: str, x_pub_token: str = Header(default=None),
-                    x_mvmai_surface: str = Header(default=""), os_session=Depends(_os_session_optional)):
-    me, prem, desk = _resolve(x_pub_token), _premium(), _desktop()
-    if not me or not me.get("is_admin"):
-        return JSONResponse({"error": "forbidden"}, status_code=403)
-    if not prem or desk is None or not hasattr(prem, "agents_enabled") or not prem.agents_enabled(desk._read_cfg()):
-        return JSONResponse({"error": "not_available"}, status_code=403)
-    return await prem.agents_module().route(sys.modules[__name__], request, path, me, x_pub_token,
-                                           x_mvmai_surface, os_session)
-
-
-_FORWARDED = ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "true-client-ip", "cf-ray")
-
-
-@router.post("/bot/{project_id}/{bot_id}")
-async def bot_message(project_id: str, bot_id: str, request: Request, x_bot_key: str = Header(default=None)):
-    """Ask one bot of an agent project for a reply (see mvmAgent bots). Local only: a request that came through
-    a proxy or from another machine is refused, and the bot's own key is required. The bot can only answer."""
-    host = request.client.host if request.client else ""
-    if host not in ("127.0.0.1", "::1") or any(h in request.headers for h in _FORWARDED):
-        return JSONResponse({"error": "forbidden"}, status_code=403)
-    prem = _premium()
-    if not prem or not hasattr(prem, "agents_module"):
-        return JSONResponse({"error": "forbidden"}, status_code=403)
-    try:
-        if int(request.headers.get("content-length", "0")) > 20000:
-            return JSONResponse({"error": "invalid_message"}, status_code=413)
-        body = await request.json()
-        agent = prem.agents_module()
-        result = await agent.workspaces().bot_message(sys.modules[__name__], agent, project_id, bot_id, x_bot_key, body)
-        return JSONResponse(result, headers={"Cache-Control": "no-store"})
-    except PermissionError:
-        return JSONResponse({"error": "forbidden"}, status_code=403)
-    except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=429 if str(exc) in ("rate_limited", "queue_full") else 400)
-    except Exception:
-        return JSONResponse({"error": "bot_failed"}, status_code=500)
 
 
 @router.get("/sessions")
@@ -2102,7 +2056,6 @@ async def _chat(body: ChatRequest, x_pub_token, x_mvmai_surface, os_session, me=
 async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_session, me=None,
                          browser_proof="", *, stateless_images=()):
     request_started = time.monotonic()
-    agent_context = _AGENT_CONTEXT.get()
     me = me or _resolve(x_pub_token)
     if not me:
         return JSONResponse({"error": "unauthorized"}, status_code=401)
@@ -2110,7 +2063,6 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
     if desk is None:
         return JSONResponse({"error": "mvmAI is not available"}, status_code=500)
 
-    hub = _hub()
     is_admin = bool(me.get("is_admin"))
     is_desktop = x_mvmai_surface == "desktop" and bool(os_session)
 
@@ -2126,10 +2078,9 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
                 (body.session_id, me["id"]),
             ).fetchone()
             if saved:
-                if saved["kind"] == "agent" and (not agent_context or agent_context.get("session_id") != saved["id"]):
-                    return JSONResponse({"error": "agent_session"}, status_code=409)
-                if agent_context and saved["kind"] != "agent":
-                    return JSONResponse({"error": "invalid_agent_session"}, status_code=409)
+                # Keep retired internal work sessions out of ordinary chat.
+                if saved["kind"] != "chat":
+                    return JSONResponse({"error": "session_not_found"}, status_code=404)
                 if saved["archived_at"] is not None and not body.no_persist:
                     return JSONResponse({"error": "archived"}, status_code=409)
                 project_id = saved["project_id"]
@@ -2172,14 +2123,12 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
     cfg = _connection(desk, me["id"], not is_desktop)
     payment = None
     if not body.no_persist:
-        automatic_price = _credit_price(hub, cfg, APP_ID, "chat_message") if agent_context else None
-        payment = _credit_check(me["id"], APP_ID, "chat_message", "mvmAI chat message",
-                                cfg=cfg, confirmed=automatic_price)
+        payment = _credit_check(me["id"], APP_ID, "chat_message", "mvmAI chat message", cfg=cfg)
     exec_prefix = "" if is_desktop else "pub_"
     exec_enabled = bool(cfg.get(f"{exec_prefix}exec_enabled"))
     tools = [] if body.no_persist else desk._server_tools(is_admin, exec_enabled)
     app_prompt = ""
-    if not body.no_persist and not agent_context and (
+    if not body.no_persist and (
         is_desktop or (browser_proof and _browser_popup_access(me["id"], x_pub_token, browser_proof))
     ):
         browser = _browser_status(str(me["id"]))
@@ -2205,16 +2154,6 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
             if app_tools:
                 tools = tools + app_tools
                 app_prompt = (app_prompt + " " + prem.app_prompt(body.app_id)).strip()
-    if agent_context:
-        # Internal context is set only by the Premium worker; HTTP clients cannot supply it.
-        if not is_admin or not prem or not hasattr(prem, "agents_enabled") or not prem.agents_enabled(cfg):
-            return JSONResponse({"error": "not_available"}, status_code=403)
-        # Native CLI execution never bypasses the review queue, except for the owner's own project
-        # conversation in auto mode: there the administrator chose full rights and the agent gets them.
-        # Saved scripts run separately; bot tasks never receive full access.
-        exec_enabled = bool(agent_context.get("full_access") and exec_enabled and cfg.get(f"{exec_prefix}exec_auto"))
-        tools = agent_context["tools"]
-        app_prompt = agent_context["prompt"]
     # A confirmed model applies only to an admin's first turn in a new chat.
     # Existing chats always keep their pinned provider and model.
     if not saved and is_admin and body.project_model and not body.no_persist:
@@ -2246,7 +2185,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         new_branch = body.project_model.get("branch")
         if isinstance(new_branch, str) and 0 < len(new_branch) <= 250:
             pin["branch"] = new_branch
-    if not body.no_persist and not agent_context and _image_allowed(
+    if not body.no_persist and _image_allowed(
             me, cfg, _native_images(me, cfg, exec_prefix)):
         tools = tools + [_IMAGE_TOOL]
         app_prompt = (app_prompt + " " + _IMAGE_PROMPT).strip()
@@ -2261,8 +2200,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
                          record_activity=bool(body.messages and body.messages[-1].get("role") == "user")) is None:
             return JSONResponse({"error": "archived"}, status_code=409)
         # Name the chat while the first answer is running, not after it ends.
-        if not agent_context:
-            _queue_session_title(chat_id, me["id"], x_mvmai_surface, os_session, body.lang)
+        _queue_session_title(chat_id, me["id"], x_mvmai_surface, os_session, body.lang)
         if project:
             desk.touch_project(project["id"])
     for message in body.messages:
@@ -2300,7 +2238,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
             r = await desk._run_cli_chat(
                 desk.CliChatRequest(provider_id=cli_provider["id"], messages=flat, model=cfg.get("model") or ""),
                 tools=tools,
-                is_admin=is_admin and not bool(agent_context and agent_context.get("limited_bot")),
+                is_admin=is_admin,
                 exec_enabled=exec_enabled,
                 exec_auto=bool(cfg.get(f"{exec_prefix}exec_auto")),
                 identity_prompt=public_identity,
@@ -2397,9 +2335,6 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
                 msg = {"role": "assistant", "content": rest or None, "tool_calls": calls}
 
         _credit_spend(payment, uuid.uuid4().hex)
-        if agent_context:
-            for call in msg.get("tool_calls") or []:
-                call["id"] = "agent-" + uuid.uuid4().hex
         if cli_state:
             cli_state["connection"] = _connection_revision(cfg)
             cli_state["last"] = _msg_fingerprint(msg)
@@ -2413,7 +2348,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
             meta={**pin, "cli_state": json.dumps(cli_state) if cli_state else None}, new_id=chat_id)
         if not body.no_persist and sid is None:
             return JSONResponse({"error": "archived"}, status_code=409)
-        if sid and not agent_context:
+        if sid:
             _queue_session_title(sid, me["id"], x_mvmai_surface, os_session, body.lang)
         return _chat_reply(desk, is_admin, sid, msg, pin, label_model)
 
@@ -2467,12 +2402,6 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
 
     try:
         data = r.json()
-        if agent_context and isinstance(data.get("usage"), dict):
-            usage = data["usage"]
-            details = usage.get("prompt_tokens_details")
-            agent_context["usage"] = {"input_tokens": usage.get("prompt_tokens"),
-                                      "output_tokens": usage.get("completion_tokens"),
-                                      "cached_input_tokens": details.get("cached_tokens") if isinstance(details, dict) else None}
         msg = data["choices"][0]["message"]
         msg["content"] = _safe_download_content(me["id"], msg.get("content"))
     except Exception:
@@ -2487,7 +2416,7 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         me["id"], body.session_id, body.messages, msg, project_id, meta=pin, new_id=chat_id)
     if not body.no_persist and sid is None:
         return JSONResponse({"error": "archived"}, status_code=409)
-    if sid and not agent_context:
+    if sid:
         _queue_session_title(sid, me["id"], x_mvmai_surface, os_session, body.lang)
     return _chat_reply(desk, is_admin, sid, msg, pin, "")
 

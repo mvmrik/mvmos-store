@@ -43,9 +43,13 @@
   // ── state ──
   let root = null, G = null, cfg = { laps: 3, hour: 12 }, multi = false, board = [];
   let homeAdviceFilter = null, pendingAdviceFilter = null, adviceFilterFailed = false;
-  let staffTab = 'pilots', crewCar = null, weekendSet2 = null;
+  let staffTab = 'pilots', crewCar = null, divisionTab = null, divisionCarOpening = false;
+  let tyreWeekend = null;
+  const weekendSets = new Map();
   // The cars of a weekend session run together: each has its own simulation, setup, tyres and pit; one of them is watched.
   let cars = [], carIdx = 0;
+  // League qualifying in three parts: the rule, the field and every cut already decided by the simulation ({at, out}).
+  let koState = null;
   const scrollMemo = {};
   // Game Hub detaches the live app on reconnect, so the browser can lose these offsets.
   const menuOffsets = new WeakMap();
@@ -53,7 +57,7 @@
   const screenCache = new Map();
   let stateRevision = 0;
   let appNode = null, lastFocus = null;
-  let setupFrom = 'team', statsCar = null, setupPage = 'cars', editFrom = null, editEntry = false, screen = 'home', gview = 'cars', teamView = 'overview', pview = 'list', curTrack = 'own', setups = {}, compound = 'M', weekendSet = null;
+  let setupFrom = 'team', statsCar = null, setupPage = 'cars', editFrom = null, editEntry = false, screen = 'home', gview = 'cars', teamView = 'overview', pview = 'list', curTrack = 'own', setups = {}, compound = 'M';
   let markedCars = null, carSets = {};   // the cars ticked for a practice (null: only the open one) and the warehouse tyre set of each
   let resumeBusy=false,resumeTimer=null,resumeError='',deferredGo=null;
   let garageView = null, garageRevision = 0, divisionPlayback=null, divisionTimer=null, hallTimer=null, hallRefreshing=false;
@@ -62,7 +66,7 @@
   let mods = null, builder = null, tracksCat = null, builtTracks = {}, view = null, run = null, runGroup = null, track = null, summary = null, pending = null, busy = false;
   let pb = { t: 0, speed: 1, playing: false, sent: false, skip: false, msg: null };
   let radio = null, radioMsgs = [], radioId = 0;
-  let trainingStarting = false, lastGains = null, over = null, sndOn = true, snd = null, posAcc = 0, hudAcc = 0, myCol = 0, saveTimer = 0;
+  let trainingStarting = false, lastGains = null, lastPotential = null, over = null, sndOn = true, snd = null, posAcc = 0, hudAcc = 0, myCol = 0, saveTimer = 0;
   let history = [], histTrack = '', sec = null, secColors = {}, pitModal = false, tyreWait = false;
   const peers = {};
   let fitN = 0;
@@ -448,11 +452,12 @@
         else if (tab.left >= strip.right) nav.scrollLeft += tab.right - strip.right;
       }
     });
-    const signature = JSON.stringify([stateRevision, s === 'garage' ? gview : s === 'setup' ? setupPage : s === 'team' ? teamView : s === 'driver' ? [pview, staffTab] : '', curTrack]);
+    if (s === 'division' && target) divisionTab = target === '.ap-weekend-stages' ? 'weekend' : 'calendar';
+    const signature = JSON.stringify([stateRevision, s === 'garage' ? gview : s === 'setup' ? setupPage : s === 'team' ? teamView : s === 'driver' ? [pview, staffTab] : s === 'division' ? divisionTab : '', curTrack]);
     const refresh = screenCache.get(s) !== signature;
     screenCache.set(s, signature);
     let rendered;
-    if (target || refresh || s === 'track' || s === 'lab' || s === 'hall') {
+    if (target || refresh || s === 'track' || s === 'lab' || s === 'hall' || s === 'finance') {
       if (s === 'home') rendered = paintHome();
       else if (s === 'team') rendered = paintTeam();
       else if (s === 'garage') rendered = paintGarage();
@@ -462,7 +467,7 @@
       else if (s === 'driver') rendered = paintDriver();
       else if (s === 'hall') rendered = paintHall();
       else if (s === 'division') rendered = paintDivision();
-      else if (s === 'finance') rendered = paintFinances();
+      else if (s === 'finance') rendered = paintFinances(target === '[data-fin-tab="sponsors"]' ? 'sponsors' : undefined);
       else if (s === 'stats') rendered = paintStats();
       else if (s === 'track') rendered = paintTrack();
     }
@@ -578,10 +583,20 @@
     if (team.cars.length < 2 || !markedCars) return team.cars.some(c => c.id === team.active_car) ? [team.active_car] : [];
     return team.cars.filter(c => markedCars.includes(c.id)).map(c => c.id);
   }
+  function energyBlock(name,energy,cost=0,attr='data-driver-energy') {
+    const raw=G.driver.energy_regen_hour??15,rate=Math.round(raw*10)/10,full=Math.max(0,100-energy)/raw*3600;
+    const refill=energy>=100?_t('ap_energy_rate',{rate}):_t('ap_energy_refill',{rate,time:durationText(full)});
+    return `<div ${attr} class="ap-driver-energy"><b>${esc(_t('ap_driver_energy_now',{name,energy:Math.floor(energy*10)/10}))}</b><p class="ap-hint">${esc(refill)}</p>${cost?`<p class="ap-hint">${esc(_t('ap_energy_use',{cost:Math.round(cost*10)/10}))}</p>`:''}</div>`;
+  }
   function driverEnergy(cost=0) {
     const d=G.driver;if(!d.has_driver)return '';
-    const rate=d.energy_regen_hour??15,full=Math.max(0,100-d.energy)/rate*3600;
-    return `<div data-driver-energy class="ap-driver-energy"><b>${esc(_t('ap_driver_energy_now',{name:d.name,energy:Math.floor(d.energy*10)/10}))}</b><p class="ap-hint">${esc(_t('ap_energy_refill',{rate,time:durationText(full)}))}</p>${cost?`<p class="ap-hint">${esc(_t('ap_energy_use',{cost}))}</p>`:''}</div>`;
+    return energyBlock(d.name,d.energy,cost);
+  }
+  // a league weekend: both drivers of the team, each with their own energy and the cost of their next session
+  function teamEnergy(s) {
+    const rows=(s.slots||[]).filter(x=>x.pilot_id&&x.energy!=null);
+    if(!rows.length)return driverEnergy(s.energy);
+    return rows.map(x=>energyBlock(personName(x)||x.name,x.energy,x.energy_cost,'data-team-energy')).join('');
   }
 
   function startEnergyRefresh(){
@@ -591,7 +606,7 @@
     updateKartStarts();
     updatePracticeStarts();
     updateTransferCountdowns();
-    hallTimer=setInterval(() => { updateTrainingHall(); updateKartStarts(); updatePracticeStarts(); updateTransferCountdowns(); },1000);
+    hallTimer=setInterval(() => { updateTrainingHall(); updateKartStarts(); updatePracticeStarts(); updateTransferCountdowns(); updateWeekendClock(); },1000);
     if(screen==='track')return;
     const academyRecruitment = ({ limit, signed, roster, offers }) => JSON.stringify([limit, signed, roster, offers]);
     divisionTimer=setInterval(async()=>{
@@ -696,8 +711,8 @@
       transfer_limit:'ap_transfer_limit', transfer_listed:'ap_transfer_listed'};
     if (Object.hasOwn(academyErrors, code)) return _t(academyErrors[code]);
     if (code === 'pilot_minimum') return _t('ap_pilot_minimum');
-    return _t(({training_limit:'ap_hall_limit',practice_starts:'ap_practice_wait',stock_quote:'ap_wh_sale_changed',tyre_set:'ap_tyre_set_error',tyre:'ap_tyre_set_error',warehouse_full:'ap_wh_full',designs_full:'ap_wh_full',research_busy:'ap_err_research_busy',queue_full:'ap_err_queue_full',unit:'ap_err_unit',car:'ap_need_car',driver:'ap_need_driver',busy:'ap_active_run_hint',no_archive:'ap_error',
-      assignment:'ap_assignment_required',offer:'ap_offer_expired',owned:'ap_car_owned',future:'ap_multiplayer_soon',division_requirements:'ap_division_requirements',weekend_order:'ap_weekend_order',parc_ferme:'ap_parc_ferme',second_car:'ap_both_need_driver',solo_only:'ap_solo_only',budget:'ap_no_budget',energy:'ap_no_energy_run',licence:'ap_err_licence',no_track:'ap_err_no_track',car_limit:'ap_err_car_limit',member:'ap_err_member',occupied:'ap_err_occupied',position:'ap_err_member',role:'ap_err_member'})[code] || 'ap_error');
+    return _t(({training_limit:'ap_hall_limit',practice_starts:'ap_practice_wait',stock_quote:'ap_wh_sale_changed',tyre_set:'ap_tyre_set_error',tyre:'ap_tyre_set_error',warehouse_full:'ap_wh_full',designs_full:'ap_wh_full',research_busy:'ap_err_research_busy',queue_full:'ap_err_queue_full',unit:'ap_err_unit',weekend_parts:'ap_weekend_parts',car:'ap_need_car',driver:'ap_need_driver',busy:'ap_active_run_hint',no_archive:'ap_error',
+      assignment:'ap_assignment_required',offer:'ap_offer_expired',owned:'ap_car_owned',future:'ap_multiplayer_soon',division_requirements:'ap_division_requirements',weekend_order:'ap_weekend_order',weekend_practice:'ap_weekend_practice',parc_ferme:'ap_parc_ferme',second_car:'ap_both_need_driver',solo_only:'ap_solo_only',budget:'ap_no_budget',energy:'ap_no_energy_run',licence:'ap_err_licence',no_track:'ap_err_no_track',car_limit:'ap_err_car_limit',member:'ap_err_member',occupied:'ap_err_occupied',position:'ap_err_member',role:'ap_err_member'})[code] || 'ap_error');
   }
   function activeRunPanel(){
     if(!G?.career.active_session)return '';
@@ -771,13 +786,13 @@
     return `<div class="ap-card"><button class="ap-btn ap-ghost" data-open-transfers>${esc(_t('ap_transfers'))}</button></div>`;
   }
   function bindCareer(host) {
-    on(host.querySelector('[data-sponsor-open]'), 'click',()=>go('finance'));
+    on(host.querySelector('[data-sponsor-open]'), 'click',()=>go('finance', '[data-fin-tab="sponsors"]'));
     on(host.querySelector('[data-open-transfers]'), 'click',()=>openStaff('transfers'));
     bindResume(host);
     const refresh=async(path,body)=>{
       const r=await api(path,body);if(!r.ok){notifyGame(careerError(r.d.error));await load2();if(screen==='driver')paintDriver();else if(screen==='team')paintTeam();else paintGarage();return;}
       if(path==='/session/abandon'){summary=null;sndStop();if(divisionPlayback){divisionPlayback.destroy();divisionPlayback=null;}pb.playing=false;pb.sent=true;busy=false;pending=null;run=null;if(view){view.destroy();view=null;}render($('#ap-track'), '');}
-      adopt(r.d);lastGains=null;paintStatus();if(screen==='driver')paintDriver();else if(screen==='team')paintTeam();else paintGarage();
+      adopt(r.d);lastGains=null;lastPotential=null;paintStatus();if(screen==='driver')paintDriver();else if(screen==='team')paintTeam();else paintGarage();
     };
     host.querySelectorAll('[data-new-career]').forEach(b=>on(b, 'click',async()=>{
       if(!await confirmGame(_t('ap_new_career_confirm')))return;
@@ -820,7 +835,7 @@
         if (!await flushSetup() || visit !== navigation) return;
         const r=await api('/team/select-' + kind, { id });
         if (!r.ok) { notifyGame(careerError(r.d.error)); return; }
-        setups={};adopt(r.d);lastGains=null;paintStatus();
+        setups={};adopt(r.d);lastGains=null;lastPotential=null;paintStatus();
       }
       if (visit !== navigation) return;
       if (target) {
@@ -1114,22 +1129,21 @@
   }
   function paintAcademy(host) {
     const a = G.academy, k = startAllowance(G.academy);
-    const full = a.roster.length >= a.limit;
-    const card = (p, action, disabled) => `<div class="ap-recruit-offer"><div><b>${esc(personName(p))}</b>
-      <small>${esc(pilotAge(p))} · ${esc(_t('ap_overall'))} ${p.overall}${p.listed ? ' · '+esc(_t('ap_transfer_yours')) : ''}</small>
+    const card = (p, action, disabled) => `<div class="ap-recruit-offer${action === 'release' && !p.racing ? ' ap-academy-bench' : ''}"><div><b>${esc(personName(p))}</b>
+      <small>${esc(pilotAge(p))} · ${esc(_t('ap_overall'))} ${p.overall}${p.listed ? ' · '+esc(_t('ap_transfer_yours')) : ''}${action === 'release' && !p.racing && !p.ready ? ' · '+esc(_t('ap_academy_bench')) : ''}</small>
       ${pilotOfferDetails(p)}</div>
       ${action ? `<button class="ap-btn ap-sm" data-academy-action="${action}" data-pilot="${esc(p.id)}" ${disabled ? 'disabled' : ''}>${esc(_t('ap_academy_' + action))}</button>` : ''}</div>`;
     render(host, `${pageHeading('ap_academy', 'pilot')}${staffNav()}<div class="ap-driverpg">
-      <section class="ap-card"><h2>${esc(_t('ap_academy_roster', { n:a.roster.length, limit:a.limit }))}</h2>
+      <section class="ap-card"><h2>${esc(_t('ap_academy_roster', { n:a.roster.length }))}</h2><p class="ap-hint">${esc(_t('ap_academy_field', { n:a.field }))}</p>
         <div class="ap-academy-start">
           ${startMeter('kart', k)}
           <button class="ap-btn" data-kart-start ${canStartKart(k.remaining) ? '' : 'disabled'}>${esc(_t('ap_kart_start'))}</button>
           ${!G.own ? `<p class="ap-hint">${esc(_t('ap_kart_track'))}</p>` : ''}${activeRunPanel()}</div>
-        ${a.roster.length ? `<div class="ap-recruit-offers">${a.roster.map(p => card(p, p.ready && !p.listed ? 'graduate' : '', !!G.career.active_session)).join('')}</div>` : `<p class="ap-hint">${esc(_t('ap_academy_empty'))}</p>`}</section>
+        ${a.roster.length ? `<div class="ap-recruit-offers">${a.roster.map(p => card(p, p.listed ? '' : 'release', !!G.career.active_session)).join('')}</div>` : `<p class="ap-hint">${esc(_t('ap_academy_empty'))}</p>`}</section>
       <section class="ap-card" data-academy-offers><h2>${esc(_t('ap_academy_offers'))}</h2><p class="ap-hint">${esc(_t('ap_academy_hint'))}</p>
         ${!a.can_sign ? `<p class="ap-hint">${esc(_t('ap_no_track_hint'))}</p>` : ''}
-        ${a.signed || full ? `<p class="ap-hint">${esc(_t(full ? 'ap_academy_full' : 'ap_academy_week'))}</p>` : ''}
-        ${!full && a.offers.length ? `<div class="ap-recruit-offers">${a.offers.map(p => card(p, 'sign', !a.can_sign)).join('')}</div>` : ''}</section></div>`);
+        ${a.signed ? `<p class="ap-hint">${esc(_t('ap_academy_week'))}</p>` : ''}
+        ${a.offers.length ? `<div class="ap-recruit-offers">${a.offers.map(p => card(p, 'sign', !a.can_sign)).join('')}</div>` : ''}</section></div>`);
     bindStaffNav(host); bindResume(host);
     on(host.querySelector('[data-kart-start]'),'click',async ()=>{
       kartStarting = true;
@@ -1146,6 +1160,10 @@
       }
     });
     host.querySelectorAll('[data-academy-action]').forEach(button => on(button, 'click', async () => {
+      if (button.dataset.academyAction === 'release') {
+        const who = a.roster.find(p => p.id === button.dataset.pilot);
+        if (!await confirmGame(_t('ap_academy_release_confirm', { name: who ? personName(who) : '' }))) return;
+      }
       button.disabled = true;
       try {
         await crewAction('/academy/' + button.dataset.academyAction, { id:button.dataset.pilot });
@@ -1399,8 +1417,9 @@
       const k = b.dataset.replacePart, units = G.warehouse.parts.filter(u => u.part === k);
       const list = units.map(u => {
         const dsg = G.lab.designs[k].find(x => x.id === u.design), left = Math.round((1 - u.wear) * 100);
-        return `<div class="ap-offer"><div><b>${esc(_t('ap_part_' + k))}${dsg && dsg.ver > 1 ? ' v' + dsg.ver : ''}</b><div class="ap-hint">${esc(_t('ap_condition'))}: <span style="color:${healthCol(u.wear)}">${left}%</span></div></div>
-          <button class="ap-btn ap-sm" data-fit-unit="${esc(u.id)}">${esc(_t('ap_wh_fit'))}</button></div>`;
+        const locked = (u.weekend_locked_cars || []).includes(G.driver.car_id);
+        return `<div class="ap-offer"><div><b>${esc(_t('ap_part_' + k))}${dsg && dsg.ver > 1 ? ' v' + dsg.ver : ''}</b><div class="ap-hint">${esc(_t('ap_condition'))}: <span style="color:${healthCol(u.wear)}">${left}%</span></div>${locked ? `<div class="ap-hint">${esc(_t('ap_weekend_parts'))}</div>` : ''}</div>
+          ${locked ? '' : `<button class="ap-btn ap-sm" data-fit-unit="${esc(u.id)}">${esc(_t('ap_wh_fit'))}</button>`}</div>`;
       }).join('');
       const m = modal(`<div class="ap-dlg"><div class="ap-bar"><h2>${esc(_t('ap_replace_title', { part: _t('ap_part_' + k) }))}</h2><button class="ap-btn ap-sm ap-ghost" id="ap-rp-x">✕</button></div>
         ${units.length ? `<p class="ap-hint">${esc(_t('ap_replace_hint'))}</p>${list}` : `<p class="ap-warn">${esc(_t('ap_replace_none', { part: _t('ap_part_' + k) }))}</p><button class="ap-btn" id="ap-rp-lab">${esc(_t('ap_go_lab'))}</button>`}</div>`);
@@ -1445,7 +1464,7 @@
     await loadForecast(track, visit);
     if (visit !== navigation) return;
     curTrack = track;
-    setupPage = 'cars';
+    setupPage = from === 'division' ? 'car' : 'cars';
     setupFrom = from;
     if (from === 'team') markedCars = teamRoster().cars.map(car => car.id);
     histTrack = '';
@@ -1457,6 +1476,7 @@
 
   function paintSetup() {
     const host = $('#ap-setup');
+    const official = setupFrom === 'division';
     const t = tinfo(), c = cond(cfg.hour), S = setup(), locked=!!G.division?.locked_setup;
     const rec = recShown(c);
     const groups = GROUPS.map(gr => {
@@ -1473,12 +1493,12 @@
     const team=teamRoster(),car=team.cars.find(x=>x.id===team.active_car),pilot=team.pilots.find(p=>p.id===car?.pilot_id);
     if (setupPage === 'car' && car) {
       // the open car: its setup and its tyres, without the lap time statistics
-      render(host, `${pageHeading('ap_setup', 'setup', 'ap_setup_track_hint')}<div class="ap-garage ap-garage-one">
+      render(host, `${pageHeading('ap_setup', 'setup', official ? 'ap_weekend_setup_hint' : 'ap_setup_track_hint')}<div class="ap-garage ap-garage-one">
         <div class="ap-col ap-setups">
           <div class="ap-bar"><div><button class="ap-btn ap-sm ap-ghost" id="ap-back">◂ ${esc(_t('ap_back'))}</button> <b class="ap-title2">${esc(trackName(t.id))} · ${esc(personName(pilot,_t('ap_no_assigned_driver')))} · ${esc(carName(car))}</b></div><button class="ap-btn ap-sm ap-ghost" id="ap-reset" ${locked?'disabled':''}>${esc(_t('ap_reset'))}</button></div>
-          <div class="ap-hint">${esc(_t(locked?'ap_parc_ferme':'ap_setup_track_hint'))}</div>
+          ${locked ? `<div class="ap-hint">${esc(_t('ap_parc_ferme'))}</div>` : ''}
           <div class="ap-hint" data-advice-basis></div>
-          <div class="ap-card" id="ap-cartyres"></div>
+          ${official ? '' : '<div class="ap-card" id="ap-cartyres"></div>'}
           <div class="ap-setup-groups">${groups}</div>
         </div></div>`);
       nudgeWire(host);
@@ -1488,12 +1508,16 @@
         paintAdvice(host);
         queueSetupSave(curTrack, cur);
       }));
-      on($('#ap-back', host), 'click', () => { setupPage = 'cars'; paintSetup(); host.scrollTop = 0; });
+      on($('#ap-back', host), 'click', () => {
+        if (official) { go('division'); return; }
+        setupPage = 'cars'; paintSetup(); host.scrollTop = 0;
+      });
       on($('#ap-reset', host), 'click', () => { const cur = setup(); G.defs.forEach(d => { cur[d.key] = d.def; }); queueSetupSave(curTrack, cur); flushSetup(); paintSetup(); });
       paintCarTyres(host);
       loadAna().then(() => { if (host.isConnected) paintAdvice(host); });
       return;
     }
+    if (official) { go('division'); return; }
     if (setupPage === 'stats') {
       // the lap time statistics of this circuit: the team's advice, the record and what was tried here
       render(host, `${pageHeading('ap_tab_stats', 'statistics', 'ap_setup_track_hint')}<div class="ap-garage ap-garage-one">
@@ -1531,8 +1555,11 @@
   function paintAdvice(host) {
     if (!anaMod || !host) return;
     const adv = anaMod.advise(tinfo().bests?.pool, cond(cfg.hour), G.defs, tinfo().bests?.now, simMod.MODE_F);
-    // the fuel follows the laps chosen for this session (the outlap counts), at the consumption seen here before
-    const fuel = { perLap: adv.fuelLap, laps: sessLaps() + 1, modeF: simMod.MODE_F };
+    // The fuel follows the laps chosen for this session (the outlap counts), at the consumption seen here before. A league
+    // session runs by the clock instead (30 minutes of practice, 45 of qualifying): the laps that fit in it at the lap time
+    // expected here. Nothing is refuelled at the box, so this is all the car has.
+    const duration = setupFrom === 'division' ? G.division?.durations?.[G.division.stage] : null;
+    const fuel = duration ? { perLap: adv.fuelLap, duration, lapT: adv.lapT, modeF: simMod.MODE_F } : { perLap: adv.fuelLap, laps: sessLaps() + 1, modeF: simMod.MODE_F };
     const items = Object.fromEntries(anaMod.suggestions({ setup: setup(), P: { comp: { Topt: 0 } } }, [], G.defs, adv.prior, { scale: adv.scale, weight: adv.weight, fuel, narrow: FX ? FX.rangeFactor(lvl('engineer')) : 1, floor: FX ? FX.rangeFloor(lvl('engineer')) : 1.2 }).items.map(it => [it.key, it]));
     const basis = host.querySelector('[data-advice-basis]');
     if (basis) basis.textContent = _t(adv.laps ? 'ap_advice_basis' : 'ap_advice_none', { n: adv.laps });
@@ -1621,7 +1648,8 @@
     const ids=markedIds(),team=teamRoster();
     ensureCarSets(live,rec);
     const ready=ids.length>0&&ids.every(id=>team.cars.find(c=>c.id===id)?.pilot_id&&carSets[id]);
-    const canStart = ready && okMoney && d.has_car && !career.active_session && !G.division?.locked_setup && !busy;
+    const weekendAway = !!G.division?.league?.team_weekend;   // during a race weekend the drivers have only the official sessions
+    const canStart = ready && okMoney && d.has_car && !career.active_session && !G.division?.locked_setup && !weekendAway && !busy;
     const allowance = practiceStarts();
     if(light){const cb=$('.ap-cost b',box);if(cb){cb.textContent=curTrack==='own'?_t('ap_free'):money(need);cb.className=okMoney?'':'ap-bad';}const send=$('#ap-send',box);if(send){send.dataset.ready=canStart?'1':'0';send.disabled=!canStart||allowance?.remaining===0;}const panel=$('[data-driver-energy]',box);if(panel)panel.outerHTML=driverEnergy(en);return;}
     const tyreHint=live.length?`<p class="ap-hint">${esc(_t('ap_wh_practice_hint'))}</p>`:`<p class="ap-warn">${esc(_t('ap_wh_practice_empty'))}</p>`;
@@ -1639,7 +1667,7 @@
       ${worn.length?`<div class="ap-tip ap-tipwarn">⚠️ ${esc(_t('ap_worn_warn',{list:worn.map(k=>_t('ap_part_'+k)+' '+health(d.parts[k])+'%').join(', ')}))}</div>`:''}
       <div class="ap-cost"><span>${esc(_t('ap_cost'))}</span><b class="${okMoney?'':'ap-bad'}">${free?esc(_t('ap_free')):money(need)}</b></div>${driverEnergy(en)}
       <button class="ap-btn ap-go" id="ap-send" data-ready="${canStart?'1':'0'}" ${canStart&&allowance?.remaining!==0?'':'disabled'}>${esc(_t(ids.length>1?'ap_send_cars':'ap_send'))}</button>
-      ${!d.has_driver?`<p class="ap-warn">${esc(_t('ap_need_driver'))}</p>`:''}${activeRunPanel()}
+      ${weekendAway?`<p class="ap-warn">${esc(_t('ap_weekend_practice'))}</p>`:''}${!d.has_driver?`<p class="ap-warn">${esc(_t('ap_need_driver'))}</p>`:''}${activeRunPanel()}
       ${!okMoney?`<p class="ap-warn">${esc(_t('ap_no_budget'))}</p>`:''}`);
     const openCarPage = async (id, page) => {
       const visit = navigation;
@@ -1647,7 +1675,7 @@
       if (id !== teamRoster().active_car) {
         const r = await openCar(id);
         if (!r) return;
-        setups = {}; weekendSet = null; weekendSet2 = null;
+        setups = {};
         adopt(r.d); paintStatus();
       }
       if (visit !== navigation) return;
@@ -1726,9 +1754,11 @@
     const d = G.driver;
     if(!d.has_driver){render(host, `${pageHeading('ap_tab_driver', 'pilot')}<div class="ap-driverpg"><div class="ap-col"><div class="ap-card"><p class="ap-hint">${esc(_t('ap_need_driver'))}</p></div></div><div class="ap-col">${transferShortcut()}</div></div>`);bindCareer(host);return;}
     const bars = G.skills.map(k => {
-      const v = d.skills[k], gain = lastGains && lastGains[k];
-      return `<button type="button" class="ap-skill ap-skill-link" data-train-skill="${k}" title="${esc(_t('ap_training'))}"><div class="ap-set-h"><span>${esc(_t('ap_k_' + k))}</span><output>${v.toFixed(1)}${gain ? ` <em class="${gain < 0 ? 'neg' : ''}">${gain > 0 ? '+' : ''}${gain.toFixed(2)}</em>` : ''}</output></div>
-        <div class="ap-meter"><i style="width:${Math.min(100, v)}%;background:${skillCol(v)}"></i></div></button>`;
+      const v = d.skills[k], gain = lastGains && lastGains[k], reach = Math.max(v, d.reach?.[k] ?? v), pot = lastPotential && lastPotential[k];
+      // the lighter part of the bar is the potential prepared in the hall that driving has not yet turned into skill
+      const ahead = reach - v >= .05 ? ` <small class="ap-reach-v" title="${esc(_t('ap_reach_hint'))}">→ ${reach.toFixed(1)}${pot ? ` <em class="${pot < 0 ? 'neg' : ''}">${pot > 0 ? '+' : ''}${pot.toFixed(2)}</em>` : ''}</small>` : '';
+      return `<button type="button" class="ap-skill ap-skill-link" data-train-skill="${k}" title="${esc(_t('ap_training'))}"><div class="ap-set-h"><span>${esc(_t('ap_k_' + k))}</span><output>${v.toFixed(1)}${gain ? ` <em class="${gain < 0 ? 'neg' : ''}">${gain > 0 ? '+' : ''}${gain.toFixed(2)}</em>` : ''}${ahead}</output></div>
+        <div class="ap-meter ap-meter-reach"><i style="width:${Math.min(100, v)}%;background:${skillCol(v)}"></i><i class="ap-reach" style="width:${Math.max(0, Math.min(100, reach) - Math.min(100, v))}%;background:${skillCol(v)}"></i></div></button>`;
     }).join('');
     const stars = '★'.repeat(Math.max(0, Math.floor(d.stars))) + (d.stars % 1 >= 0.5 ? '½' : '') + '☆'.repeat(Math.max(0, 5 - Math.ceil(d.stars)));
     const cards = G.games.map(g => `<div class="ap-train" data-training-game="${g}" tabindex="-1">
@@ -1743,7 +1773,7 @@
           ${personFlag(d) ? `<span class="ap-person-flag">${personFlag(d)}</span> ` : ''}<input id="ap-name" maxlength="24" value="${esc(d.name)}"><div class="ap-hint">${esc(pilotAge(d))} · ${esc(_t('ap_potential'))}: <span class="ap-stars">${stars}</span> · ${esc(_t('ap_overall'))} ${d.overall.toFixed(1)}</div></div></div>
         ${teamRoster().pilots.length > 2 ? `<button class="ap-btn ap-sm ap-ghost" data-dismiss-pilot ${G.career.active_session ? 'disabled' : ''}>${esc(_t('ap_pilot_dismiss'))}</button>` : ''}
         <div class="ap-meter ap-energy"><i style="width:${d.energy}%"></i></div>${driverEnergy()}
-        <p class="ap-hint">${esc(_t('ap_start_effect',{n:d.start_reaction_ms,e:Math.round((d.driving_energy_factor??1)*100)}))}</p>${characterHtml(d.character)}<p class="ap-hint">${esc(_t('ap_aging_hint'))}</p>${d.aging ? `<p class="ap-warn">${esc(_t('ap_aging_decline'))}</p>` : ''}<div class="ap-skills">${bars}</div>
+        <p class="ap-hint">${esc(_t('ap_start_effect',{n:d.start_reaction_ms,e:Math.round((d.driving_energy_factor??1)*100)}))}</p>${characterHtml(d.character)}<p class="ap-hint">${esc(_t('ap_aging_hint'))}</p>${d.aging ? `<p class="ap-warn">${esc(_t('ap_aging_decline'))}</p>` : ''}<p class="ap-hint">${esc(_t('ap_reach_hint'))}</p><div class="ap-skills">${bars}</div>
       </div></div>
       <div class="ap-col">${transferShortcut()}<div class="ap-card"><div class="ap-bar"><h2>${esc(_t('ap_training'))}</h2></div><div class="ap-hint">${esc(_t('ap_training_hint'))}</div>${cards}</div></div></div>`);
     bindCareer(host);bindRosterBack(host);
@@ -1901,7 +1931,7 @@
     if (half == null) return `<h3>${esc(_t('ap_weather_title'))}</h3><p class="ap-hint">${esc(_t('ap_wx_none'))}</p>`;
     const rg = (f, i) => FX.wxRange(Math.round(f.chance * 100), 'w' + s.round + ':' + i, half);
     return `<h3>${esc(_t('ap_weather_title'))}</h3><div class="ap-forecast">${s.forecast.map((f, i) => `<div class="${i === s.stage ? 'current' : f.done ? 'done' : ''}">
-        <small>${esc(_t('ap_phase_' + phases[i]))}</small><span>${chanceIcon(((rg(f, i).mid ?? rg(f, i).lo)) / 100)}</span><b>${esc(FX.wxText(Math.round(f.chance * 100), 'w' + s.round + ':' + i, half))}</b><em>${f.air}° · ${esc(hourStr(f.hour))}</em>
+        <small>${esc(_t('ap_phase_' + phases[i]))}</small><span>${chanceIcon(((rg(f, i).mid ?? rg(f, i).lo)) / 100)}</span><b>${esc(FX.wxText(Math.round(f.chance * 100), 'w' + s.round + ':' + i, half))}</b><em>${f.air}° · ${esc(window.mvmOS?.dateTimePicker?.format(String(f.hour).padStart(2, '0') + ':00', { type: 'time' }) || '…')}</em>
         <i class="ap-trust" title="${esc(_t('ap_forecast_trust'))}" style="--t:${Math.max(0.2, 1 - f.lead * 0.2)}"></i></div>`).join('')}</div>
       <p class="ap-hint">${esc(_t('ap_forecast_hint'))}</p>`;
   }
@@ -1924,14 +1954,14 @@
     return (rows ? `<h3>${esc(_t('ap_tyre_notes'))}</h3><div class="ap-tyre-notes">${rows}</div>` : '') + plan;
   }
   // compact: the used sets and only one new set of each compound (the chosen one when it is new), as new sets are all alike
-  function tyreSetsHtml(s, selected, attr, rec, compact, held = {}) {
+  function tyreSetsHtml(s, selected, attr, rec, compact, held = {}, locked = false) {
     return G.compounds.map(c => {
       let sets = s.tyres.filter(t => t.compound === c);
       if (compact) { const fresh = sets.filter(t => !t.runs && !t.wear.some(x => x > 0)), one = fresh.find(t => t.id === selected) || fresh.find(t => !held[t.id]) || fresh[0]; sets = sets.filter(t => !fresh.includes(t) || t === one || held[t.id]); }
       if (!sets.length) return '';
       return `<div class="ap-setrow"><span class="ap-setrow-h"><i class="ap-dot" style="background:${ICON[c]}"></i>${c === rec ? '★ ' : ''}${esc(_t('ap_c_' + c))}</span>${sets.map(t => {
         const w = avgWear(t), dead = Math.max(...t.wear) >= 0.98;
-        return `<button class="ap-setchip${selected === t.id ? ' on' : ''}${t.runs ? ' used' : ''}${held[t.id] ? ' held' : ''}" ${attr}="${t.id}" ${dead ? 'disabled' : ''} title="${esc(_t('ap_set_tip', { laps: t.laps, wear: Math.round(w * 100) }))}"><b>${esc(t.id)}</b><small>${held[t.id] ? '🚗' + held[t.id] : t.runs ? Math.round((1 - w) * 100) + '%' : esc(_t('ap_set_new'))}</small></button>`;
+        return `<button class="ap-setchip${selected === t.id ? ' on' : ''}${t.runs ? ' used' : ''}${held[t.id] ? ' held' : ''}" ${attr}="${t.id}" ${dead || locked ? 'disabled' : ''} title="${esc(_t('ap_set_tip', { laps: t.laps, wear: Math.round(w * 100) }))}"><b>${esc(t.id)}</b><small>${held[t.id] ? '🚗' + held[t.id] : t.runs ? Math.round((1 - w) * 100) + '%' : esc(_t('ap_set_new'))}</small></button>`;
       }).join('')}</div>`;
     }).join('');
   }
@@ -1945,29 +1975,76 @@
       divisionUI = await import(asset('/apps/' + GAME_ID + '/division.js'));
       if (screen !== 'division' || host !== $('#ap-division')) return;
     }
-    const d = G.driver, s = G.division;
-    if(!s){render(host, '');return;}
-    const league=s.league;
+    const s = G.division;
+    if (!s) { render(host, ''); return; }
+    const league = s.league, complete = s.raced;
+    const opponentCount = { n: s.roster.length };
+    const tabs = [
+      ...(s.entered || complete ? [['weekend', 'ap_weekend']] : []),
+      ...(s.entered && !complete ? [['setup', 'ap_cars_setup']] : []),
+      ['calendar', 'ap_calendar'],
+      ['standings', 'ap_team_standings'],
+      ['drivers', 'ap_individual_standings'],
+      ['field', 'ap_division_field', opponentCount],
+      ...(league.results.length || league.hosting_results?.length || s.results.length ? [['history', 'ap_race_history']] : []),
+    ];
+    if (!tabs.some(([key]) => key === divisionTab)) divisionTab = tabs[0][0];
+    const tab = divisionTab;
     prepareCareerDates();
-    const phases=['fp1','fp2','fp3','qualifying','race'],complete=s.raced;
-    if (s.tyres && (!weekendSet || !s.tyres.some(t => t.id === weekendSet))) weekendSet = suggestedSet(s).id;
-    const chosenSet = s.tyres?.find(t => t.id === weekendSet);
-    const hasDrivers=s.slots.length===2&&s.slots.every(x=>x.pilot_id);
-    const raceReady=hasDrivers&&s.slots.every(x=>x.stage===s.stage);
-    const otherSlot=s.slots?.find(x=>x.key!==s.slot)||null;
-    if(otherSlot&&(!weekendSet2||!otherSlot.tyres.some(t=>t.id===weekendSet2)))weekendSet2=suggestedSet({...s,tyres:otherSlot.tyres,stage:s.stage}).id;
-    const dayReady=leagueDayReady(s);
-    const can=dayReady&&!!assignedPilot()&&s.entered&&!complete&&!G.career.active_session&&!busy&&!multi&&raceReady;
-    const teamCars=(s.slots||[]).map(x=>{const car=teamRoster().cars.find(c=>c.id===x.car_id),active=x.key===s.slot,ph=x.stage>=5?'—':_t('ap_phase_'+['fp1','fp2','fp3','qualifying','race'][x.stage]);
-      return `<button class="ap-teamcar${active?' on':''}" data-pick-car="${esc(x.car_id)}" ${active||G.career.active_session?'disabled':''} title="${esc(_t('ap_watch_car'))}"><b>${esc(personName(x,_t('ap_no_assigned_driver')))}</b><span>${esc(_t('ap_car_number',{n:x.number}))}${car?' · '+esc(_t('ap_car_level',{n:car.level})):''}</span><small>${active?esc(_t('ap_selected'))+' · ':''}${esc(_t('ap_next_session'))}: ${esc(ph)}${x.times?.[['fp1','fp2','fp3','qualifying'][Math.max(0,x.stage-1)]]!=null&&x.stage>0&&x.stage<5?' · '+esc(lapStr(x.times[['fp1','fp2','fp3','qualifying'][x.stage-1]])):''}</small></button>`;}).join('');
+
+    const phases = ['fp1', 'fp2', 'fp3', 'qualifying', 'race'];
+    if (tyreWeekend !== league.friday) {
+      tyreWeekend = league.friday;
+      weekendSets.clear();
+    }
+    const activeSlot = s.slots.find(slot => slot.key === s.slot);
+    const otherSlot = s.slots.find(slot => slot.key !== s.slot);
+    for (const slot of s.slots) {
+      const chosen = slot.tyres.find(tyre => tyre.id === weekendSets.get(slot.car_id));
+      if (!chosen || Math.max(...chosen.wear) >= 0.98) {
+        weekendSets.set(slot.car_id, suggestedSet({ ...s, tyres: slot.tyres })?.id);
+      }
+    }
+    const hasDrivers = s.slots.length === 2 && s.slots.every(slot => slot.pilot_id);
+    const raceReady = hasDrivers && s.slots.every(slot => slot.stage === s.stage);
+    const locked = !!G.career.active_session || busy || divisionCarOpening;
+    const can = leagueDayReady(s) && activeSlot && otherSlot && s.entered && !complete && !locked && !multi && raceReady;
+    const teamCars = tab === 'setup' ? s.slots.map(slot => {
+      const car = teamRoster().cars.find(entry => entry.id === slot.car_id);
+      const phase = slot.stage < phases.length ? _t('ap_phase_' + phases[slot.stage]) : '—';
+      const last = slot.stage > 0 && slot.stage < phases.length ? slot.times?.[phases[slot.stage - 1]] : null;
+      return `<div class="ap-teamcar${slot === activeSlot ? ' on' : ''}"><button type="button" class="ap-teamcar-body" data-pick-car="${esc(slot.car_id)}" ${locked ? 'disabled' : ''}>
+        <b>${esc(personName(slot, _t('ap_no_assigned_driver')))}</b><span>${esc(car ? carName(car) : _t('ap_car_number', { n: slot.number }))}${car ? ' · ' + esc(_t('ap_car_level', { n: car.level })) : ''}</span>
+        <small>${esc(_t('ap_next_session'))}: ${esc(phase)}${last != null ? ' · ' + esc(lapStr(last)) : ''}</small>
+        <small>${esc(_t('ap_setup'))} ▸</small></button></div>`;
+    }).join('') : '';
     const teamLabel=(name,mine)=>name||(mine?_t('ap_your_team'):'—');
     const countries = new Map([...s.roster.map(r => [r.id, r.country]), ...(s.slots || []).map(p => [p.key, p.country])]);
     const countryFlag = country => country && /^[A-Z]{2}$/.test(country)
       ? `<span title="${esc(new Intl.DisplayNames([window.mvmOS?.lang || 'en'],{type:'region'}).of(country))}">${String.fromCodePoint(...[...country].map(c=>c.charCodeAt(0)+127397))}</span> ` : '';
 
-    const standing=league.drivers.map(p=>({...p,mine:p.owner==='human'})).map((r,i)=>`<tr class="${r.mine?'best':''}"><td>${i+1}</td><td>${countryFlag(r.country || countries.get(r.id))}${esc(r.name||_t('ap_you'))}<small class="ap-team-sub">${esc(teamLabel(r.team,r.mine))}</small></td><td>${r.points}</td><td>${r.wins}</td></tr>`).join('');
-    const opponents=s.roster.map(r=>`<tr><td>${countryFlag(r.country)}${esc(r.name)}</td><td>${esc(r.team)}</td><td>${r.overall}</td><td>${Math.round(r.car)}</td><td>${r.pit!=null?r.pit.toFixed(1)+' s':'—'}</td><td>${r.character?esc(_t('ap_style_'+characterStyle(r.character))):'—'}</td></tr>`).join('');
-    render(host, `${pageHeading('ap_divisions', 'championship', 'ap_paddock_division')}<div class="ap-garage ap-season-page"><div class="ap-col">
+    const driversOf = division => division.drivers ?? (division.level === league.division ? league.drivers : []);
+    const driverTable = drivers => `<div class="ap-scroll"><table class="ap-table">
+      <tr><th>#</th><th>${esc(_t('ap_tab_driver'))}</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_season_points'))}</th><th>${esc(_t('ap_wins'))}</th></tr>
+      ${drivers.map((driver, i) => {
+        const mine = driver.owner === 'human';
+        const country = driver.name_identity?.country || driver.country || countries.get(driver.id);
+        return `<tr class="${mine ? 'best' : ''}"><td>${i + 1}</td><td>${countryFlag(country)}${esc(driver.name || _t('ap_you'))}</td>
+          <td>${esc(teamLabel(driver.team, mine))}</td><td>${driver.points}</td><td>${driver.wins}</td></tr>`;
+      }).join('')}</table></div>`;
+    const opponentRows = () => {
+      const currentDivision = league.divisions.find(division => division.level === league.division);
+      const standings = new Map((currentDivision ? driversOf(currentDivision) : []).map(driver => [driver.id, driver]));
+      return s.roster.map(driver => ({ ...driver, points: standings.get(driver.id)?.points ?? 0, wins: standings.get(driver.id)?.wins ?? 0 }))
+        .sort((a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name, window.mvmOS?.lang))
+        .map(r => `<tr><td>${countryFlag(r.country)}${esc(r.name)}</td><td>${esc(r.team)}</td><td>${r.points}</td><td>${r.overall}</td>
+          <td>${Math.round(r.car)}</td><td>${r.pit != null ? r.pit.toFixed(1) + ' s' : '—'}</td>
+          <td>${r.character ? esc(_t('ap_style_' + characterStyle(r.character))) : '—'}</td></tr>`).join('');
+    };
+    let content;
+    switch (tab) {
+      case 'calendar':
+        content = `
       <div class="ap-card" data-league-schedule><h2>${esc(_t(league.formation?'ap_league_formation':'ap_league_season',{n:league.season}))}</h2>
         ${league.friday == null ? `<p class="ap-hint">${esc(_t('ap_league_calendar_pending'))}</p>` : `
           <p class="ap-hint">${esc(_t('ap_league_schedule'))}</p>
@@ -1976,43 +2053,135 @@
         </div>${league.calendar.length?`<div class="ap-card"><h2>${esc(_t('ap_calendar'))}</h2><div class="ap-season-calendar">
           ${league.calendar.map((entry,i)=>`<div class="${i+1===league.round?'ready':i+1<league.round?'complete':''}"><b>${esc(_t('ap_round',{n:i+1}))}</b><span>${esc(trackName(entry.track))}</span><small>${esc(careerDate(entry.friday,'date'))}</small>
             ${entry.settled_cost != null ? `<b>${esc(_t('ap_weekend_paid',{cost:money(entry.settled_cost)}))}</b>` : entry.cost_estimate != null ? `<b>${esc(_t('ap_weekend_estimate',{cost:money(entry.cost_estimate)}))}</b>` : ''}</div>`).join('')}</div></div>`:''}
-      ${multi?`<p class="ap-warn">${esc(_t('ap_solo_only'))}</p>`:''}
-      ${s.entered?`<div class="ap-card"><h2>${esc(_t('ap_team_cars'))}</h2><p class="ap-hint">${esc(_t('ap_team_cars_hint'))}</p><div class="ap-teamcars">${teamCars}</div></div>`:''}
-      ${s.entered||complete?`<div class="ap-card"><h2>${esc(_t('ap_weekend'))} ${esc(_t('ap_round',{n:s.round}))}</h2>
+        `;
+        break;
+      case 'weekend':
+        content = `
+      ${multi ? `<p class="ap-warn">${esc(_t('ap_solo_only'))}</p>` : ''}
+      <div class="ap-card"><h2>${esc(_t('ap_weekend'))} ${esc(_t('ap_round', { n: s.round }))} · ${esc(trackName(roundTrack(s)))}</h2>
         ${complete?`<p>${esc(_t('ap_hm_league_done'))}</p>`:''}
         <div class="ap-weekend-stages">${phases.map((p,i)=>`<div class="${!complete&&s.stage===i?'current':(complete||i<s.stage)?'done':''}">${(complete||i<s.stage)?'✓ ':''}${esc(_t('ap_phase_'+p))}</div>`).join('')}</div>
-        ${!complete?`<p class="ap-hint">${esc(_t('ap_recovery_rule'))}</p>
-          <p class="ap-hint">${esc(_t(s.locked_setup?'ap_parc_ferme':'ap_weekend_setup_hint'))}</p>
-          <button class="ap-btn ap-sm ap-ghost" data-weekend-setup ${s.locked_setup?'disabled':''}>${esc(_t('ap_setup'))}</button>
-          ${forecastHtml(s)}${tyreNotesHtml(s)}
-          <h3>${esc(_t('ap_tyre_sets'))}${otherSlot?' · '+esc(s.slots.find(x=>x.key===s.slot)?.name||''):''}</h3><p class="ap-hint">${esc(_t('ap_tyre_sets_hint'))}</p>${tyreSetsHtml(s,weekendSet,'data-wset')}
-          ${otherSlot?`<h3>${esc(_t('ap_tyre_sets'))} · ${esc(otherSlot.name||'')}</h3>${tyreSetsHtml({tyres:otherSlot.tyres},weekendSet2,'data-wset2')}`:''}
+        ${weekendClock(league)}
+        ${!complete?`<p class="ap-hint">${esc(_t('ap_team_cars_hint'))}</p>
           ${!raceReady?`<p class="ap-warn">${esc(_t(hasDrivers?'ap_race_both_cars':'ap_division_requirements'))}</p>`:''}
-          <p class="ap-hint">${esc(_t(s.phase==='race'?'ap_race_rules':'ap_solo_session_rule',{n:s.race_laps}))}</p>
-          <div class="ap-cost"><span>${esc(_t('ap_session_lap_estimate'))}</span><b>${money(s.session_estimate)}</b></div>
-          <p class="ap-hint">${esc(_t('ap_weekend_pay_at_finish'))}</p>${driverEnergy(s.energy)}
           <button class="ap-btn ap-go" data-weekend-start ${can?'':'disabled'}>${esc(_t('ap_start_phase',{phase:_t('ap_phase_'+s.phase)}))}</button>
-          ${activeRunPanel()}`:''}
-        ${s.grid.length?`<h3>${esc(_t('ap_starting_grid'))}</h3><div class="ap-scroll"><table class="ap-table">${s.grid.map((r,i)=>`<tr class="${isMine(r.id)?'best':''}"><td>${i+1}</td><td>${esc(personName(r))}</td><td>${lapStr(r.time)}</td></tr>`).join('')}</table></div>`:''}</div>
-        `:''}
-      </div><div class="ap-col">${league.divisions.map(div=>`<div class="ap-card">
+          ${activeRunPanel()}
+          <p class="ap-hint">${esc(_t('ap_weekend_pay_at_finish'))}</p>${teamEnergy(s)}
+          <p class="ap-hint">${esc(_t(s.phase==='race'?'ap_race_rules':'ap_weekend_session_rule',{n:s.race_laps}))}</p>
+          <p class="ap-hint">${esc(_t('ap_recovery_rule'))}</p>${forecastHtml(s)}`:''}
+        ${s.grid.length?`<h3>${esc(_t('ap_starting_grid'))}</h3><div class="ap-scroll"><table class="ap-table">${s.grid.map((r,i)=>`<tr class="${isMine(r.id)?'best':''}"><td>${i+1}</td><td>${esc(personName(r))}${r.out&&r.q?` <small class="ap-q-out">Q${r.q}</small>`:''}</td><td>${lapStr(r.time)}</td></tr>`).join('')}</table></div>`:''}</div>
+        `;
+        break;
+      case 'setup':
+        content = `<div class="ap-card"><h2>${esc(_t('ap_team_cars'))}</h2>
+          <p class="ap-hint">${esc(_t(s.locked_setup ? 'ap_parc_ferme' : 'ap_weekend_setup_hint'))}</p>
+          <div class="ap-teamcars">${teamCars}</div></div>
+          <div class="ap-card"><h2>${esc(_t('ap_tyre_sets'))}</h2><p class="ap-hint">${esc(_t('ap_tyre_sets_hint'))}</p>
+            ${s.slots.map(slot => `<div data-tyre-car="${esc(slot.car_id)}"><h3>${esc(personName(slot, _t('ap_car_number', { n: slot.number })))}</h3>
+              ${tyreSetsHtml(slot, weekendSets.get(slot.car_id), 'data-wset', undefined, false, {}, locked)}</div>`).join('')}
+            ${tyreNotesHtml(s)}</div>`;
+        break;
+      case 'standings':
+        content = `
+${league.divisions.map(div=>`<div class="ap-card">
         <h2>${esc(_t('ap_division',{n:div.level}))} · ${div.teams.length}/10</h2>
         <div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_points'))}</th><th>${esc(_t('ap_wins'))}</th></tr>
           ${div.teams.map((team,i)=>`<tr class="${team.mine?'best':''}"><td>${i+1}</td><td>${esc(teamLabel(team.name,team.mine))}</td><td>${team.points}</td><td>${team.wins}</td></tr>`).join('')}</table></div></div>`).join('')}
+        `;
+        break;
+      case 'drivers':
+        content = league.divisions.map(division => {
+          const drivers = driversOf(division);
+          return `<div class="ap-card" data-driver-division="${division.level}">
+            <h2>${esc(_t('ap_division', { n: division.level }))}</h2>
+            ${drivers.length ? driverTable(drivers) : `<p class="ap-hint">${esc(_t('ap_no_ranked_drivers'))}</p>`}
+          </div>`;
+        }).join('');
+        break;
+      case 'field':
+        content = `
+      <div class="ap-card"><h2>${esc(_t('ap_division_field', opponentCount))}</h2><div class="ap-scroll"><table class="ap-table">
+        <tr><th>${esc(_t('ap_tab_driver'))}</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_season_points'))}</th>
+          <th>${esc(_t('ap_overall'))}</th><th>${esc(_t('ap_car_level', { n: '' }))}</th><th>${esc(_t('ap_stop_short'))}</th><th>${esc(_t('ap_character'))}</th></tr>
+        ${opponentRows()}</table></div></div>
+        `;
+        break;
+      case 'history':
+        content = `
       ${league.results.length?`<div class="ap-card"><h2>${esc(_t('ap_race_history'))}</h2>${league.results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.week}))} · ${esc(trackName(r.track))}${r.simulated?' · '+esc(_t('ap_league_simulated')):''}</summary>
         <div class="ap-scroll"><table class="ap-table">${r.classification.map((c,i)=>`<tr class="${c.owner==='human'?'best':''}"><td>${c.position||i+1}</td><td>${esc(personName(c))}${c.fastest?divisionUI.fastestMarker(_t,lapStr(c.best_lap)):''}</td><td>${c.dnf?'DNF':lapStr(c.time)}</td><td>${c.points}</td></tr>`).join('')}</table></div>${divisionUI.weekendFinance(r.finance,_t,money)}${divisionUI.prizeBreakdown(r,_t,money)}${divisionUI.ticketsHtml(r.tickets,_t,money)}</details>`).join('')}</div>`:''}
       ${league.hosting_results?.length ? `<div class="ap-card"><h2>${esc(_t('ap_fin_hosting'))}</h2>${league.hosting_results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.week}))} · ${esc(_t('ap_division',{n:r.division}))}</summary>${divisionUI.ticketsHtml(r.tickets,_t,money)}</details>`).join('')}</div>` : ''}
-      <div class="ap-card"><h2>${esc(_t('ap_championship_standings'))}</h2><div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_tab_driver'))}</th><th>${esc(_t('ap_points'))}</th><th>${esc(_t('ap_wins'))}</th></tr>${standing}</table></div></div>
-      <div class="ap-card"><h2>${esc(_t('ap_division_field'))}</h2><div class="ap-scroll"><table class="ap-table"><tr><th>${esc(_t('ap_tab_driver'))}</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_overall'))}</th><th>${esc(_t('ap_car_level',{n:''}))}</th><th>${esc(_t('ap_stop_short'))}</th><th>${esc(_t('ap_character'))}</th></tr>${opponents}</table></div></div>
       ${s.results.length?`<div class="ap-card"><h2>${esc(_t('ap_race_history'))}</h2>${s.results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.round}))} · ${r.points} ${esc(_t('ap_points'))} · ${money(r.prize)}</summary><div class="ap-scroll"><table class="ap-table">${r.classification.map(c=>`<tr class="${isMine(c.id)?'best':''}"><td>${c.position}</td><td>${esc(personName(c))}</td><td>${c.dnf?'DNF':lapStr(c.time)}</td><td>${c.points}</td></tr>`).join('')}</table></div></details>`).join('')}</div>`:''}
-      </div></div>`);
-    bindResume(host);
-    on(host.querySelector('[data-weekend-setup]'), 'click', () => openSetup(roundTrack(s), 'division'));
+        `;
+        break;
+    }
 
-    host.querySelectorAll('[data-wset]').forEach(b=>b.onclick=()=>{weekendSet=b.dataset.wset;paintDivision();});
-    host.querySelectorAll('[data-wset2]').forEach(b=>b.onclick=()=>{weekendSet2=b.dataset.wset2;paintDivision();});
-    host.querySelectorAll('[data-pick-car]').forEach(b=>b.onclick=async()=>{b.disabled=true;const r=await openCar(b.dataset.pickCar);if(!r){b.disabled=false;return;}setups={};weekendSet=null;weekendSet2=null;adopt(r.d);paintStatus();paintDivision();});
-    on(host.querySelector('[data-weekend-start]'), 'click',async e=>{busy=true;e.target.disabled=true;if(!await flushSetup()){busy=false;paintDivision();return;}curTrack=roundTrack(s);mp.send({type:'ap_run',kind:'d5_'+s.phase,compound:chosenSet?.compound||'M',tyre_set:weekendSet,tyre_set2:weekendSet2,setup:setup(),track:curTrack});});
+    render(host, `${pageHeading('ap_divisions', 'championship', 'ap_paddock_division')}
+      <div class="ap-subtabs" role="tablist" aria-label="${esc(_t('ap_divisions'))}" data-ui-scroll="division">
+        ${tabs.map(([key, label, params]) => `<button type="button" role="tab" id="ap-division-tab-${key}" aria-controls="ap-division-panel"
+          aria-selected="${tab === key}" tabindex="${tab === key ? 0 : -1}" class="${tab === key ? 'on' : ''}" data-division-tab="${key}">${esc(_t(label, params))}</button>`).join('')}
+      </div>
+      <div class="ap-garage ap-garage-one ap-season-page" id="ap-division-panel" role="tabpanel" aria-labelledby="ap-division-tab-${tab}" tabindex="0">
+        <div class="ap-col">${content}</div>
+      </div>`);
+
+    const tablist = host.querySelector('[role="tablist"]');
+    const selectTab = async (key, reveal = false) => {
+      const visit = ++navigation;
+      divisionTab = key;
+      await paintDivision();
+      if (visit !== navigation) return;
+      const selected = host.querySelector(`[data-division-tab="${key}"]`);
+      selected?.focus({ preventScroll: true });
+      if (reveal) selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      host.scrollTop = 0;
+    };
+    tablist.querySelectorAll('[data-division-tab]').forEach(button => on(button, 'click', () => selectTab(button.dataset.divisionTab)));
+    on(tablist, 'keydown', event => {
+      const index = tabs.findIndex(([key]) => key === event.target.dataset.divisionTab);
+      if (index < 0) return;
+      const next = { ArrowLeft: (index + tabs.length - 1) % tabs.length, ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      selectTab(tabs[next][0], true);
+    });
+    bindResume(host);
+    host.querySelectorAll('[data-wset]').forEach(button => on(button, 'click', () => {
+      weekendSets.set(button.closest('[data-tyre-car]').dataset.tyreCar, button.dataset.wset);
+      paintDivision();
+    }));
+    host.querySelectorAll('[data-pick-car]').forEach(button => on(button, 'click', async () => {
+      if (divisionCarOpening) return;
+      divisionCarOpening = true;
+      const visit = ++navigation;
+      host.querySelectorAll('[data-pick-car]').forEach(entry => entry.disabled = true);
+      try {
+        if (button.dataset.pickCar !== teamRoster().active_car) {
+          const result = await openCar(button.dataset.pickCar);
+          if (!result) return;
+          setups = {};
+          adopt(result.d);
+          paintStatus();
+        }
+        if (visit === navigation && divisionTab === 'setup') await openSetup(roundTrack(G.division), 'division');
+      } catch (_) {
+        notifyGame(_t('ap_error'));
+      } finally {
+        divisionCarOpening = false;
+        if (screen === 'division') paintDivision();
+      }
+    }));
+    on(host.querySelector('[data-weekend-start]'), 'click', async event => {
+      if (busy) return;
+      busy = true;
+      event.currentTarget.disabled = true;
+      if (!await flushSetup()) { busy = false; paintDivision(); return; }
+      curTrack = roundTrack(s);
+      const tyreSet = weekendSets.get(activeSlot.car_id);
+      const chosen = activeSlot.tyres.find(tyre => tyre.id === tyreSet);
+      mp.send({ type: 'ap_run', kind: 'd5_' + s.phase, compound: chosen?.compound || 'M',
+        tyre_set: tyreSet, tyre_set2: weekendSets.get(otherSlot.car_id), setup: setup(), track: curTrack });
+    });
     startEnergyRefresh();
   }
 
@@ -2028,6 +2197,44 @@
     const value = `${remaining} / ${limit}`;
     const text = wait ? _t('ap_hall_wait', { time: durationText(wait) }) : _t('ap_hall_full');
     return { limit, remaining, value, text, fill, cooldown: Math.max(0, h.recovery_upgrade_at - now) };
+  }
+  // The three days of a league weekend with a live countdown: what is open and how long it stays, or when it opens.
+  const WEEKEND_ICONS = { practice: '🧪', qualifying: '⏱', race: '🏁' };
+  function clockText(seconds) {
+    const n = Math.max(0, Math.ceil(seconds)), days = Math.floor(n / 86400), r = n % 86400;
+    const hms = Math.floor(r / 3600) + ':' + String(Math.floor(r % 3600 / 60)).padStart(2, '0') + ':' + String(r % 60).padStart(2, '0');
+    return days ? _t('ap_wk_days', { n: days }) + ' ' + hms : hms;
+  }
+  function windowState(start, end, now) {
+    if (now >= end) return { kind: 'closed', status: _t('ap_wk_closed'), time: '✓', fill: 100 };
+    if (now >= start) return { kind: 'open', status: _t('ap_wk_ends_in'), time: clockText(end - now), fill: (end - now) / (end - start) * 100 };
+    return { kind: 'soon', status: _t('ap_wk_starts_in'), time: clockText(start - now), fill: 0 };
+  }
+  function weekendClock(league) {
+    const windows = league?.windows;
+    if (!windows?.length || windows.some(w => w.start == null || w.end == null)) return '';
+    const now = Date.now() / 1000;
+    return `<section class="ap-weekend-clock" data-weekend-clock>${windows.map(w => {
+      const st = windowState(w.start, w.end, now);
+      const label = w.phase === 'practice' ? _t('ap_wk_practices') : _t('ap_phase_' + w.phase);
+      return `<div class="ap-wk-row ${st.kind}" data-wk-start="${w.start}" data-wk-end="${w.end}">
+        <span class="ap-hall-icon" aria-hidden="true">${WEEKEND_ICONS[w.phase] || '⏱'}</span>
+        <span class="ap-wk-copy"><b>${esc(label)}</b><span data-wk-status>${esc(st.status)}</span></span>
+        <strong data-wk-time>${esc(st.time)}</strong>
+        <span class="ap-wk-bar" aria-hidden="true"><i style="--fill:${st.fill.toFixed(2)}%"></i></span></div>`;
+    }).join('')}</section>`;
+  }
+  function updateWeekendClock() {
+    if (!root?.isConnected) return;
+    const now = Date.now() / 1000;
+    root.querySelectorAll('[data-weekend-clock] .ap-wk-row').forEach(row => {
+      const st = windowState(+row.dataset.wkStart, +row.dataset.wkEnd, now);
+      row.className = 'ap-wk-row ' + st.kind;
+      const status = row.querySelector('[data-wk-status]'), time = row.querySelector('[data-wk-time]');
+      if (status.textContent !== st.status) status.textContent = st.status;
+      if (time.textContent !== st.time) time.textContent = st.time;
+      row.querySelector('.ap-wk-bar i').style.setProperty('--fill', st.fill.toFixed(2) + '%');
+    });
   }
   function rechargeSlots(meter) {
     return Array.from({length:meter.limit},(_,i)=>i<meter.remaining?'<i class="available"></i>':i===meter.remaining?`<i class="filling" style="--fill:${(meter.fill*100).toFixed(1)}%"></i>`:'<i class="used"></i>').join('');
@@ -2202,14 +2409,15 @@
       const blockedKeys = new Set(trainingKeys);
       if (h) h.destroy();
       const f = await api('/train/finish', { tid, result: raw });
-      if (f.ok) { G.training_hall=f.d.training_hall;G.driver = f.d.driver; if (member) { G.crew = f.d.crew; if (f.d.specialists) G.specialists = f.d.specialists; } else { G.training_levels = f.d.training_levels; G.training_refs = f.d.training_refs || G.training_refs; lastGains = f.d.gains; } paintStatus(); }
+      if (f.ok) { G.training_hall=f.d.training_hall;G.driver = f.d.driver; if (member) { G.crew = f.d.crew; if (f.d.specialists) G.specialists = f.d.specialists; } else { G.training_levels = f.d.training_levels; G.training_refs = f.d.training_refs || G.training_refs; lastGains = null; lastPotential = f.d.gains; } paintStatus(); }
       const pct = f.ok ? Math.round(f.d.percent) : 0;
       const fatigue=game==='fitness'&&raw.buckets?Math.round(Math.max(0,1-(raw.buckets[4]+raw.buckets[5])/Math.max(1,raw.buckets[0]+raw.buckets[1]))*100):null;
       const gains = f.ok ? Object.entries(f.d.gains).map(([k, v]) => `<li>${esc(_t('ap_k_' + k))} <b class="${v < 0 ? 'neg' : ''}">${v > 0 ? '+' : ''}${v.toFixed(2)}</b></li>`).join('') : '';
       const lost = f.ok && Object.values(f.d.gains).some(v => v < 0);
+      const raised = f.ok && !member && f.d.potential && Object.values(f.d.gains).some(v => v > 0);
       if (!trainingBox.isConnected) return;
       render(trainingBox, `<div class="ap-result" tabindex="-1"><div class="ap-score">${pct > 0 ? '+' : ''}${pct}%</div><div class="ap-hint">${esc(_t('ap_tg_step'))}</div>${member || !f.ok ? '' : `<p class="ap-hint">${esc(_t('ap_tg_measured'))}: <b>${esc(trainVal(game, f.d.measured))}</b> · </p>`}
-        ${f.ok && f.d.coach ? `<p class="ap-hint">${esc(_t('ap_tg_coach', { n: f.d.coach }))}</p>` : ''}${fatigue!==null?`<p class="ap-hint">${esc(_t('ap_endurance_drop',{n:fatigue}))}</p>`:''}${lost ? `<div class="ap-warn">${esc(_t('ap_tg_loss'))}</div>` : ''}
+        ${f.ok && f.d.coach ? `<p class="ap-hint">${esc(_t('ap_tg_coach', { n: f.d.coach }))}</p>` : ''}${fatigue!==null?`<p class="ap-hint">${esc(_t('ap_endurance_drop',{n:fatigue}))}</p>`:''}${lost ? `<div class="ap-warn">${esc(_t('ap_tg_loss'))}</div>` : ''}${raised ? `<p class="ap-hint">${esc(_t('ap_tg_potential'))}</p>` : ''}
         <ul>${gains || `<li>${esc(_t('ap_tg_nogain'))}</li>`}</ul>
         <button class="ap-btn" id="ap-tg-ok">${esc(_t('ap_close'))}</button> <button class="ap-btn ap-ghost" id="ap-tg-again" ${(staffGame ? Object.values(G.specialists.members).some(x => x && x.id === member && x.energy >= G.specialists.train_energy) : member ? (G.crew.cars && Object.values(G.crew.cars).some(c => Object.values(c.members).some(x => x && x.id === member && x.energy >= G.crew.train_energy))) : G.driver.energy >= G.costs.train_energy) && !G.career.active_session && G.training_hall?.remaining ? '' : 'disabled'}>${esc(_t('ap_again'))}</button></div>`);
       const result = $('.ap-result', m);
@@ -2231,12 +2439,12 @@
     if (canvas) { canvas.tabIndex = 0; canvas.focus({preventScroll:true}); }
   }
 
-  async function paintFinances() {
+  async function paintFinances(initialTab) {
     const host=$('#ap-finance');
     if (!host.hasChildNodes()) render(host, `<div class="ap-empty">${esc(_t('ap_preparing'))}</div>`);
     const mod=await import(asset('/apps/' + GAME_ID + '/finance.js'));
     if(screen!=='finance')return;
-    await mod.paint(host,{t:_t,esc,money,api,asset,heading:()=>pageHeading('ap_finances', 'finances'),
+    await mod.paint(host,{t:_t,esc,money,api,asset,initialTab,confirm:confirmGame,heading:()=>pageHeading('ap_finances', 'finances'),
       updateBalance:balance=>{G.driver.budget=balance;paintStatus();}});
   }
 
@@ -2305,7 +2513,7 @@
     if (leadId !== team.active_car) {
       const r = await openCar(leadId);
       if (!r) { busy = false; paintSession(); return; }
-      setups = {}; weekendSet = null; weekendSet2 = null; adopt(r.d); paintStatus();
+      setups = {}; adopt(r.d); paintStatus();
     }
     setups[curTrack] = leadSetup;
     queueSetupSave(curTrack, leadSetup);
@@ -2372,6 +2580,9 @@
     const bar = host.querySelector('.ap-bar2 i');
     for (const m of mates) m.run = mk(m.msg);
     runGroup = new SIM.RunGroup(mates.map(m => m.run));
+    const ko = msg.weekend?.knockout && msg.timing_field?.length ? msg.weekend.knockout : null;
+    koState = ko ? { ko, field: msg.timing_field, zero: mates[0].run.lightsOut, decided: [], told: 0 } : null;
+    if (koState) runGroup.afterStep = () => mods.TIMING.knockoutStep(koState, mates);
     if (mates.some(m => m.saved)) {
       runGroup.restoreBegin(mates.map(m => m.saved));
       while (!runGroup.restoreStep(14)) {
@@ -2394,6 +2605,38 @@
     pending = null;
   }
 
+  // ── league qualifying: Q1, Q2, Q3 ──
+  // The timed laps of the team's cars, in session seconds, as far as `time` (absolute).
+  const teamKoLaps = (r, time) => mods.TIMING.knockoutTeamLaps(r, time, koState.zero);
+  const fieldKoLaps = (b, elapsed) => mods.TIMING.knockoutFieldLaps(b, elapsed);
+  const koField = () => {
+    const field = pb.msg?.timing_field;
+    return koState && field ? mods.TIMING.knockoutField(field, koState.ko, koState.decided, Math.max(0, pb.t - pb.lightsOut)) : field;
+  };
+  // the clock of the session: in a qualifying in parts, the time left in the part that is being driven
+  function sessionClock(t) {
+    const elapsed = Math.max(0, t - pb.lightsOut);
+    if (koState) {
+      const p = mods.TIMING.knockoutPart(koState.ko, koState.decided, elapsed), end = p.until ?? pb.msg.duration, left = Math.max(0, end - elapsed);
+      return 'Q' + p.part + ' · ' + (left > 0 ? _t('ap_time_left', { time: fmtClock(left) }) : _t('ap_finish_current_lap'));
+    }
+    const remaining = pb.msg.duration == null ? null : Math.max(0, pb.msg.duration - elapsed);
+    return remaining == null ? '' : remaining > 0 ? _t('ap_time_left', { time: fmtClock(remaining) }) : _t('ap_finish_current_lap');
+  }
+  // When the replay reaches a cut: the team's cars that are out are said on the radio.
+  function knockoutNews() {
+    if (!koState || !radio) return;
+    const elapsed = Math.max(0, pb.t - pb.lightsOut);
+    while (koState.told < koState.decided.length && koState.decided[koState.told].at <= elapsed) {
+      const d = koState.decided[koState.told++];
+      for (const c of cars) if (d.out.includes(c.key)) {
+        radioMsgs.unshift({ id: ++radioId, tone: 'bad', fresh: true, lap: fmtClock(d.at),
+          text: _t('ap_q_knocked_car', { name: personName(c), n: koState.told, pos: d.places[c.key] }) });
+      }
+      radioMsgs.length = Math.min(radioMsgs.length, RADIO_KEEP); paintRadio(); if (radioMode !== 'open') radioShow('peek');
+    }
+  }
+
   // ── the track view ──
   function sessionRecordEntries() {
     const entries = cars.map(car => ({
@@ -2403,7 +2646,7 @@
         lap.t0 + lap.time <= pb.t + 1e-6 ? Math.min(best ?? Infinity, lap.time) : best, null),
     }));
     const elapsed = pb.t - pb.lightsOut;
-    for (const rival of pb.msg.timing_field || []) {
+    for (const rival of koField() || []) {
       const best = rival.laps.reduce((time, lap) => lap.valid && lap.at <= elapsed + 1e-6
         ? Math.min(time ?? Infinity, lap.time) : time, null);
       entries.push({ id: rival.id, name: personName(rival), best });
@@ -2430,6 +2673,11 @@
 
   function isPracticeSession(msg) {
     return msg.kind === 'practice' || /^fp[123]$/.test(msg.weekend?.phase);
+  }
+  // A practice without a field (a private one) judges the sectors against the car alone. A league practice has the
+  // whole field, so its sector colours are shared exactly as in qualifying: one purple per sector in the session.
+  function soloSession(msg) {
+    return isPracticeSession(msg) && !(msg?.timing_field?.length);
   }
 
   function buildTrackScreen() {
@@ -2491,6 +2739,8 @@
     $('#h-through').addEventListener('click', () => { if (run && !run.done && !run.pitState) { run.pitRequest = run.pitRequest === 'pass' ? false : 'pass'; paintBox(); } });
     drawMapBase(); markCam(); markSpeed(); paintBox();
     radio = mods.RADIO.createRadio(); radioMsgs = []; if (pb.t > 1) radio.reset(true);
+    // after a reload the cuts already passed are not said again
+    if (koState) koState.told = koState.decided.filter(d => d.at <= Math.max(0, pb.t - pb.lightsOut)).length;
     $('#h-radio-head').addEventListener('click', () => radioShow(radioMode === 'open' ? 'shut' : 'open'));
     view.resize();
     mods.DIVISION.fitHud($('#ap-track .ap-view'), _t);
@@ -2539,7 +2789,7 @@
     g.putImageData(mapBase.img, 0, 0);
     const [sx, sy] = mapXY(mapBase, track.x[0], track.y[0]); g.fillStyle = '#fff'; g.fillRect(sx - 2, sy - 5, 4, 10);
     // the field of the session, placed by its timetable
-    const field = pb.msg?.timing_field;
+    const field = koField();
     if (field && mods?.TIMING?.rivalPosition) {
       const el = Math.max(0, pb.t - pb.lightsOut);
       for (const r of field) {
@@ -2641,9 +2891,11 @@
         runGroup ? runGroup.step() : runs.filter(r => !r.done).forEach(r => r.step());
       }
       const left = pb.msg.duration == null ? 1 : pb.msg.duration - Math.max(0, run.t - pb.lightsOut);
-      const ck = $('#ap-pit-clock'); if (ck) ck.textContent = pb.msg.duration == null ? '' : _t('ap_time_left', { time: Math.floor(Math.max(0, left) / 60) + ':' + String(Math.floor(Math.max(0, left) % 60)).padStart(2, '0') });
+      const ck = $('#ap-pit-clock'); if (ck) ck.textContent = sessionClock(run.t);
       if (left <= 0) { const go = $('#ap-pit-go'); if (go && !go.disabled) go.click(); }
     }
+    // out of the qualifying while standing at the box: the car's session is over, the box closes
+    if (pitModal && run.knocked) { $('#ap-pitpanel')?.remove(); pitModal = false; pb.playing = true; paintBox(); }
     if (pb.skip && runs.every(r => r.done)) { pb.t = Math.max(...runs.map(availOf)); pb.skip = false; markSpeed(); }
     // the car that stands at its box is shown, and the player may work on it
     const served = runs.find(r => r.waiting === 'service' && pb.t >= availOf(r) - 0.05);
@@ -2675,6 +2927,7 @@
     sndUpdate(S);view.paintSound?.();
     drawMap(S);
     radioTick(S);
+    knockoutNews();
     const nm = $('#h-names');
     if (nm) nm.innerHTML = view.ghostList().map(g => { const p = view.project(g.x, g.y); return p.ok ? `<div class="ap-tag" style="left:${p.x}px;top:${p.y}px">${esc(personName(g))}</div>` : ''; }).join('');
   }
@@ -2728,6 +2981,15 @@
   // (this one then shows green if it is its own best), and the other car is coloured the same way against this one.
   let mateTiming = null;
   // the team's other car in the lap timer too: its name, its lap time and its three sector marks
+  // In place of the three sectors: what the car is doing while its lap is not timed.
+  function sectorState(box, status) {
+    if (!box) return;
+    let el = box.querySelector(':scope > .ap-sec-state');
+    if (!el) { el = document.createElement('div'); el.className = 'ap-sec-state'; box.appendChild(el); }
+    const text = status ? _t('ap_status_' + status) : '';
+    if (el.textContent !== text) el.textContent = text;
+    box.classList.toggle('idle', !!status);
+  }
   function paintMateTimer(mt, buildSecs) {
     const gone = () => document.querySelectorAll('.ap-mate-part').forEach(n => n.remove());
     if (!mt || cars.length < 2) { gone(); return; }
@@ -2744,9 +3006,11 @@
     const nm = Array.from(String(o.name || '').replace(/[\u{1F1E6}-\u{1F1FF}]/gu, '').trim()).slice(0, 3).join('');
     const rank = $('#h-order [data-team-car="' + CSS.escape(String(o.key)) + '"] b')?.textContent.trim();
     who.textContent = (rank ? rank + ' ' : '') + nm; who.title = o.name || '';
-    $('#h-mate-time').textContent = oLap >= 0 ? lapStr(Math.max(0, pb.t - l0)) : '–:––.–––';
+    const oStatus = o.run.race ? 'flying' : trackStatusAt(o.run, pb.t);
+    $('#h-mate-time').textContent = oLap >= 0 && !untimed(oStatus) ? lapStr(Math.max(0, pb.t - l0)) : '–:––.–––';
     const splits = buildSecs(mods.TIMING.displayedSectors(mt, pb.t), false, mt);
-    [...$('#h-mate-secs').children].forEach((el, k) => {
+    sectorState($('#h-mate-secs'), untimed(oStatus) && !mods.TIMING.heldLap(mt.completed, pb.t) ? oStatus : null);
+    [...$('#h-mate-secs').querySelectorAll(':scope > .sc')].forEach((el, k) => {
       el.className = splits[k].cls;
       el.querySelector('b').textContent = splits[k].b;
       el.querySelector('em').textContent = splits[k].em;
@@ -2758,12 +3022,12 @@
     const mine = mods.TIMING.qualifyingTiming(run, t, lp, base);
     if (cars.length < 2) return { mine, mate: null };
     const o = cars[1 - carIdx], oLap = lapAtT(o.run, t);
-    if (isPracticeSession(pb.msg)) return { mine, mate: mods.TIMING.qualifyingTiming(o.run, t, oLap) };
-    const oBase = { ...o.sec, field: pb.msg.timing_field, offset: pb.lightsOut, own: null };
+    // Without a field (a private practice) the two cars are still judged together: one purple per sector between them.
+    const oBase = soloSession(pb.msg) ? {} : { ...o.sec, field: koField(), offset: pb.lightsOut, own: null };
     const mate = mods.TIMING.qualifyingTiming(o.run, t, oLap, oBase);
     return { mine: mods.TIMING.qualifyingTiming(run, t, lp, { ...base, mates: [mate.marks] }), mate: mods.TIMING.qualifyingTiming(o.run, t, oLap, { ...oBase, mates: [mine.marks] }) };
   }
-  function timingBase() { return isPracticeSession(pb.msg) ? {} : { ...sec, field: pb.msg.timing_field, offset: pb.lightsOut, own: ownSectors() }; }
+  function timingBase() { return soloSession(pb.msg) ? {} : { ...sec, field: koField(), offset: pb.lightsOut, own: ownSectors() }; }
   const splitTime = (time, sector) => time == null ? '—' : sector === 2 || time >= 60 ? lapStr(time) : time.toFixed(3);
 
   function hud(S) {
@@ -2794,7 +3058,11 @@
     const nowMs0 = performance.now();
     const hr = (pb.msg.hour_frac ?? pb.msg.hour) + S.t / 3600;
     const cn = mods.SIM.condAt(pb.msg.forecast, hr);
-    pb.wxLast = { hr, t: S.t, lap: S.lap, laps: run.laps };
+    // the last lap the forecast can reach: the finish of a race or a lap count, or what still fits in a timed session
+    const lapSecNow = S.lap > 0 ? S.t / S.lap : 95;
+    const lastLap = run.sessionDuration ? S.lap + Math.max(1, Math.ceil(Math.max(0, run.lightsOut + run.sessionDuration - S.t) / lapSecNow))
+      : run.race ? run.pushLaps + 1 : run.pushLaps;
+    pb.wxLast = { hr, t: S.t, lap: S.lap, laps: lastLap };
     if (!pb.wxTextAt || nowMs0 - pb.wxTextAt > 2000) { pb.wxTextAt = nowMs0; $('#h-wx').innerHTML = wxNowHtml(mods.SIM, pb.msg.forecast, hr, cn); }
     const nowMs = performance.now();
     if (!pb.wxAt || nowMs - pb.wxAt > 1500) { pb.wxAt = nowMs; view.setConditions(cn, hr); }
@@ -2803,23 +3071,25 @@
     let start = 0, label = S.t < pb.lightsOut + 1 ? _t('ap_pre') : _t(race ? 'ap_lapn' : 'ap_outlap', { n: 1, m: run.pushLaps + 1 });
     if (lp >= 0) { const rec = L.find(l => l.n === lp); start = rec ? rec.t0 : lapStartOf(lp); label = race ? _t('ap_lapn', { n: lp + 1, m: run.pushLaps + 1 }) : lp === 0 ? _t('ap_outlap') : _t('ap_lapn', { n: lp, m: run.pushLaps }); }
     if(pb.msg.duration&&lp>=1){const phase=pb.msg.weekend?.phase||(pb.msg.kind==='qualifying'?'qualifying':'practice');label=_t(phase==='qualifying'?'ap_qual_lap':'ap_practice_lap',{n:lp});}
-    const remaining=pb.msg.duration==null ? null : Math.max(0,pb.msg.duration-Math.max(0,S.t-pb.lightsOut));
-    $('#h-session-clock').textContent=remaining==null ? '' : remaining>0 ? _t('ap_time_left',{time:Math.floor(remaining/60)+':'+String(Math.floor(remaining%60)).padStart(2,'0')}) : _t('ap_finish_current_lap');
+    $('#h-session-clock').textContent=sessionClock(S.t);
     $('#h-lap').dataset.n = Math.max(0, race ? lp + 1 : lp); if (pb.msg.duration) delete $('#h-lap').dataset.m; else $('#h-lap').dataset.m = race ? run.pushLaps + 1 : run.pushLaps;
     $('#h-lap').textContent = (race ? '🏁 ' : '') + label + (S.pit === 1 || S.pit === 2 ? ' · 🅿' : '');
-    $('#h-time').textContent = lp >= 0 ? lapStr(Math.max(0, S.t - start)) : '–:––.–––';
+    // A lap that cannot count is not timed: the out lap, a deleted lap, the lap into the box, the garage.
+    const ownStatus = race ? 'flying' : trackStatusAt(run, S.t);
+    $('#h-time').textContent = lp >= 0 && !untimed(ownStatus) ? lapStr(Math.max(0, S.t - start)) : '–:––.–––';
     const both = bothTiming(S.t, lp), timing = both.mine; mateTiming = both.mate;
-    const practice = isPracticeSession(pb.msg);
+    const practice = isPracticeSession(pb.msg), solo = soloSession(pb.msg);
     const showLapSplits = practice || pb.msg.kind === 'qualifying' || pb.msg.weekend?.phase === 'qualifying';
-    const sessionBest = !practice && showLapSplits ? mods.TIMING.sessionBestLap(
-      pb.msg.timing_field, S.t, pb.lightsOut, timing.bestLapData, mateTiming?.bestLapData
+    // With a field (qualifying, league practice) the gaps are to the best lap of the session; alone, to the car's own best.
+    const sessionBest = !solo && showLapSplits ? mods.TIMING.sessionBestLap(
+      koField(), S.t, pb.lightsOut, timing.bestLapData, mateTiming?.bestLapData
     ) : null;
     Object.assign(secColors,timing.colors);
     if ((lp >= 1 || race && lp >= 0) && timing.invalid) $('#h-lap').textContent += ' · ' + _t('ap_lap_deleted');
     const deltaText = d => d == null ? '—' : (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d).toFixed(3);
     const cumStr = x => x == null ? '—' : x >= 60 ? lapStr(x) : x.toFixed(3);
     const splitsOf = (cells, result) => mods.TIMING.lapSplits(
-      cells, practice ? result.bestLapData : sessionBest, result.completed.find(l => l.n === cells[2]?.lap)?.time
+      cells, solo ? result.bestLapData : sessionBest, result.completed.find(l => l.n === cells[2]?.lap)?.time
     );
     const buildSecs = (cells, live, result = timing) => {
       if (showLapSplits) return splitsOf(cells, result).map((split, i) => {
@@ -2839,6 +3109,7 @@
     };
     const shownCells = mods.TIMING.displayedSectors(timing, S.t);
     const shown = buildSecs(shownCells, shownCells === timing.cells);
+    sectorState($('#h-secs'), untimed(ownStatus) && !mods.TIMING.heldLap(timing.completed, S.t) ? ownStatus : null);
     for (let i=0;i<3;i++) {
       const el=$('#hs'+i),x=shown[i];
       el.className=x.cls;
@@ -2872,8 +3143,21 @@
     if (cars.length < 2) return [];
     const o = cars[1 - carIdx], t = pb.t, r = o.run;
     const clean = r.laps.filter(l => l.t0 + l.time <= t + 1e-6 && l.valid && !l.out && !l.pit && !l.pen);
-    return [{ id: o.key||'mate', name: o.name, compound: r.pits.findLast(p => p.t <= t)?.compound || o.msg.compound, status: r.done ? 'pit' : (r.frames[Math.max(0, Math.min(r.frames.length / r.FRAME - 1, Math.floor(t * 30))) * r.FRAME + Math.max(0, (simMod?.FRAME_FIELDS||[]).indexOf('lap'))] || 0) <= 0 ? 'out' : 'flying', best: clean.length ? Math.min(...clean.map(l => l.time)) : null, cells: mods.TIMING.classificationSectors(mateTiming) }];
+    return [{ id: o.key||'mate', name: o.name, compound: r.pits.findLast(p => p.t <= t)?.compound || o.msg.compound, status: trackStatusAt(r, t), best: clean.length ? Math.min(...clean.map(l => l.time)) : null, cells: mods.TIMING.classificationSectors(mateTiming) }];
   }
+  // What a car is doing at a moment of the replay, outside a race: in the garage, on an out lap, a timed lap,
+  // a deleted lap or the lap into the box. Only a timed lap shows its sectors.
+  const trackStatusAt = (r, t) => {
+    // a car whose session has ended for good (out of the qualifying, retired, not repairable) says it is out
+    if (r && !r.race && r.done && (r.knocked || r.dnf) && t >= (r.finishT || 0)) return 'knocked';
+    if (!r || r.done && t >= (r.finishT || 0) || t < (r.lightsOut || 0)) return 'pit';
+    const n = r.frames.length / r.FRAME, a = Math.max(0, Math.min(n - 1, Math.floor(t * 30))) * r.FRAME;
+    if (r.frames[a + 30] === 2 || r.frames[a + 30] === 3) return 'pit';
+    if (r.race) return 'flying';
+    const e = r.events.findLast(x => x.type === 'lapkind' && x.t <= t + 1e-6);
+    return ({ push: 'flying', out: 'out', in: 'in', void: 'void' })[e ? e.kind : 'out'] || 'flying';
+  };
+  const untimed = status => status !== 'flying';
   function paintOrder(best,timing=null,state=null,sessionBest=null) {
     const host=$('#h-order'); if (!host || !pb.msg) return;
     const cells = mods.TIMING.classificationSectors(timing);
@@ -2883,20 +3167,29 @@
       host._timingTick=tick;host._timingBest=best;
       host.closest('.ap-tower').classList.add('ap-session-tower');
       host.closest('.ap-view')?.classList.add('ap-rival-cards');
-      const practice=isPracticeSession(pb.msg);
       const teamMarks = [...(timing?.marks || []), ...(mateTiming?.marks || [])].map(m => ({...m,t:m.t-pb.lightsOut}));
-      const rows=mods.TIMING.sessionClassification(pb.msg.timing_field,Math.max(0,pb.t-pb.lightsOut),cars[carIdx]?.name||G.driver.name,best,teamMarks,mateRows(),cars[carIdx]?.key||'player',practice);
+      const elapsed=Math.max(0,pb.t-pb.lightsOut),field=koField();
+      let rows=mods.TIMING.sessionClassification(field,elapsed,cars[carIdx]?.name||G.driver.name,best,teamMarks,mateRows(),cars[carIdx]?.key||'player',soloSession(pb.msg));
+      if(koState){
+        // in parts: the time in the part that is being driven, and the cars that are out keep their places
+        const known=mods.TIMING.knockoutPart(koState.ko,koState.decided,elapsed).known,laps=new Map(field.map(b=>[b.id,fieldKoLaps(b,elapsed)]));
+        for(const c of cars)laps.set(c.key,teamKoLaps(c.run,pb.t));
+        const ownKey=cars[carIdx]?.key||'player',status=new Map(rows.map(r=>[r.pid,r.status]));
+        rows=mods.TIMING.knockoutRows(rows,laps,koState.ko,known,ownKey);
+        // our own rows get their status below; keep it there for the one that is out
+        for(const r of rows)if(r.mine&&!r.knocked)r.status=status.get(r.pid);
+      }
       const own=rows.find(r=>r.mine),caption=$('#h-own-position');
       const delta=x=>x==null?'—':'+'+x.toFixed(3);
       caption.hidden=false;const ownText=_t('ap_position',{n:own.position,m:rows.length})+' · '+delta(own.gap);if(caption.textContent!==ownText)caption.textContent=ownText;
       const head=host.closest('.ap-tower').querySelector('.ap-tower-head span'),heading=_t('ap_best')+' / '+_t('ap_gap');if(head.textContent!==heading)head.textContent=heading;
       const ownRow=rows.find(r=>r.mine);
       const pit=run.pits.findLast(p=>p.t<=pb.t);
-      Object.assign(ownRow,{compound:pit?.compound||cars[carIdx]?.msg.compound||pb.msg.compound,status:state?.pit?'pit':state?.lap<=0?'out':'flying',cells});
+      Object.assign(ownRow,{compound:pit?.compound||cars[carIdx]?.msg.compound||pb.msg.compound,status:ownRow.knocked?'knocked':trackStatusAt(run,pb.t),cells});
       const tyre=r=>`<i class="ap-tyre-badge tyre-${esc(r.compound||'M')}" title="${esc(_t('ap_c_'+(r.compound||'M')))}">${esc(r.compound||'M')}</i>`;
       const status=r=>_t('ap_status_'+(r.status||'pit'));
-      const code=r=>r.status==='pit'?'P':r.status==='out'?'↗':r.status==='in'?'↘':'●';
-      const bars=r=>`<span class="ap-sector-bars">${[0,1,2].map(i=>`<i class="${r.cells?.[i]?.color||''}" title="S${i+1}${r.cells?.[i]?' '+secStr(r.cells[i].time):''}"></i>`).join('')}</span>`;
+      const code=r=>r.status==='knocked'?'✕':r.status==='pit'?'P':r.status==='out'?'↗':r.status==='in'?'↘':'●';
+      const bars=r=>untimed(r.status)?`<span class="ap-rival-state">${esc(status(r))}</span>`:`<span class="ap-sector-bars">${[0,1,2].map(i=>`<i class="${r.cells?.[i]?.color||''}" title="S${i+1}${r.cells?.[i]?' '+secStr(r.cells[i].time):''}"></i>`).join('')}</span>`;
       const rowHtml=r=>`<b>${r.position}</b><span class="ap-rival-info"><span class="ap-rival-name">${esc(personName(r))}</span><span class="ap-rival-meta">${tyre(r)}<i class="ap-track-status" aria-label="${esc(status(r))}">${code(r)}</i>${bars(r)}</span></span><strong>${lapStr(r.best)}<small>${delta(r.gap)}</small></strong>`;
       // Keyed rows slide to their new place; a driver who climbs is lifted and lit, and a long climb takes longer so it can be followed.
       const rh=innerWidth<=650?38:44,keep=host._rows||(host._rows=new Map()),ids=new Set(rows.map(r=>r.pid));
@@ -2940,11 +3233,19 @@
         const cumStr=x=>x==null?'—':x>=60?lapStr(x):x.toFixed(3),deltaText=d=>d==null?'—':(d>0?'+':d<0?'−':'±')+Math.abs(d).toFixed(3);
         const body=r=>{
           const cum=r.cells.reduce((sum,c)=>sum+(c?.time ?? 0),0);
-          const splits=mods.TIMING.lapSplits(r.cells,practice ? r.bestLapData : sessionBest,r.lapTime).map((s,i)=>({
+          const splits=mods.TIMING.lapSplits(r.cells,soloSession(pb.msg) ? r.bestLapData : sessionBest,r.lapTime).map((s,i)=>({
             color:s.color,time:splitTime(s.actual,i),ref:splitTime(s.best,i),
             gap:r.cells[i] ? (r.cells[i].valid ? deltaText(s.delta) : '✖') : ''
           }));
           const name=esc(personName(r));
+          if(r.status==='void'){
+            const label=`<div class="ap-sec-state">${esc(_t('ap_status_void'))}</div>`;
+            const short=esc(Array.from(String(r.name).replace(/[\u{1F1E6}-\u{1F1FF}]/gu,'').trim()).slice(0,3).join(''));
+            const head=`<div class="ap-ph-who" title="${name}">${r.position??''} ${short}</div><div class="ap-laptime">–:––.–––</div>`;
+            return `<div class="ap-rival-timer">${head}<div class="ap-sectors idle">${label}</div></div>
+              <div class="ap-rival-timer ap-rival-detail">${head}${tyre(r)}<div class="ap-sectors ap-sector-expanded idle">${label}</div></div>
+              <div class="ap-rival-card-head"><b>${r.position??''} ${name}</b>${tyre(r)}</div><div class="ap-rival-splits idle">${label}</div>`;
+          }
           const shortName=esc(Array.from(String(r.name).replace(/[\u{1F1E6}-\u{1F1FF}]/gu,'').trim()).slice(0,3).join(''));
           const timerHeader=`<div class="ap-ph-who" title="${name}">${r.position??''} ${shortName}</div><div class="ap-laptime">${r.cells?.[0]?cumStr(cum):'—'}</div>`;
           return `<div class="ap-rival-timer">${timerHeader}<div class="ap-sectors">${splits.map(s=>`<div class="sc ${s.color}"></div>`).join('')}</div></div>
@@ -3026,7 +3327,8 @@
   const SWAP_SECONDS = { frontWing: 4, rearWing: 4, floor: 10, suspension: 10, brakes: 8, battery: 8, engine: 15, gearbox: 15 };
   const hurt = k => run.partDamage?.[k] || 0;
   const usedSpares = () => new Set(cars.flatMap(c => (c.run.swaps || []).map(x => x.unit)));
-  const sparesOf = k => { const used = usedSpares(); return (G.warehouse.parts || []).filter(u => u.part === k && u.wear < 0.98 && !used.has(u.id)); };
+  // during a race weekend a better design than the one the car began it with is not offered
+  const sparesOf = k => { const used = usedSpares(), carId = cars[carIdx]?.msg.car_id; return (G.warehouse.parts || []).filter(u => u.part === k && u.wear < 0.98 && !used.has(u.id) && !(u.weekend_locked_cars || []).includes(carId)); };
   const spareLabel = u => _t('ap_pit_spare', { ver: u.ver || 1, left: Math.round((1 - u.wear) * 100) });
   function carConditionHtml() {
     const rows = PART_ORDER.map(k => {
@@ -3051,12 +3353,13 @@
     pitModal = true; pb.skip = false; pb.speed = 1; markSpeed();
     const M = mods, weekend = !!pb.msg.tyres, locked = !!pb.msg.locked_setup;
     const cur = run.compoundNow, s = run.setup, rec = recShown(run.condNow || cond(pb.msg.hour));
-    const maxFuel = Math.max(0, Math.floor(110 - run.fuel));
     const rows = M.ANALYSIS.lapRows(run), an = { rows, tyres: M.ANALYSIS.tyreStats(rows, run), sug: adviceFor(M.ANALYSIS, run, rows, pb.msg.track, run.condNow || cond(pb.msg.hour)) };
     const sugOf = k => an.sug.items.find(x => x.key === k);
-    // sets that may still be fitted: not the one on the car, not used earlier in this session, not finished
-    const used = new Set([...(run.tyreLogNow ? run.tyreLogNow().map(e => e.set) : [])]);
-    const freshSets = weekend ? { tyres: (pb.msg.tyres || []).filter(t => !used.has(t.id) && !(pb.msg.mounted || []).includes(t.id)) } : null;
+    // Every set of the weekend can go on except the one on the car; a set taken off earlier in this session goes back
+    // with the wear it came off with.
+    const log = run.tyreLogNow ? run.tyreLogNow() : [], onCar = run.mount?.id ?? pb.msg.tyre_set?.id;
+    const wearNow = Object.fromEntries(log.map(e => [e.set, e.wear]));
+    const freshSets = weekend ? { tyres: (pb.msg.tyres || []).filter(t => t.id !== onCar).map(t => wearNow[t.id] ? { ...t, wear: wearNow[t.id].slice(), runs: (t.runs || 0) + 1 } : t) } : null;
     let pc = 'keep', pset = null;
     const sliderHtml = k => {
       const d = G.defs.find(x => x.key === k), sg = sugOf(k), band = sg ? `<i class="ap-rngband" aria-hidden="true" style="left:${(sg.lo - d.min) / (d.max - d.min) * 100}%;width:${Math.max(2, (sg.hi - sg.lo) / (d.max - d.min) * 100)}%"></i>` : '';
@@ -3064,7 +3367,7 @@
     };
     const sl = (locked ? [] : PIT_SET).map(sliderHtml).join(''), pr = (locked ? [] : ['pressF', 'pressR', 'camberF', 'camberR']).map(sliderHtml).join('');
     const tyreChoice = weekend
-      ? `<div class="ap-setrow"><button class="ap-setchip on" data-pset=""><b>${esc(_t('ap_pit_keep'))}</b><small>${esc(_t('ap_c_' + cur))}</small></button></div>${tyreSetsHtml(freshSets, null, 'data-pset', rec)}`
+      ? `<div class="ap-setrow"><button class="ap-setchip ap-keepchip on" data-pset="">${mods.DIVISION.keepTyresHtml({ compound: cur, wear: Array.from(run.wear), set: run.mount?.id }, _t)}</button></div>${tyreSetsHtml(freshSets, null, 'data-pset', rec)}`
       : `<div class="ap-comps ap-comps6">${['keep'].concat(G.compounds).map(k => k === 'keep'
         ? `<button class="ap-comp on" data-pc="keep"><b>${esc(_t('ap_pit_keep'))}</b><small>${esc(_t('ap_c_' + cur))}</small></button>`
         : `<button class="ap-comp" data-pc="${k}">${k === rec ? `<span class="ap-rec">★</span>` : ''}<i style="background:${ICON[k]}"></i><b>${esc(_t('ap_c_' + k))}</b><em>${money(G.tyre_cost[k])}</em></button>`).join('')}</div>`;
@@ -3077,31 +3380,29 @@
       <div id="ap-pit-an">${analysisHtml(an, locked)}</div>
       <div id="ap-pit-ch" hidden>
         <h3>${esc(_t('ap_tyres'))}</h3>${tyreChoice}
-        <div class="ap-set"><div class="ap-set-h"><label for="ap-refuel">${esc(_t('ap_refuel'))}</label><output id="ap-refuel-value"></output></div><input id="ap-refuel" type="range" min="0" max="${maxFuel}" step="1" value="${run.fuel<.1?Math.min(20,maxFuel):0}"><p class="ap-hint">${esc(_t('ap_refuel_hint'))}</p></div>
         <div class="ap-pit-cols"><div>${sl}</div><div id="ap-pit-pr" hidden>${pr}</div></div>
         <div class="ap-cost"><span id="ap-pit-info"></span><b id="ap-pit-cost"></b></div></div>
-      <button class="ap-btn ap-go" id="ap-pit-go">${esc(_t('ap_pit_release'))}</button>
+      ${run.fuel <= 0 ? `<p class="ap-warn" id="ap-pit-no-fuel">⛽ ${esc(_t('ap_pit_no_fuel'))}</p>` : ''}<button class="ap-btn ap-go" id="ap-pit-go">${esc(_t('ap_pit_release'))}</button>
       <button class="ap-btn ap-ghost ap-pit-retire" id="ap-pit-retire">${esc(_t('ap_pit_retire'))}</button></div>`;
     $('#ap-track .ap-view').appendChild(ov);
     let deciding = false;
     const release = $('#ap-pit-go'), retire = $('#ap-pit-retire');
     const choose = () => (weekend ? !!pset : pc !== 'keep');
     const collect = () => {
-      const ch = { fuel: +$('#ap-refuel').value, swap: swapChoice() }; ov.querySelectorAll('[data-pk]').forEach(i => { ch[i.dataset.pk] = +i.value; });
+      const ch = { swap: swapChoice() }; ov.querySelectorAll('[data-pk]').forEach(i => { ch[i.dataset.pk] = +i.value; });
       if (weekend && pset) { const t = freshSets.tyres.find(x => x.id === pset); ch.set = { id: t.id, compound: t.compound, wear: t.wear }; ch.compound = t.compound; }
       else if (!weekend && pc !== 'keep') ch.compound = pc;
       return ch;
     };
     const info = () => {
       const ch = collect(), wings = ['frontWing', 'rearWing'].filter(k => ch[k]!=null && +ch[k] !== run.setup[k]).length, tyres = choose();
-      const bars = ['arbF', 'arbR'].filter(k => ch[k]!=null && +ch[k] !== run.setup[k]).length, dur = 0.5 + swapTime(ch.swap) + (tyres ? 2.0 : 0) + wings * 1.6 + bars * 0.8 + ch.fuel / 2;
+      const bars = ['arbF', 'arbR'].filter(k => ch[k]!=null && +ch[k] !== run.setup[k]).length, dur = 0.5 + swapTime(ch.swap) + (tyres ? 2.0 : 0) + wings * 1.6 + bars * 0.8;
       $('#ap-pit-info').textContent = _t('ap_pit_time', { n: dur.toFixed(1) });
       const price = tyres && !weekend ? G.tyre_cost[pc] : 0;
       $('#ap-pit-cost').textContent = price ? money(price) : '';
-      $('#ap-refuel-value').textContent = _t('ap_refuel_amount', { add: litres(ch.fuel), total: litres(run.fuel + ch.fuel) });
       const stillWrecked = projectedDamage(ch.swap) >= 0.85;
       $('#ap-pit-must-repair').hidden = !stillWrecked;
-      release.disabled = deciding || run.fuel + ch.fuel <= 0 || (price > 0 && G.driver.budget < price) || stillWrecked;
+      release.disabled = deciding || run.fuel <= 0 || (price > 0 && G.driver.budget < price) || stillWrecked;
       $('#ap-pit-pr').hidden = !tyres;
     };
     ov.querySelectorAll('[data-ptab]').forEach(b => b.addEventListener('click', () => { ov.querySelectorAll('[data-ptab]').forEach(x => x.classList.toggle('on', x === b)); $('#ap-pit-an').hidden = b.dataset.ptab !== 'an'; $('#ap-pit-ch').hidden = b.dataset.ptab !== 'ch'; }));
@@ -3109,7 +3410,6 @@
     ov.querySelectorAll('[data-pset]').forEach(b => b.addEventListener('click', () => { pset = b.dataset.pset || null; ov.querySelectorAll('[data-pset]').forEach(x => x.classList.toggle('on', x === b)); info(); }));
     nudgeWire(ov);
     ov.querySelectorAll('[data-pk]').forEach(i => i.addEventListener('input', () => { const d = G.defs.find(x => x.key === i.dataset.pk); i.closest('.ap-set').querySelector('output').textContent = fmtSet(d, +i.value); info(); }));
-    $('#ap-refuel').addEventListener('input', info);
     ov.querySelectorAll('[data-swap]').forEach(i => i.addEventListener('change', info));
     info();
     const closePit = () => { ov.remove(); pitModal = false; pb.playing = true; paintBox(); };
@@ -3128,10 +3428,10 @@
     release.addEventListener('click', async () => {
       if (deciding) return;
       const ch = collect(); deciding = retire.disabled = release.disabled = true;
-      if (choose() || ch.fuel > 0 || Object.keys(ch.swap).length) {
+      if (choose() || Object.keys(ch.swap).length) {
         tyreWait = true;
         const ack = new Promise(res => { pitAck = res; });
-        send({type:'ap_pit', compound: choose() ? ch.compound : null, set: ch.set ? ch.set.id : undefined, fuel: ch.fuel, swap: Object.keys(ch.swap).length ? ch.swap : undefined, car: cars[carIdx]?.key });
+        send({type:'ap_pit', compound: choose() ? ch.compound : null, set: ch.set ? ch.set.id : undefined, swap: Object.keys(ch.swap).length ? ch.swap : undefined, car: cars[carIdx]?.key });
         const ok = await ack;
         tyreWait = false;
         if (!ok) { notifyGame(_t('ap_no_budget')); deciding = retire.disabled = false; info(); return; }
@@ -3166,9 +3466,11 @@
     // fuel burnt per lap on laps without a stop (the outlap excluded), so the team can advise the fuel to load next time
     const fuelPerLap = r => { const used = []; r.laps.forEach((l, i) => { const p = r.laps[i - 1]; if (i >= 1 && p && !l.pit && !p.pit && p.fuel > l.fuel) used.push(p.fuel - l.fuel); }); return used.length ? +(used.reduce((x, y) => x + y, 0) / used.length).toFixed(3) : 0; };
     const reportOf = r => ({ duration: r.finishT ? r.finishT - r.lightsOut : Math.max(0, r.t - r.lightsOut),
-      laps: r.laps.map(l => ({ time: l.time, valid: l.valid, invalidated: r.events.some(e => e.lap === l.n && ['limits','crash','recovering','recovery','fuel'].includes(e.type)), out: l.out, sectors: l.sectors, pen: l.pen, pit: l.pit })),
+      laps: r.laps.map(l => ({ time: l.time, valid: l.valid, invalidated: r.events.some(e => e.lap === l.n && ['limits','crash','recovering','recovery','fuel'].includes(e.type)), out: l.out, sectors: l.sectors, pen: l.pen, pit: l.pit,
+        drive: { slip: !!l.slip, water: l.water || 0, lock: (l.m?.lockF || 0) + (l.m?.lockR || 0), spin: l.m?.spin || 0, us: l.m?.us || 0 } })),
       fuel_lap: fuelPerLap(r), dnf: r.dnf, impact: r.impact, failed: r.failed, spins: r.spins, bottoming: r.bottomT, race_time: r.raceTime(),
-      pits: r.pits.map(p => ({ compound: p.compound, tyres: p.tyres })), final_setup: r.setup, damage_parts: r.partDamage, swap_log: r.swaps, tyre_log: r.tyreLogNow() });
+      pits: r.pits.map(p => ({ compound: p.compound, tyres: p.tyres })), final_setup: r.setup, damage_parts: r.partDamage, swap_log: r.swaps, tyre_log: r.tyreLogNow(),
+      lights: r.lightsOut, lap0: r.laps[0]?.t0, knocked: r.knocked || undefined });
     if (pb.msg.kind === 'practice') setups[pb.msg.track || curTrack] = { ...cars[0].run.setup };   // the next run starts from where this one ended
     const msg = { type: 'ap_result', session: pb.msg.session, ...reportOf(cars[0].run) };
     if (cars.length > 1) msg.other = reportOf(cars[1].run);
@@ -3181,7 +3483,7 @@
     G.driver = msg.driver; G.career=msg.career || G.career;G.division=msg.division || G.division;
     if(msg.kind==='d5_race'&&divisionPlayback){paintStatus();divisionPlayback.showResult(msg);load2();return;}
     if(msg.weekend?.phase?.startsWith('fp')&&cars.length)setups[curTrack]={...cars[0].run.setup};
-    lastGains = msg.gains; tinfo().bests = msg.bests; histTrack = ''; paintStatus();
+    lastGains = msg.gains; lastPotential = null; tinfo().bests = msg.bests; histTrack = ''; paintStatus();
     const host = $('#ap-track');
     const ov = document.createElement('div'); ov.className = 'ap-sum';
     let selected = 0;
@@ -3230,15 +3532,18 @@
       ? { ...result, ...result.other, qualification: result.other.qualification || null }
       : { ...result, cost: result.other ? result.cost - (result.other.cost || 0) : result.cost };
     const reference = entry?.msg || pb.msg;
-    const practice = isPracticeSession(reference);
-    const teammate = !practice && result.other ? (selected === 1 ? result.laps : result.other.laps) : [];
-    const race = m.kind === 'race',q=m.qualification,fin=mods.TIMING.finalSectorColours(m.laps,practice ? null : reference?.timing_field,null,teammate);
+    const solo = soloSession(reference);
+    // A league session is billed with the whole weekend: its money appears only in the weekend's account after the race.
+    const weekendBill = !!(reference?.deferred_cost || m.weekend);
+    const teammate = result.other ? (selected === 1 ? result.laps : result.other.laps) : [];
+    const race = m.kind === 'race',q=m.qualification,fin=mods.TIMING.finalSectorColours(m.laps,solo ? null : reference?.timing_field,null,teammate);
     const rows = m.laps.map((l, i) => {
       const cells = l.sectors.map((s, n) => `<span class="ap-sc ${fin[i + ':' + n] || ''}">${secStr(s)}</span>`).join('');
       return `<tr class="${l.valid ? (m.best && l.time === m.best.time ? 'best' : '') : 'inv'}"><td>${l.out ? _t('ap_out') : race ? i + 1 : i}</td><td>${lapStr(l.time)}${!l.valid && !l.out ? ' <small class="ap-lap-deleted">'+esc(_t('ap_invalid'))+'</small>' : ''}${l.pen ? ` <small>+${l.pen}s</small>` : ''}${l.pit ? ' 🅿' : ''}</td>
       <td class="sec">${cells}</td><td>${race || q ? '' : (l.valid ? l.points : (l.out ? '–' : esc(_t('ap_invalid'))))}</td></tr>`;
     }).join('');
     const gains = Object.entries(m.gains || {}).map(([k, v]) => `<span class="${v < 0 ? 'neg' : ''}">${esc(_t('ap_k_' + k))} ${v > 0 ? '+' : ''}${v.toFixed(2)}</span>`).join('');
+    const gainsLost = Object.entries(m.gains_lost || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="neg">${esc(_t('ap_k_' + k))} ${v.toFixed(2)}</span>`).join('');
     const cm = comments(simulation).map(c => `<li>${esc(_t('ap_fb_' + c))}</li>`).join('');
     const wear = Object.entries(m.wear || {}).filter(([, v]) => v > 0.004).map(([k, v]) => `<span>${esc(_t('ap_part_' + k))} −${Math.round(v * 100)}%</span>`).join('');
     const dmg = Object.entries(m.damage || {}).filter(([, v]) => v > 0.01).map(([k, v]) => `<span class="neg">${esc(_t('ap_part_' + k))} −${Math.round(v * 100)}%</span>`).join('');
@@ -3253,8 +3558,8 @@
       ${m.dnf ? `<div class="ap-dnfbar">${esc(m.dnf === 'failure' ? _t('ap_dnf_failure', { part: _t('ap_part_' + (m.failed || 'engine')) }) : _t('ap_dnf_' + m.dnf))}</div>` : ''}
       ${q ? `<p class="ap-hint">${esc(_t('ap_qual_result_hint'))}</p><p class="ap-hint">${esc(m.career?.licensed ? _t('ap_license_ready') : _t('ap_license_progress',{n:m.career?.qualifications || 0,s:m.career?.silver_sessions ? 1 : 0}))}</p>` : ''}
       ${m.cheat ? `<div class="ap-dnfbar">${esc(_t('ap_cheat'))}</div>` : ''}
-      <div class="ap-sum-top">${top}<div class="ap-big"><small>${esc(_t('ap_spent_h'))}</small><b class="ap-bad">−${money(m.cost)}</b></div></div>
-      ${result.tickets ? mods?.DIVISION.ticketsHtml(result.tickets,_t,money) || '' : ''}
+      <div class="ap-sum-top">${top}${weekendBill ? '' : `<div class="ap-big"><small>${esc(_t('ap_spent_h'))}</small><b class="ap-bad">−${money(m.cost)}</b></div>`}</div>
+      ${result.tickets && !weekendBill ? mods?.DIVISION.ticketsHtml(result.tickets,_t,money) || '' : ''}
       ${result.other ? `<div class="ap-sum-cars">${[result, result.other].map((r, i) => `<button type="button" data-summary-car="${i}" class="${selected === i ? 'on' : ''}" aria-pressed="${selected === i}"><b>${esc(personName(cars[i] || (i ? result.other : result.driver || G.driver)))}</b><span>${r.best ? lapStr(r.best.time) : '–'}</span><small>${(r.laps || []).filter(l=>l.valid).length} ${esc(_t('ap_valid_laps'))}</small></button>`).join('')}</div>` : ''}
       <div class="ap-sum-grid">
         <div><table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_time_h'))}</th><th>${esc(_t('ap_sectors'))}</th><th>${race || q ? '' : esc(_t('ap_points'))}</th></tr>${rows}</table>
@@ -3262,7 +3567,8 @@
         <div><h3>🎙️ ${esc(_t('ap_radio'))}</h3><ul class="ap-fb">${cm}</ul>
           ${wear ? `<h3>${esc(_t('ap_wear_added'))}</h3><div class="ap-tags">${wear}</div>` : ''}
           ${dmg ? `<h3>${esc(_t('ap_damage'))}</h3><div class="ap-tags">${dmg}</div>` : ''}
-          ${gains ? `<h3>${esc(_t(Object.values(m.gains).some(v => v < 0) ? 'ap_learned' : 'ap_learned'))}</h3><div class="ap-tags">${gains}</div>` : (race ? `<div class="ap-hint">${esc(_t('ap_race_no_xp'))}</div>` : '')}</div>
+          ${gains ? `<h3>${esc(_t('ap_learned'))}</h3><div class="ap-tags">${gains}</div>` : (m.cheat ? '' : `<div class="ap-hint">${esc(_t('ap_learn_none'))}</div>`)}
+          ${gainsLost ? `<h3>${esc(_t('ap_learn_lost'))}</h3><div class="ap-tags">${gainsLost}</div>` : ''}</div>
       </div>
       ${m.weekend?.classification?.length ? mods.DIVISION.classificationHtml(m.weekend.classification,_t,lapStr,personName) : ''}
       ${m.weekend ? `<p class="ap-hint">${esc(_t('ap_recovery_rule'))}</p>` : ''}
@@ -3317,7 +3623,7 @@
   mp.on('ap_career_reset', async () => {
     nameIdentities.clear();
     if(divisionPlayback){divisionPlayback.destroy();divisionPlayback=null;}
-    pb.playing=false;pb.sent=true;busy=false;pending=null;run=null;summary=null;lastGains=null;
+    pb.playing=false;pb.sent=true;busy=false;pending=null;run=null;summary=null;lastGains=null;lastPotential=null;
     if(view){view.destroy();view=null;}closeGarageView();
     setups={};history=[];histTrack='';gview='cars';pview='list';screen='home';teamView='overview';curTrack='own';cfg={laps:3,hour:12};compound='M';sec=null;secColors={};
     $('#ap-track').innerHTML='';$('#ap-stats').innerHTML='';$('#ap-driver').innerHTML='';
@@ -3334,9 +3640,29 @@
   mp.on('ap_gone', m => { delete peers[m.pid]; if (view) view.removeGhost(m.pid); });
   mp.on('ap_over', m => { if (root) onOver(m); });
 
+  // A solo room has nothing to set up and nobody to wait for, so the lobby is skipped: the host's own start
+  // request goes out as soon as the lobby shows. A room for friends keeps its lobby and its Start button.
+  let autoStarting = false;
+  async function renderSetup() {
+    if (autoStarting || !mp.isHost()) return;
+    autoStarting = true;
+    try {
+      const rooms = await (await fetch('/api/pub/gamehub/mp/rooms/mine', { headers: { 'X-GH-Token': token() } })).json();
+      const room = Array.isArray(rooms) && rooms.find(r => r.room_id === mp.roomId());
+      if (!room || room.max_players !== 1 || room.status !== 'lobby') { autoStarting = false; return; }
+      const button = document.getElementById('gh-start-btn');
+      if (button) button.disabled = true;
+      const r = await fetch('/api/pub/gamehub/mp/rooms/' + encodeURIComponent(mp.roomId()) + '/start', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gh_token: token(), settings: {} }) });
+      if (!r.ok) { autoStarting = false; if (button) button.disabled = false; }
+    } catch (_) { autoStarting = false; }
+  }
+
   mp.registerGame({
     id: GAME_ID,
     name: _t('ap_title'),
+    renderSetup,
     renderGame,
     exitButton: false,
     saveable: false,

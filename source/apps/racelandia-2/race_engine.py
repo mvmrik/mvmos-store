@@ -14,7 +14,7 @@ PIT_LANE=1.6           # the fast lane of the pit lane is this far from its cent
 BOX_SPACING=12
 TYRES={'S':(1.018,.000015),'M':(1.0,.000009),'H':(.986,.000005),'I':(.91,.000011),'W':(.86,.000008)}
 # How much water on the track each compound can take: speed is scaled by 1/sqrt(1+(water/WD)^1.2).
-WD={'S':.7,'M':.7,'H':.7,'I':2.2,'W':4.5}
+WD={'S':.7,'M':.7,'H':.7,'I':5,'W':20}   # the rain tyres are made for water: little of their pace goes with it
 
 
 def water_at(cfg,t):
@@ -185,7 +185,7 @@ def skill_speed(e, base, upcoming, water, t, distance, length, fatigue):
     factor=(1+.18*(sk['cornering']-.5)*bend)*(1+.14*(sk['braking']-.5)*braking)
     factor*=1-.04*(1-sk['consistency'])*variation
     factor*=1-.18*(1-sk['focus'])*lapse
-    factor*=1-.20*min(1,water/.6)*(1-sk['wet'])
+    factor*=1-.10*min(1,water/.6)*(1-sk['wet'])
     factor*=1-.015*(1-sk['feedback'])*math.exp(-max(0,distance)/(length*3))
     factor*=1-.08*fatigue*(1-sk['fitness'])
     return factor
@@ -229,8 +229,8 @@ def config(cars,meta,directory):
     weather=meta.get('weather') or dict(w0=0,w1=0)
     wet=max(weather['w0'],weather['w1'])
     sets={t['id']:round(sum(t['wear'])/4,4) for car in cars for t in car['tyres']}
-    ai_start='W' if wet>1.5 else 'I' if wet>.15 else None
-    pit_tyre='W' if wet>1.5 else 'I' if wet>.15 else 'H'
+    ai_start='W' if wet>1.1 else 'I' if wet>.15 else None
+    pit_tyre='W' if wet>1.1 else 'I' if wet>.15 else 'H'
     grid={r['id']:i for i,r in enumerate(meta['grid'])}
     total=len(cars)+len(meta['roster'])
     entries=[]
@@ -263,6 +263,10 @@ def config(cars,meta,directory):
                             compound=start,pit_tyre=pit_tyre,pit_plan=plan,wear0=sets.get((row.get('tyre_set') or {}).get('id'),0) if mine else 0,fuel=fuel_load if long_race else (setup['fuel'] if mine else 30),
                             front_wing_wear=d['parts'].get('frontWing',0) if mine else 0,parts=dict(d['parts']) if mine else {},energy=energy,energy_cost=driver_rules.driving_energy(meta.get('energy_base',meta.get('energy',30)),row['view']['skills']['fitness'] if mine else row['skills']['fitness']),pit_lap=pit_lap,
                             pit_times=pit_times,pit_typical=crew.typical(crew_levels)))
+        if mine:
+            # Each car keeps its own sets: a set taken off can go back on later with the wear it came off with.
+            own={t['id']:round(sum(t['wear'])/4,4) for t in row.get('tyres') or []}
+            if own:entries[-1].update(set0=(row.get('tyre_set') or {}).get('id'),sets=own,wear0=own.get((row.get('tyre_set') or {}).get('id'),entries[-1]['wear0']))
     # Recoveries take 2–3 minutes of simulated race time, often multiple slow laps.
     incidents=[]
     rivals=[e for e in entries if not e['mine']]
@@ -289,6 +293,8 @@ class Race:
             self.cars.append(dict(e=e,parts=dict(e.get('parts') or {}),p=-8-e['grid']*7,v=0,lane=-1.4 if e['grid']%2==0 else 1.4,pass_id=None,pass_lane=0,blue_for=None,yield_lane=0,defend_id=None,defend_lane=0,compound=e['compound'],wear=e.get('wear0',0),request_set=None,request_tyres=True,request_wing=False,wing=e.get('front_wing_wear',0),wing_stops=[],
                                   fuel=e['fuel'],pit=False,box=None,stop_until=0,serviced=False,request=None,stops=0,used=[e['compound']],
                                   hold=None,clear_at=None,pen_due=0,stop_pen=0,stall_until=0,dnf=None,finish=None,penalty=0,lap_start=cfg['lights'],sector_start=cfg['lights'],sectors=[],lap_pit=False,laps=0))
+        for c in self.cars:
+            if c['e'].get('sets') is not None:c['sets']=dict(c['e']['sets']);c['set_id']=c['e'].get('set0')
         self.by_id={c['e']['id']:c for c in self.cars}
     def order(self):
         return sorted(self.cars,key=lambda c:(bool(c['dnf']),c['finish'] is None,(c['finish'] or 0)+c['penalty'] if c['finish'] else -c['p'],c['e']['id']))
@@ -486,7 +492,11 @@ class Race:
                     if t<c['stop_until']:continue
                     if c['request_tyres']:
                         c['compound']=c['request'] or c['compound'];c['used'].append(c['compound'])
-                        c['wear']=self.cfg.get('tyre_sets',{}).get(c.get('request_set'),0)
+                        rs=c.get('request_set');own=c.get('sets')
+                        if own is not None and rs is not None:
+                            if c.get('set_id') is not None:own[c['set_id']]=c['wear']
+                            c['wear']=own[rs] if rs in own else self.cfg.get('tyre_sets',{}).get(rs,0);c['set_id']=rs
+                        else:c['wear']=self.cfg.get('tyre_sets',{}).get(rs,0)
                     spares=self.cfg.get('spares',{});stop=round(c['p'],4);swapped={}
                     if c['request_wing']:swapped['frontWing']=c.get('request_wing_unit')
                     swapped.update(c.get('request_service') or {})
@@ -656,6 +666,10 @@ def check_result(cfg,commands,claimed,elapsed,floor_lap):
         hit=_number((claimed.get('contact_damage') or {}).get(key,0) if isinstance(claimed.get('contact_damage'),dict) else 0,0,2)
         if hit is None:return None
         damage[key]=hit
+    # the wear each set of the team's cars was left with (what the sets are worth when they go back; season.apply_race_tyres)
+    reported=claimed.get('tyre_sets') if isinstance(claimed.get('tyre_sets'),dict) else {}
+    tyre_sets={key:{k:float(v) for k,v in (reported.get(key) or {}).items() if isinstance(k,str) and _number(v,0,1) is not None}
+               for key in own if isinstance(reported.get(key),dict)}
     rival_bests = {}
     reported_bests = claimed.get('rival_bests')
     reported_best_at = claimed.get('rival_best_at')
@@ -696,7 +710,7 @@ def check_result(cfg,commands,claimed,elapsed,floor_lap):
                                if isinstance(reported_best_at, dict) else None)
                     row.update(best_lap=round(lap_time, 3), best_at=best_at if best_at is not None else elapsed_limit)
                     rival_bests[ident] = row['best_lap']
-    return dict(classification=classification,laps=laps_by.get('player',[]),laps_by=laps_by,rival_bests=rival_bests,duration=round(duration,3),safety_cars=cars,red_flags=flags,
+    return dict(classification=classification,tyre_sets=tyre_sets,laps=laps_by.get('player',[]),laps_by=laps_by,rival_bests=rival_bests,duration=round(duration,3),safety_cars=cars,red_flags=flags,
                 events=[],contact_damage=damage,wing_replacements=wings,service_stops=services)
 
 

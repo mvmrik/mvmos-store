@@ -3,6 +3,7 @@
 A team enters two cars. Each car goes through the sessions of a weekend on its own (its own setup,
 tyres and driver) and both race together in the career league."""
 import hashlib
+import math
 import json
 import random
 import time
@@ -32,6 +33,46 @@ SETS = (('S',6),('M',4),('H',3),('I',4),('W',3))
 TYRE_SET_PRICE = 2_500
 TYRE_FEE = TYRE_SET_PRICE * sum(count for _, count in SETS)
 HOURS = (10,14,11,15,14)
+
+
+# The league qualifying is one session in three parts, as in Formula 1: when a part's time is up, every lap begun in it is
+# finished and counted for it, then the slowest cars of the part are out and keep their places on the grid.
+QUALIFY_CUTS = (900, 1800)
+
+
+def knockout_rule(cars):
+    drop = (cars - 10) // 2
+    return dict(cuts=list(QUALIFY_CUTS), drop=[drop, drop]) if drop > 0 else None
+
+
+def knockout_order(entries, ko, upto=None):
+    """`entries`: [{id, laps:[{start, at, time}]}] with the timed laps only (start and at in session seconds).
+    Returns the classification after `upto` cuts: the cars still in, by their time in the current part, then the cars
+    that are out, the later part first. Each row: id, time (its best in the part that placed it), part (1, 2, 3), out.
+    The same rule is in public/timing.js (knockoutOrder)."""
+    cuts = list(ko['cuts']); upto = len(cuts) if upto is None else upto
+    bounds = [0.] + [float(c) for c in cuts] + [float('inf')]
+    laps = {e['id']: e['laps'] for e in entries}
+    active = sorted(laps); rank = {i: n for n, i in enumerate(active)}; gone = []
+    for part in range(upto + 1):
+        lo, hi = bounds[part], bounds[part + 1]
+        best = {}
+        for i in active:
+            own = [l for l in laps[i] if lo <= l['start'] < hi]
+            if own:
+                b = min(own, key=lambda l: (l['time'], l['at']))
+                best[i] = (b['time'], b['at'])
+        order = sorted(active, key=lambda i: (i not in best, best.get(i, (0, 0)), rank[i], i))
+        rank = {i: n for n, i in enumerate(order)}
+        rows = [dict(id=i, time=best[i][0] if i in best else None, part=part + 1, out=False) for i in order]
+        if part < upto:
+            drop = ko['drop'][part]
+            for r in rows[len(rows) - drop:]: r['out'] = True
+            gone = rows[len(rows) - drop:] + gone
+            active = order[:len(order) - drop]
+        else:
+            return rows + gone
+    return gone
 
 
 def billed_lap_limit(stage, race_laps):
@@ -172,9 +213,13 @@ def public(conn,d,real=None,laps_of=None,mine=(),key=None):
     slots = [dict(**D['name_source'].public(entry), key=entry['key'], car_id=entry['car_id'],
                   number=entry['number'], pilot_id=entry['pilot_id'], name=entry['name'],
                   stage=car['stage'], phase=PHASES[car['stage']], locked_setup=bool(car['locked_setup']),
-                  times=car['times'], tyres=car['tyres'])
+                  times=car['times'], tyres=car['tyres'],
+                  # each driver's own energy and what their next session takes from it (fitter drivers use less)
+                  energy=math.floor(entry['pilot']['energy'] * 10) / 10 if entry.get('pilot') else None,
+                  energy_cost=round(D['training_rules'].driving_energy(ENERGY[car['stage']], entry['pilot']['skills']['fitness']), 1)
+                  if entry.get('pilot') and car['stage'] < len(ENERGY) else None)
              for entry in mine for car in [s['slots'][entry['key']]]]
-    league = D['career_world'].public_league(d, D['career_world'].load(conn, d['player_id']))
+    league = D['career_world'].public_league(d, D['career_world'].load(conn, d['player_id']), human_entries=mine)
     rivals = [dict(r, overall=round(sum(r['skills'].values()) / len(r['skills']), 1), pit=None) for r in s['roster']]
     track = s['calendar'][s['round'] - 1]['track'] if s['calendar'] else None
     race_laps = laps_of(track) if laps_of and track else RACE_LAPS
@@ -223,6 +268,7 @@ def prepare(conn,d,kind,setup,key,mine,set_ids=None,real=None,race_laps=None,oth
               setup=setups[key],laps=((race_laps(tid) if race_laps else RACE_LAPS) if race else session_laps(DURATIONS[stage])),duration=DURATIONS[stage],roster=s['roster'],grid=s['grid'],seed=s['seed']+s['round']*997,key=key,
               mine=[dict(**D['name_source'].public(m),key=m['key'],name=m['name'],team=m.get('team',''),car_id=m['car_id'],pilot_id=m['pilot_id']) for m in mine])
     meta['league_week']=s['league_week']
+    if stage==3:meta['knockout']=knockout_rule(len(s['roster'])+len(mine))
     meta['entries']={k:dict(tyre_set=chosen[k],tyres=s['slots'][k]['tyres'],setup=setups[k]) for k in chosen}
     return meta,None
 
@@ -250,6 +296,33 @@ def apply_tyres(conn,d,run,msg,rows):
     save(conn,d['player_id'],s)
 
 
+def tyre_return(slot):
+    """The weekend sets go back after the race: a set still at 100% is taken back at the new price, a used one at what
+    it would sell for (apex_data.resale_value), so the team pays only for the tyres it has used up."""
+    return sum(TYRE_SET_PRICE if D['_stock_quality'](t['wear'])>=100 else D['resale_value'](TYRE_SET_PRICE,t['wear']) for t in slot['tyres'])
+
+
+def apply_race_tyres(conn,d,run,result):
+    """The wear the race left on each set of the team's cars, for what the sets are worth when they go back. The browser
+    reports it; a set cannot come back better than it went in, nor have worn less in all than the distance allows."""
+    s=ensure(conn,d);cfg=run.get('race_config') or {}
+    length=(cfg.get('profile') or {}).get('length') or 3000;scale=cfg.get('wear_scale',1);rates=D['race_engine'].TYRES
+    laps={r['id']:r['laps'] for r in result['classification']}
+    for key,entry in (run.get('entries') or {}).items():
+        slot=s['slots'].get(key)
+        if not slot:continue
+        sets={t['id']:t for t in slot['tyres']}
+        used=({(entry.get('tyre_set') or {}).get('id')}|{c.get('set') for c in run.get('race_commands',[]) if (c.get('car') or 'player')==key and c.get('set')})&set(sets)
+        if not used:continue
+        claimed=(result.get('tyre_sets') or {}).get(key) or {}
+        old={i:sum(sets[i]['wear'])/4 for i in used}
+        new={i:min(1.,max(old[i],float(claimed.get(i,1.)))) for i in used}
+        floor=laps.get(key,0)*length*min(rates[sets[i]['compound']][1] for i in used)*scale*.8*.9
+        if sum(new[i]-old[i] for i in used)<floor:new={i:1. for i in used}
+        for i in used:sets[i]['wear']=[round(max(w,new[i]),4) for w in sets[i]['wear']]
+    save(conn,d['player_id'],s)
+
+
 def _grid(s,mine):
     grid=[dict(r) for r in s.get('ai_grid',[])]
     for m in mine:grid.append(dict(**D['name_source'].public(m),id=m['key'],name=m['name'],team=m.get('team',''),time=s['slots'][m['key']]['times'].get('qualifying')))
@@ -257,7 +330,16 @@ def _grid(s,mine):
     return grid
 
 
-def settle(conn,d,run,rows,dnf,cheat,energy_regen):
+def _knockout_grid(s,mine,field,ko):
+    team_of={r['id']:r.get('team','') for r in s['roster']}
+    people={r['id']:dict(id=r['id'],name=r['name'],team=team_of.get(r['id'],'')) for r in field}
+    for m in mine:people[m['key']]=dict(**D['name_source'].public(m),id=m['key'],name=m['name'],team=m.get('team',''))
+    entries=[dict(id=r['id'],laps=[l for l in r['laps'] if l.get('valid')]) for r in field]
+    entries+=[dict(id=m['key'],laps=s['slots'][m['key']].get('q_laps',[])) for m in mine]
+    return [dict(people[r['id']],time=r['time'],q=r['part'],out=r['out']) for r in knockout_order(entries,ko)]
+
+
+def settle(conn,d,run,rows,dnf,cheat,energy_regen,clock=None):
     s=ensure(conn,d);meta=run['weekend'];key=meta['key'];mine=meta['mine'];slot=s['slots'][key]
     if s['round']!=meta['round'] or slot['stage']!=meta['stage']:raise ValueError('stale weekend')
     phase=meta['phase'];out=dict(round=s['round'],phase=phase,classification=[],points=0,prize=0,key=key)
@@ -271,7 +353,22 @@ def settle(conn,d,run,rows,dnf,cheat,energy_regen):
         grid=[dict(r) for r in ai]
         for m in mine:grid.append(dict(**D['name_source'].public(m),id=m['key'],name=m['name'],team=m.get('team',''),time=s['slots'][m['key']]['times'].get(phase)))
         grid.sort(key=lambda r:(r['time'] is None,r['time'] or 999,r['id']))
-        if phase=='qualifying':s['ai_grid']=ai;s['grid']=_grid(s,mine)
+        ko=meta.get('knockout') if phase=='qualifying' else None
+        if ko:
+            # each lap is placed in the part of the qualifying where it was begun
+            # `clock`: when the lights went out and when the first lap began, both in the car's own seconds
+            try:zero=min(2.5,max(2.,float((clock or {}).get('lights'))))
+            except (TypeError,ValueError):zero=2.25
+            try:at=min(180.,max(0.,float((clock or {}).get('lap0'))))
+            except (TypeError,ValueError):at=zero
+            laps=[]
+            for r in rows:
+                start=at-zero;at+=r['time']
+                if r['valid'] and not r['out'] and not r['pit']:laps.append(dict(start=round(start,3),at=round(at-zero,3),time=r['time']))
+            slot['q_laps']=laps
+            grid=_knockout_grid(s,mine,field,ko)
+            s['ai_grid']=ai;s['grid']=grid
+        elif phase=='qualifying':s['ai_grid']=ai;s['grid']=_grid(s,mine)
         out['classification']=grid
     if phase=='race':
         classification=run['race_result']['classification']
@@ -318,6 +415,10 @@ def settle(conn,d,run,rows,dnf,cheat,energy_regen):
     return out
 
 
+# A lap that cannot count is driven about this much slower than a timed one (the player's car: EASY_* in sim.js).
+EASY_LAP=1.12
+
+
 def timing_field(meta):
     """Deterministic independent stints; the official grid uses these exact laps.
 
@@ -326,34 +427,82 @@ def timing_field(meta):
     """
     phase=meta['phase']
     if phase not in PHASES[:4]:return []
-    D=meta.get('duration') or (QUALIFY_SECONDS if phase=='qualifying' else PRACTICE_SECONDS)
+    span=meta.get('duration') or (QUALIFY_SECONDS if phase=='qualifying' else PRACTICE_SECONDS)
     rnd=random.Random(f"timing-stints-v2:{meta['seed']}:{phase}")
     out=[]
     for r in meta['roster']:
         skill=sum(r['skills'].values())/len(r['skills'])
-        # Updated from full-physics benchmarks; no blanket practice slowdown.
-        base=(66.9-.30*(skill-50)-.08*(r['car']-24)+rnd.uniform(-.35,.35))*meta.get('time_factor',1)
+        # Same scale as a human car in public/sim.js (see tracks.ai_lap); time_factor holds the circuit and the water.
+        tf=meta.get('time_factor',1)
+        base=(D['tracks'].ai_lap(skill,r['car'])+rnd.uniform(-.35,.35))*tf
         ch=r.get('character')
         if ch:base/=1+((ch['aggression']-50)*.00012-(ch['patience']-50)*.00008)*(.35+.65*r['skills']['cornering']/100)
+        vr=random.Random(f"timing-void:{meta['seed']}:{phase}:{r['id']}")  # its own stream: the timed laps stay as they were
         at=0.; laps=[]; segments=[]; compound='M'; stint=0
         def segment(kind,end,tyre):
             nonlocal at
-            if end>at:segments.append(dict(kind=kind,start=round(at,3),end=round(min(end,D),3),compound=tyre))
+            if end>at:segments.append(dict(kind=kind,start=round(at,3),end=round(min(end,span),3),compound=tyre))
             at=end
+        ko=meta.get('knockout') if phase=='qualifying' else None
+        def timed(n,last):
+            # one timed lap from `at`; False when it would end after the session (a lap begun before a cut may end after it)
+            nonlocal stint
+            tm=round(base+({'S':-.65,'M':0,'H':.85}[compound]+max(0,.4-stint*.25)+n*.12+rnd.uniform(-.3,.45))*tf,3)
+            if last and at+tm>span:return False
+            s1=round(tm*(.315+rnd.uniform(-.003,.003)),3)
+            s2=round(tm*(.392+rnd.uniform(-.003,.003)),3)
+            lap=dict(start=round(at,3),at=round(at+tm,3),time=tm,sectors=[s1,s2,round(tm-s1-s2,3)],compound=compound,valid=rnd.random()>.035)
+            if not lap['valid']:
+                gone=at+tm*vr.uniform(.15,.85);end=round(gone+(at+tm-gone)*EASY_LAP,3)
+                lap.update(at=end,time=round(end-at,3),void=round(gone,3))
+                laps.append(lap);segment('flying',gone,compound);segment('void',end,compound)
+                return True
+            laps.append(lap);segment('flying',at+tm,compound)
+            return True
+        if ko:
+            # Q1, Q2, Q3: every car has its runs in each part. Who goes out is known only while the session is played,
+            # so a car that is out simply has no more laps counted and leaves the track (public/timing.js).
+            bounds=[0.]+[float(c) for c in ko['cuts']]+[float(span)]
+            for part in range(len(bounds)-1):
+                a,b=bounds[part],bounds[part+1];last=part==len(bounds)-2
+                # after a cut the laps begun in the old part are finished first: the next runs start once those are in
+                earliest=a+rnd.uniform(3,40) if part==0 else a+base*1.3+rnd.uniform(0,45)
+                n=rnd.randint(1,2);run_len=base*1.15+n*base*1.01;between=base*1.1+60
+                runs=2 if b-earliest>2*run_len+between+base*.5 else 1
+                latest=b-(runs*run_len+(runs-1)*between-(0 if last else base*1.01))-rnd.uniform(5,40)
+                segment('pit',max(at,rnd.uniform(earliest,latest) if latest>earliest else earliest),compound)
+                for k in range(runs):
+                    if at+base*1.1>=b:break
+                    compound=rnd.choice(['S','S','M'])
+                    segment('out',at+base*rnd.uniform(1.10,1.20),compound)
+                    for i in range(n):
+                        if at>=b or not timed(i,last):break
+                    if last and span-at<base*1.1:segment('in',span,compound);break
+                    segment('in',at+base*rnd.uniform(1.06,1.14),compound)
+                    if k<runs-1:segment('pit',at+rnd.uniform(30,85),compound)
+                    stint+=1
+            out.append(dict(id=r['id'],name=r['name'],name_identity=r.get('name_identity'),laps=laps,segments=segments))
+            continue
         segment('pit',rnd.uniform(3,90),compound)
-        while at<D:
+        while at<span:
             compound=rnd.choice(['S','S','M'] if phase=='qualifying' else ['S','M','M','H'])
             segment('out',at+base*rnd.uniform(1.10,1.20),compound)
             for n in range(rnd.randint(1,2) if phase=='qualifying' else rnd.randint(2,3)):
-                tm=round(base+{'S':-.65,'M':0,'H':.85}[compound]+max(0,.4-stint*.25)+n*.12+rnd.uniform(-.3,.45),3)
-                if at+tm>D:break
+                tm=round(base+({'S':-.65,'M':0,'H':.85}[compound]+max(0,.4-stint*.25)+n*.12+rnd.uniform(-.3,.45))*tf,3)
+                if at+tm>span:break
                 s1=round(tm*(.315+rnd.uniform(-.003,.003)),3)
                 s2=round(tm*(.392+rnd.uniform(-.003,.003)),3)
                 lap=dict(start=round(at,3),at=round(at+tm,3),time=tm,sectors=[s1,s2,round(tm-s1-s2,3)],compound=compound,valid=rnd.random()>.035)
+                if not lap['valid']:
+                    # A deleted lap is not pushed to the end: the driver backs off where it was deleted and saves the tyres.
+                    gone=at+tm*vr.uniform(.15,.85);end=round(gone+(at+tm-gone)*EASY_LAP,3)
+                    lap.update(at=end,time=round(end-at,3),void=round(gone,3))
+                    laps.append(lap);segment('flying',gone,compound);segment('void',end,compound)
+                    continue
                 laps.append(lap);segment('flying',at+tm,compound)
-            if at>=D:break
-            if D-at<base*1.1:
-                segment('in',D,compound);break
+            if at>=span:break
+            if span-at<base*1.1:
+                segment('in',span,compound);break
             segment('in',at+base*rnd.uniform(1.06,1.14),compound)
             segment('pit',at+rnd.uniform(30,85),compound)  # garage/setup work, not a synchronized pit wave
             stint+=1

@@ -1,5 +1,5 @@
 {
-  "summary": "Extend mvmAI with administrator agents, an interactive terminal, app data access, personal AI connections and configurable history.",
+  "summary": "Extend mvmAI with an interactive terminal, app data access, personal AI connections and configurable history.",
   "features": [
     {
       "title": "Personal data bridge",
@@ -25,16 +25,11 @@
       "title": "Terminal next to the chat",
       "short": "Use an interactive shell in the active project folder",
       "description": "With the setting enabled, the desktop chat offers an interactive terminal starting in the active project folder, or your home folder outside a project. Run commands yourself, float the terminal over the chat, dock it on the right or bottom, or pin it to reopen with a chosen conversation. Hiding the terminal keeps its shell running; closing it ends that terminal session. It works with any AI provider and is available only on the desktop. Without a subscription the setting stays visible and locked, and its button opens the Premium dialog."
-    },
-    {
-      "title": "mvmAgent project workspaces",
-      "short": "One project conversation with a live activity map, knowledge, views and reusable tools",
-      "description": "Enable mvmAgent for administrators to create general project workspaces using the existing CLI and API models. The agent maintains a project overview, knowledge, resources, TODOs, findings and a single visible conversation, with internal tasks and execution sessions managed automatically. It can discover server directory candidates, inspect selected text resources, create forms, tables and notes, and receive the user’s exact graphical selections. Repeated work can become versioned Python tools with a shared form for the user and AI. Generated versions start as drafts; explicit activation and exact invocation reviews are required. Preview results and validated parameters are retained, and execution requires a successful preview of the same version and inputs. Saved operations run without another model request. Resource-description changes invalidate older tool approvals. Tool versions can be reactivated or archived, and obsolete views can be removed. Each workspace has a Live view and an interactive Activity map showing what the agent is doing right now: searching, reading, running commands, using tools or waiting for your decision. The project header shows the model in use and lets you change it for the whole project, and an approval level decides whether every command waits for you, only read-only commands run on their own, or everything is approved automatically. You can attach files and screenshots to a message, and delete a whole project with everything it stores. Long executions renew their internal context using persistent project records and checkpoints. This is an initial general-purpose implementation; activated code runs with the approved server account and is not a Python sandbox. An encrypted account vault, universal browser login and scheduled project monitoring are not included."
     }
   ],
   "i18n": {
     "bg": {
-      "summary": "Разширява mvmAI с административни агенти, интерактивен терминал, достъп до данни, лични AI връзки и настройки на историята.",
+      "summary": "Разширява mvmAI с интерактивен терминал, достъп до данни, лични AI връзки и настройки на историята.",
       "features": [
         {
           "title": "Връзка с личните данни",
@@ -60,16 +55,11 @@
           "title": "Терминал до чата",
           "short": "Използвайте интерактивна командна обвивка в папката на активния проект",
           "description": "Когато настройката е включена, чатът на работния плот предлага интерактивен терминал, който стартира в папката на активния проект или в домашната ви папка, когато сте извън проект. Изпълнявайте команди сами, поставете терминала като плаващ прозорец над чата, прикрепете го вдясно или долу или го закачете, за да се отваря отново с избран разговор. Скриването на терминала запазва командната му обвивка работеща; затварянето му прекратява съответната терминална сесия. Работи с всеки AI доставчик и е достъпен само на работния плот. Без абонамент настройката остава видима и заключена, а бутонът ѝ отваря диалоговия прозорец на Premium."
-        },
-        {
-          "title": "Проектни работни пространства на mvmAgent",
-          "short": "Един разговор за проекта с карта на активността в реално време, знания, изгледи и многократно използваеми инструменти",
-          "description": "Включете mvmAgent, за да могат администраторите да създават проектни работни пространства с общо предназначение чрез съществуващите модели за командния ред и API. Агентът поддържа обзор на проекта, знания, ресурси, задачи за изпълнение, констатации и един видим разговор, като вътрешните задачи и сесиите за изпълнение се управляват автоматично. Той може да открива подходящи директории на сървъра, да преглежда избрани текстови ресурси, да създава формуляри, таблици и бележки и да получава точните избори на потребителя от графичния интерфейс. Повтарящата се работа може да се превърне в Python инструменти с версии и общ формуляр за потребителя и AI. Генерираните версии започват като чернови; изискват се изрично активиране и преглед на точните извиквания. Резултатите от предварителния преглед и валидираните параметри се запазват, а изпълнението изисква успешен предварителен преглед на същата версия със същите входни данни. Запазените операции се изпълняват без нова заявка към модела. Промените в описанията на ресурсите обезсилват по-старите одобрения за инструменти. Версиите на инструментите могат да се активират повторно или да се архивират, а остарелите изгледи могат да се премахват. Всяко работно пространство има изглед „В реално време“ и интерактивна „Карта на активността“, която показва какво прави агентът в момента: търси, чете, изпълнява команди, използва инструменти или чака вашето решение. Заглавната част на проекта показва използвания модел и ви позволява да го промените за целия проект, а нивото на одобрение определя дали всяка команда да ви изчаква, дали само командите за четене да се изпълняват самостоятелно, или всичко да се одобрява автоматично. Можете да прикачвате файлове и екранни снимки към съобщение и да изтривате цял проект заедно с всичко, което съхранява. При дълги изпълнения вътрешният контекст се обновява чрез постоянни записи за проекта и контролни точки. Това е първоначална реализация с общо предназначение; активираният код се изпълнява с одобрения сървърен акаунт и не работи в изолирана Python среда. Не са включени криптирано хранилище за акаунти, универсален вход през браузър и наблюдение на проекти по график."
         }
       ]
     },
     "de": {
-      "summary": "Erweitert mvmAI um Administrator-Agenten, ein interaktives Terminal, App-Datenzugriff, persönliche KI-Verbindungen und anpassbaren Verlauf.",
+      "summary": "Erweitert mvmAI um ein interaktives Terminal, App-Datenzugriff, persönliche KI-Verbindungen und anpassbaren Verlauf.",
       "features": [
         {
           "title": "Zugriff auf persönliche App-Daten",
@@ -95,16 +85,11 @@
           "title": "Terminal neben dem Chat",
           "short": "Nutzen Sie eine interaktive Shell im aktiven Projektordner",
           "description": "Wenn die Einstellung aktiviert ist, bietet der Desktop-Chat ein interaktives Terminal, das im aktiven Projektordner startet oder außerhalb eines Projekts in Ihrem persönlichen Ordner. Führen Sie selbst Befehle aus, lassen Sie das Terminal über dem Chat schweben, docken Sie es rechts oder unten an oder heften Sie es an eine ausgewählte Unterhaltung, damit es mit dieser wieder geöffnet wird. Beim Ausblenden des Terminals läuft die Shell weiter; beim Schließen endet die betreffende Terminalsitzung. Die Funktion unterstützt jeden KI-Anbieter und ist nur auf dem Desktop verfügbar. Ohne Abonnement bleibt die Einstellung sichtbar und gesperrt, und die zugehörige Schaltfläche öffnet den Premium-Dialog."
-        },
-        {
-          "title": "mvmAgent-Projektarbeitsbereiche",
-          "short": "Eine Projektunterhaltung mit einer Live-Aktivitätskarte, Wissen, Ansichten und wiederverwendbaren Werkzeugen",
-          "description": "Aktivieren Sie mvmAgent für Administratoren, um allgemeine Projektarbeitsbereiche mit den vorhandenen CLI- und API-Modellen zu erstellen. Der Agent pflegt eine Projektübersicht, Wissen, Ressourcen, Aufgabenlisten, Erkenntnisse und eine einzige sichtbare Unterhaltung. Interne Aufgaben und Ausführungssitzungen werden automatisch verwaltet. Er kann mögliche Serververzeichnisse finden, ausgewählte Textressourcen untersuchen, Formulare, Tabellen und Notizen erstellen und die exakte Auswahl des Nutzers aus der grafischen Oberfläche empfangen. Wiederkehrende Arbeiten können in versionierte Python-Werkzeuge mit einem gemeinsamen Formular für Nutzer und KI überführt werden. Generierte Versionen beginnen als Entwürfe; eine ausdrückliche Aktivierung und die Prüfung der exakten Aufrufe sind erforderlich. Vorschauergebnisse und validierte Parameter werden aufbewahrt. Die Ausführung setzt eine erfolgreiche Vorschau mit derselben Version und denselben Eingaben voraus. Gespeicherte Vorgänge laufen ohne weitere Modellanfrage. Änderungen an Ressourcenbeschreibungen machen ältere Werkzeugfreigaben ungültig. Werkzeugversionen können reaktiviert oder archiviert und veraltete Ansichten entfernt werden. Jeder Arbeitsbereich verfügt über eine Live-Ansicht und eine interaktive Aktivitätskarte, die zeigt, was der Agent gerade tut: suchen, lesen, Befehle ausführen, Werkzeuge verwenden oder auf Ihre Entscheidung warten. Die Projektkopfzeile zeigt das verwendete Modell an und ermöglicht, es für das gesamte Projekt zu ändern. Eine Genehmigungsstufe legt fest, ob jeder Befehl auf Sie wartet, nur rein lesende Befehle selbstständig ausgeführt werden oder alles automatisch genehmigt wird. Sie können Dateien und Screenshots an Nachrichten anhängen und ein ganzes Projekt samt allen darin gespeicherten Inhalten löschen. Bei langen Ausführungen wird der interne Kontext anhand dauerhaft gespeicherter Projektaufzeichnungen und Prüfpunkte erneuert. Dies ist eine erste allgemein einsetzbare Implementierung. Aktivierter Code läuft unter dem genehmigten Serverkonto und nicht in einer Python-Sandbox. Ein verschlüsselter Kontotresor, eine universelle Browseranmeldung und eine zeitgesteuerte Projektüberwachung sind nicht enthalten."
         }
       ]
     },
     "es": {
-      "summary": "Amplía mvmAI con agentes de administración, terminal interactivo, acceso a datos, conexiones de IA personales e historial configurable.",
+      "summary": "Amplía mvmAI con terminal interactivo, acceso a datos, conexiones de IA personales e historial configurable.",
       "features": [
         {
           "title": "Conexión con datos personales",
@@ -130,16 +115,11 @@
           "title": "Terminal junto al chat",
           "short": "Usa un shell interactivo en la carpeta del proyecto activo",
           "description": "Con esta opción activada, el chat del escritorio ofrece una terminal interactiva que se inicia en la carpeta del proyecto activo o, si no estás en un proyecto, en tu carpeta personal. Ejecuta comandos por tu cuenta, haz flotar la terminal sobre el chat, acóplala a la derecha o abajo, o fíjala para que vuelva a abrirse con una conversación elegida. Al ocultar la terminal, su shell sigue ejecutándose; al cerrarla, finaliza esa sesión de terminal. Funciona con cualquier proveedor de IA y solo está disponible en el escritorio. Sin una suscripción, la opción permanece visible y bloqueada, y su botón abre el cuadro de diálogo de Premium."
-        },
-        {
-          "title": "Espacios de trabajo de proyectos de mvmAgent",
-          "short": "Una conversación por proyecto con un mapa de actividad en tiempo real, conocimientos, vistas y herramientas reutilizables",
-          "description": "Activa mvmAgent para que los administradores puedan crear espacios de trabajo de proyectos de propósito general utilizando los modelos CLI y API existentes. El agente mantiene una vista general del proyecto, conocimientos, recursos, tareas pendientes, hallazgos y una única conversación visible, con tareas internas y sesiones de ejecución gestionadas automáticamente. Puede descubrir posibles directorios en el servidor, inspeccionar recursos de texto seleccionados, crear formularios, tablas y notas, y recibir las selecciones gráficas exactas del usuario. El trabajo repetitivo puede convertirse en herramientas Python con versiones y un formulario compartido para el usuario y la IA. Las versiones generadas comienzan como borradores; se requiere una activación explícita y la revisión exacta de cada invocación. Se conservan los resultados de las vistas previas y los parámetros validados, y la ejecución requiere una vista previa correcta de la misma versión y con los mismos datos de entrada. Las operaciones guardadas se ejecutan sin otra solicitud al modelo. Los cambios en las descripciones de los recursos invalidan las aprobaciones anteriores de las herramientas. Las versiones de las herramientas se pueden reactivar o archivar, y las vistas obsoletas se pueden eliminar. Cada espacio de trabajo tiene una vista En directo y un Mapa de actividad interactivo que muestra lo que está haciendo el agente en ese momento: buscar, leer, ejecutar comandos, usar herramientas o esperar tu decisión. La cabecera del proyecto muestra el modelo en uso y permite cambiarlo para todo el proyecto, y un nivel de aprobación determina si todos los comandos esperan tu confirmación, si solo los comandos de solo lectura se ejecutan por su cuenta o si todo se aprueba automáticamente. Puedes adjuntar archivos y capturas de pantalla a un mensaje y eliminar un proyecto completo con todo lo que almacena. Las ejecuciones largas renuevan su contexto interno mediante registros persistentes del proyecto y puntos de control. Esta es una implementación inicial de propósito general; el código activado se ejecuta con la cuenta de servidor aprobada y no es un entorno aislado de Python. No se incluyen una bóveda cifrada de cuentas, un inicio de sesión universal en el navegador ni la supervisión programada de proyectos."
         }
       ]
     },
     "fr": {
-      "summary": "Ajoute à mvmAI des agents administrateurs, un terminal interactif, l’accès aux données, des connexions IA personnelles et un historique configurable.",
+      "summary": "Ajoute à mvmAI un terminal interactif, l’accès aux données, des connexions IA personnelles et un historique configurable.",
       "features": [
         {
           "title": "Passerelle vers les données personnelles",
@@ -165,16 +145,11 @@
           "title": "Terminal à côté de la discussion",
           "short": "Utilisez un shell interactif dans le dossier du projet actif",
           "description": "Lorsque le réglage est activé, la discussion de bureau propose un terminal interactif qui démarre dans le dossier du projet actif ou, en dehors d’un projet, dans votre dossier personnel. Exécutez vous-même des commandes, faites flotter le terminal au-dessus de la discussion, ancrez-le à droite ou en bas, ou épinglez-le pour qu’il se rouvre avec une conversation choisie. Masquer le terminal laisse son shell actif ; le fermer met fin à cette session de terminal. Il fonctionne avec tout fournisseur d’IA et n’est disponible que sur le bureau. Sans abonnement, le réglage reste visible et verrouillé, et son bouton ouvre la fenêtre Premium."
-        },
-        {
-          "title": "Espaces de travail de projet mvmAgent",
-          "short": "Une conversation de projet avec une carte d’activité en direct, des connaissances, des vues et des outils réutilisables",
-          "description": "Activez mvmAgent pour permettre aux administrateurs de créer des espaces de travail de projet généralistes à l’aide des modèles existants accessibles en ligne de commande et par API. L’agent tient à jour une vue d’ensemble du projet, des connaissances, des ressources, des tâches à faire, des constats et une seule conversation visible, tandis que les tâches internes et les sessions d’exécution sont gérées automatiquement. Il peut repérer des répertoires potentiels sur le serveur, examiner les ressources textuelles sélectionnées, créer des formulaires, des tableaux et des notes, et recevoir les sélections exactes effectuées par l’utilisateur dans l’interface graphique. Les opérations répétitives peuvent devenir des outils Python versionnés avec un formulaire commun à l’utilisateur et à l’IA. Les versions générées sont d’abord des brouillons ; une activation explicite et un examen des appels exacts sont requis. Les résultats des aperçus et les paramètres validés sont conservés, et l’exécution nécessite un aperçu réussi de la même version avec les mêmes entrées. Les opérations enregistrées s’exécutent sans nouvelle requête au modèle. Les modifications de description des ressources invalident les anciennes approbations d’outils. Les versions des outils peuvent être réactivées ou archivées, et les vues obsolètes peuvent être supprimées. Chaque espace de travail dispose d’une vue En direct et d’une carte d’activité interactive indiquant ce que fait l’agent à l’instant : rechercher, lire, exécuter des commandes, utiliser des outils ou attendre votre décision. L’en-tête du projet affiche le modèle utilisé et permet de le changer pour tout le projet ; un niveau d’approbation détermine si chaque commande attend votre accord, si seules les commandes en lecture seule s’exécutent de manière autonome ou si tout est approuvé automatiquement. Vous pouvez joindre des fichiers et des captures d’écran à un message, et supprimer un projet entier avec tout ce qu’il stocke. Les exécutions longues renouvellent leur contexte interne à l’aide des données persistantes du projet et de points de contrôle. Il s’agit d’une première implémentation généraliste ; le code activé s’exécute avec le compte serveur approuvé et ne constitue pas un bac à sable Python. Un coffre-fort chiffré pour les comptes, une connexion universelle par navigateur et une surveillance planifiée des projets ne sont pas inclus."
         }
       ]
     },
     "ja": {
-      "summary": "管理者エージェント、対話型ターミナル、アプリデータへのアクセス、個別の AI 接続、履歴の設定を mvmAI に追加します。",
+      "summary": "対話型ターミナル、アプリデータへのアクセス、個別の AI 接続、履歴の設定を mvmAI に追加します。",
       "features": [
         {
           "title": "個人データ連携",
@@ -200,16 +175,11 @@
           "title": "チャットの横にターミナルを表示",
           "short": "現在のプロジェクトフォルダーで対話型シェルを使用できます",
           "description": "設定を有効にすると、デスクトップのチャットで対話型ターミナルを利用できます。ターミナルは現在のプロジェクトフォルダーで起動し、プロジェクト外ではホームフォルダーで起動します。自分でコマンドを実行したり、ターミナルをチャットの上にフローティング表示したり、右側や下部にドッキングしたり、選択した会話とともに再表示されるよう固定したりできます。非表示にしてもシェルは動作を続け、閉じるとそのターミナルセッションが終了します。どのAIプロバイダーでも利用でき、デスクトップ専用です。サブスクリプションがない場合、設定は表示されたままロックされ、ボタンを押すとPremiumダイアログが開きます。"
-        },
-        {
-          "title": "mvmAgentプロジェクトワークスペース",
-          "short": "1つのプロジェクトの会話に、リアルタイムのアクティビティマップ、ナレッジ、ビュー、再利用可能なツールを集約します",
-          "description": "管理者向けにmvmAgentを有効にすると、既存のCLIとAPIモデルを使って汎用的なプロジェクトワークスペースを作成できます。エージェントは、プロジェクトの概要、ナレッジ、リソース、TODO、調査結果、画面に表示される1つの会話を管理し、内部タスクと実行セッションを自動的に管理します。サーバー上のディレクトリ候補の検出、選択したテキストリソースの調査、フォーム・テーブル・メモの作成ができ、ユーザーが画面上で選択した内容を正確に受け取れます。繰り返す作業は、ユーザーとAIで共通のフォームを使う、バージョン管理されたPythonツールに変換できます。生成されたバージョンは下書きとして作成され、有効化には明示的な操作、呼び出しには具体的な内容の確認が必要です。プレビュー結果と検証済みのパラメーターは保持され、実行には同じバージョンと入力でプレビューが成功している必要があります。保存済みの操作は、モデルへの追加リクエストなしで実行できます。リソースの説明を変更すると、それ以前のツール承認は無効になります。ツールのバージョンは再有効化やアーカイブができ、不要になったビューは削除できます。各ワークスペースにはライブビューと対話型のアクティビティマップがあり、検索、読み取り、コマンド実行、ツールの使用、ユーザーの判断待ちなど、エージェントが今行っていることを確認できます。プロジェクトのヘッダーには使用中のモデルが表示され、プロジェクト全体のモデルを変更できます。また、承認レベルで、すべてのコマンドをユーザーの承認待ちにするか、読み取り専用のコマンドだけを自動実行するか、すべてを自動承認するかを指定できます。メッセージにはファイルやスクリーンショットを添付でき、プロジェクトとその保存内容をまとめて削除することもできます。長時間の実行では、永続的なプロジェクト記録とチェックポイントを使って内部コンテキストを更新します。これは汎用機能の初期実装です。有効化したコードは承認済みのサーバーアカウントで実行され、Pythonサンドボックスではありません。暗号化されたアカウント保管庫、汎用的なブラウザーログイン、定期的なプロジェクト監視は含まれていません。"
         }
       ]
     },
     "pt-BR": {
-      "summary": "Amplia o mvmAI com agentes administrativos, terminal interativo, acesso a dados, conexões de IA pessoais e histórico configurável.",
+      "summary": "Amplia o mvmAI com terminal interativo, acesso a dados, conexões de IA pessoais e histórico configurável.",
       "features": [
         {
           "title": "Ponte de dados pessoais",
@@ -235,16 +205,11 @@
           "title": "Terminal ao lado do chat",
           "short": "Use um shell interativo na pasta do projeto ativo",
           "description": "Com a configuração ativada, o chat de desktop oferece um terminal interativo que inicia na pasta do projeto ativo ou na sua pasta pessoal quando você está fora de um projeto. Execute comandos por conta própria, deixe o terminal flutuando sobre o chat, encaixe-o à direita ou na parte inferior, ou fixe-o para reabrir com uma conversa escolhida. Ocultar o terminal mantém seu shell em execução; fechá-lo encerra essa sessão do terminal. Ele funciona com qualquer provedor de IA e está disponível apenas no desktop. Sem uma assinatura, a configuração permanece visível e bloqueada, e seu botão abre a caixa de diálogo do Premium."
-        },
-        {
-          "title": "Espaços de trabalho de projeto do mvmAgent",
-          "short": "Uma conversa de projeto com mapa de atividade em tempo real, conhecimento, visualizações e ferramentas reutilizáveis",
-          "description": "Ative o mvmAgent para que administradores criem espaços de trabalho de projetos de uso geral usando os modelos de CLI e API existentes. O agente mantém uma visão geral do projeto, conhecimento, recursos, tarefas a fazer, descobertas e uma única conversa visível, com tarefas internas e sessões de execução gerenciadas automaticamente. Ele pode descobrir possíveis diretórios no servidor, inspecionar recursos de texto selecionados, criar formulários, tabelas e notas e receber as seleções exatas feitas pelo usuário na interface gráfica. Trabalhos repetitivos podem se tornar ferramentas Python com controle de versão e um formulário compartilhado entre o usuário e a IA. As versões geradas começam como rascunhos; são necessárias ativação explícita e revisões de cada chamada exata. Os resultados das prévias e os parâmetros validados são mantidos, e a execução exige uma prévia bem-sucedida da mesma versão e com as mesmas entradas. As operações salvas são executadas sem outra solicitação ao modelo. Alterações nas descrições dos recursos invalidam aprovações anteriores de ferramentas. As versões das ferramentas podem ser reativadas ou arquivadas, e visualizações obsoletas podem ser removidas. Cada espaço de trabalho tem uma visualização Ao vivo e um Mapa de atividade interativo que mostra o que o agente está fazendo naquele momento: pesquisando, lendo, executando comandos, usando ferramentas ou aguardando sua decisão. O cabeçalho do projeto mostra o modelo em uso e permite alterá-lo para todo o projeto, e um nível de aprovação determina se cada comando aguarda sua confirmação, se apenas comandos de leitura são executados por conta própria ou se tudo é aprovado automaticamente. Você pode anexar arquivos e capturas de tela a uma mensagem e excluir um projeto inteiro com tudo o que ele armazena. Execuções longas renovam seu contexto interno usando registros persistentes do projeto e pontos de verificação. Esta é uma implementação inicial de uso geral; o código ativado é executado com a conta de servidor aprovada e não funciona em um ambiente isolado de Python. Um cofre de contas criptografado, login universal no navegador e monitoramento programado de projetos não estão incluídos."
         }
       ]
     },
     "ru": {
-      "summary": "Добавляет в mvmAI агентов администратора, интерактивный терминал, доступ к данным, личные подключения ИИ и настройки истории.",
+      "summary": "Добавляет в mvmAI интерактивный терминал, доступ к данным, личные подключения ИИ и настройки истории.",
       "features": [
         {
           "title": "Доступ к личным данным",
@@ -270,16 +235,11 @@
           "title": "Терминал рядом с чатом",
           "short": "Используйте интерактивную оболочку в папке активного проекта",
           "description": "Если настройка включена, в чате на рабочем столе доступен интерактивный терминал, который запускается в папке активного проекта, а вне проекта — в вашей домашней папке. Выполняйте команды самостоятельно, размещайте терминал поверх чата, закрепляйте справа или внизу либо привязывайте его к выбранной переписке, чтобы он открывался вместе с ней. При скрытии терминала его оболочка продолжает работать; закрытие завершает этот сеанс терминала. Он работает с любым провайдером ИИ и доступен только на рабочем столе. Без подписки настройка остаётся видимой, но заблокированной, а её кнопка открывает окно Premium."
-        },
-        {
-          "title": "Рабочие пространства проектов mvmAgent",
-          "short": "Одна переписка проекта с картой текущей активности, знаниями, представлениями и повторно используемыми инструментами",
-          "description": "Включите mvmAgent, чтобы администраторы могли создавать рабочие пространства для различных проектов с использованием существующих моделей CLI и API. Агент ведёт обзор проекта, знания, ресурсы, список дел, результаты исследований и одну видимую переписку, автоматически управляя внутренними задачами и сеансами выполнения. Он может находить подходящие каталоги на сервере, изучать выбранные текстовые ресурсы, создавать формы, таблицы и заметки и получать точные сведения о выборе пользователя в графическом интерфейсе. Повторяющиеся операции можно превращать в инструменты на Python с управлением версиями и общей формой для пользователя и ИИ. Созданные версии изначально имеют статус черновиков; требуются явная активация и проверка конкретных вызовов. Результаты предварительного просмотра и проверенные параметры сохраняются, а для выполнения необходим успешный предварительный просмотр той же версии с теми же входными данными. Сохранённые операции выполняются без нового запроса к модели. Изменения описаний ресурсов делают прежние разрешения на использование инструментов недействительными. Версии инструментов можно повторно активировать или архивировать, а устаревшие представления — удалять. В каждом рабочем пространстве есть представление «В реальном времени» и интерактивная «Карта активности», показывающая, что агент делает прямо сейчас: ищет, читает, выполняет команды, использует инструменты или ждёт вашего решения. В заголовке проекта отображается используемая модель, которую можно сменить для всего проекта, а уровень подтверждения определяет, будет ли каждая команда ждать вашего решения, будут ли самостоятельно выполняться только команды чтения или всё будет подтверждаться автоматически. К сообщению можно прикреплять файлы и снимки экрана, а проект можно удалить целиком со всеми сохранёнными данными. При длительном выполнении внутренний контекст обновляется на основе постоянных записей проекта и контрольных точек. Это начальная реализация общего назначения; активированный код выполняется от имени одобренной учётной записи сервера и не изолирован в песочнице Python. Зашифрованное хранилище учётных записей, универсальный вход через браузер и мониторинг проектов по расписанию не включены."
         }
       ]
     },
     "zh-CN": {
-      "summary": "为 mvmAI 增加管理员代理、交互式终端、应用数据访问、个人 AI 连接和可配置的历史记录。",
+      "summary": "为 mvmAI 增加交互式终端、应用数据访问、个人 AI 连接和可配置的历史记录。",
       "features": [
         {
           "title": "个人数据桥接",
@@ -305,11 +265,6 @@
           "title": "聊天旁的终端",
           "short": "在当前项目文件夹中使用交互式 Shell",
           "description": "启用设置后，桌面聊天会提供交互式终端，从当前项目文件夹启动；不在项目中时，则从主文件夹启动。你可以自行运行命令，将终端悬浮于聊天上方、停靠在右侧或底部，或将其固定到所选对话，以便随该对话重新打开。隐藏终端会让其 Shell 继续运行；关闭终端则会结束该终端会话。它适用于任何 AI 服务提供商，且仅在桌面端可用。未订阅时，该设置仍然可见但处于锁定状态，点击其按钮会打开 Premium 对话框。"
-        },
-        {
-          "title": "mvmAgent 项目工作区",
-          "short": "一个项目对话，配有实时活动图、知识、视图和可复用工具",
-          "description": "为管理员启用 mvmAgent，即可使用现有 CLI 和 API 模型创建通用项目工作区。智能体会维护项目概览、知识、资源、待办事项、发现和一个可见对话，并自动管理内部任务和执行会话。它可以发现可选的服务器目录、检查选定的文本资源、创建表单、表格和笔记，并接收用户在图形界面中做出的精确选择。重复性工作可以转化为带版本管理的 Python 工具，为用户和 AI 提供共用表单。生成的版本最初为草稿，必须明确激活，并审核每次调用的具体内容。预览结果和经过验证的参数会被保留，执行前必须使用相同版本和输入成功完成预览。已保存的操作无需再次请求模型即可运行。资源描述发生变化后，先前的工具批准会失效。工具版本可以重新激活或归档，过时的视图可以移除。每个工作区都有实时视图和交互式活动图，显示智能体当前正在执行的操作：搜索、读取、运行命令、使用工具，或等待你的决定。项目标题栏会显示当前使用的模型，并允许你为整个项目更改模型；审批级别则决定是每条命令都等待你确认、仅只读命令自动运行，还是所有操作均自动批准。你可以在消息中附加文件和截图，也可以删除整个项目及其存储的全部内容。长时间执行会使用持久化项目记录和检查点更新内部上下文。这是一个初步的通用实现；已激活的代码使用获批的服务器账户运行，并非 Python 沙箱。不包含加密账户保管库、通用浏览器登录和定时项目监控功能。"
         }
       ]
     }

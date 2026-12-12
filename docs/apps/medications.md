@@ -14,7 +14,7 @@ The pillbox groups the intakes of a day into morning, afternoon, evening and nig
 
 ## Reminders
 
-Due intakes and purchases appear as private cards in Apps Hub Community, visible only to their profile, with buttons to record or skip them. Intake cards expire after 24 hours; purchase cards stay until handled. Intake reminders can also arrive as push notifications when Apps Hub notifications are enabled.
+Due intakes and purchases appear as private cards in Apps Hub Community, visible only to their profile, with buttons to record or skip them. Intake cards expire after 24 hours; purchase cards stay until handled. Intake reminders can also arrive as push notifications when Apps Hub notifications are enabled. When a dose is recorded or skipped, in the app or from its Community card, its bell notification is marked read automatically (Core 1.38.0 or later).
 
 ## Health
 

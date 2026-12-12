@@ -54,7 +54,10 @@ export function advise(pool, cond, defs, me, modeF) {
   // fuel burnt per lap by the runs here, scaled to the standard engine mode (the engine mode multiplies the burn)
   let fw = 0, fs = 0;
   for (const x of near) if (x.r.fuelLap > 0 && x.c > 1e-6) { const k = modeF?.[x.r.setup.engine] || 1; fw += x.c; fs += x.c * x.r.fuelLap / k; }
-  return { prior, fuelLap: fw > 1e-6 ? fs / fw : null, fuelRuns: near.filter(x => x.r.fuelLap > 0).length, n, scale: 0.45 + 2.6 / (1 + n / 5), weight: 2 + Math.min(6, n / 6), laps: runs.filter(r => r.mine).reduce((a, r) => a + (r.laps || 0), 0) };
+  // the lap time expected here in this weather, so a session run by the clock can be turned into laps for the fuel
+  let lw = 0, ls = 0;
+  for (const x of near) if (x.c > 1e-6) { lw += x.c; ls += x.c * x.r.best; }
+  return { prior, fuelLap: fw > 1e-6 ? fs / fw : null, lapT: lw > 1e-6 ? ls / lw : null, fuelRuns: near.filter(x => x.r.fuelLap > 0).length, n, scale: 0.45 + 2.6 / (1 + n / 5), weight: 2 + Math.min(6, n / 6), laps: runs.filter(r => r.mine).reduce((a, r) => a + (r.laps || 0), 0) };
 }
 
 // The state of the tyres now and how long they should last, from the laps driven on them.
@@ -76,12 +79,21 @@ const PRIOR_WEIGHT = 2;
 
 // The fuel to load: what the laps ahead burn at the consumption seen on this circuit with the engine mode set now, plus a
 // reserve that is wide while there is little data and narrows with more runs and a better engineer. Nothing without a measured run.
+// A session of fixed laps gives them; a session run by the clock gives its length, and the laps are the ones started
+// before the clock runs out at the lap time expected here (the out lap included), plus the one finished after it.
+export function fuelLaps(f) {
+  if (f.laps > 0) return f.laps;
+  return f.duration > 0 && f.lapT > 0 ? Math.ceil(f.duration / f.lapT) + 1 : null;
+}
 function fuelItem(opts, defs, s) {
   const f = opts.fuel, d = defs.find(x => x.key === 'fuel');
   if (!f || !d || !(f.perLap > 0)) return null;
-  const burn = f.perLap * (f.modeF?.[s.engine] || 1), need = burn * f.laps, k = opts.scale / 3;
+  const laps = fuelLaps(f); if (!laps) return null;
+  // At least half a lap in reserve. Above it the range is how unsure the team is of the burn and of the laps: wide with
+  // few runs here or a weak engineer, a few per cent of the need with many runs and the best one.
+  const burn = f.perLap * (f.modeF?.[s.engine] || 1), need = burn * laps, unsure = Math.min(0.5, 0.12 * opts.scale);
   const snap = v => clamp(Math.ceil(v / d.step - 1e-9) * d.step, d.min, d.max);
-  const lo = snap(need + burn * 0.25 * k), hi = Math.max(lo, snap(need + burn * 1.2 * k)), mid = (lo + hi) / 2, cur = s.fuel;
+  const lo = snap(need + burn * 0.5), hi = Math.max(lo, snap(need + burn * 0.5 + need * unsure)), mid = (lo + hi) / 2, cur = s.fuel;
   return { key: 'fuel', cur, lo, hi, move: mid - cur, prior: null, inRange: cur >= lo - 1e-9 && cur <= hi + 1e-9, min: d.min, max: d.max, unit: d.unit, step: d.step, fuelOnly: true };
 }
 export function suggestions(run, rows, defs, prior, opts = {}) {

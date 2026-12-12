@@ -38,6 +38,10 @@ export function tyreHudHtml({compound,wear,temps,tempColor,remaining},t){
     return `<div class="ap-wheel-cell" title="${title}" aria-label="${title}"><small>${name}</small><span class="ap-hud-wheel" aria-hidden="true"><i>${esc(compound)}</i></span><b style="color:${level}">${shown}%</b>${temps?`<em style="color:${tempColor(temps[i])}">${Math.round(temps[i])}°</em>`:''}</div>`;
   }).join('')}</div>`;
 }
+// The "keep these tyres" choice at the box: the set on the car, drawn as in the HUD, with what is left of each tyre.
+export function keepTyresHtml({compound,wear,set},t){
+  return `<span class="ap-keep-head"><b>${esc(t('ap_pit_keep'))}</b><small>${esc(t('ap_c_'+compound))}${set?' · '+esc(set):''}</small></span>${tyreHudHtml({compound,wear,remaining:true},t)}`;
+}
 export function fastestMarker(t, time) {
   const title = time ? `${t('ap_fastest_lap')} · ${time}` : t('ap_fastest_lap');
   return `<span class="ap-fastest-marker" role="img" aria-label="${esc(title)}" title="${esc(title)}">◆</span>`;
@@ -66,6 +70,15 @@ export function prizeBreakdown(result, t, money) {
     <b>+${money(amount || 0)}</b></div>`).join('')}</div>`;
 }
 
+// What each car's driver turned into skill in the race, and what the driving earned but had no potential for.
+function raceLearning(cars, nameOf, t) {
+  const tags = (o, cls) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="${cls}">${esc(t('ap_k_' + k))} ${cls ? '' : '+'}${v.toFixed(2)}</span>`).join('');
+  return Object.entries(cars).map(([k, c]) => {
+    const got = tags(c.gains, ''), lost = tags(c.gains_lost, 'neg');
+    return `<div class="ap-race-learn"><h3>${esc(nameOf(k))} · ${esc(t('ap_learned'))}</h3>${got ? `<div class="ap-tags">${got}</div>` : `<p class="ap-hint">${esc(t('ap_learn_none'))}</p>`}${lost ? `<h4>${esc(t('ap_learn_lost'))}</h4><div class="ap-tags">${lost}</div>` : ''}</div>`;
+  }).join('');
+}
+
 export function weekendFinance(finance, t, money) {
   if (!finance) return '';
   const {income, expenses, total_income, total_expenses, net, partial} = finance;
@@ -73,6 +86,7 @@ export function weekendFinance(finance, t, money) {
     ['ap_weekend_transport', expenses.transport],
     ['ap_weekend_circuit_fee', expenses.circuit],
     ['ap_tyres', expenses.tyres],
+    ...(expenses.tyres_returned ? [['ap_tyres_returned', expenses.tyres_returned]] : []),
     ['ap_laps', expenses.laps],
   ];
   const incomeRows = [
@@ -82,36 +96,46 @@ export function weekendFinance(finance, t, money) {
     ['ap_fin_sponsor_bonus', income.sponsor_bonus],
   ].filter(([, amount]) => amount);
   const rows = items => `<div class="ap-cond">${items.map(([key, amount]) =>
-    `<div><span>${esc(t(key))}</span><b>${money(amount)}</b></div>`).join('')}</div>`;
+    `<div><span>${esc(t(key))}</span><b>${amount < 0 ? '−' + money(-amount) : money(amount)}</b></div>`).join('')}</div>`;
   return `<section class="ap-ticket-sales">
     ${partial ? `<p class="ap-hint">${esc(t('ap_weekend_earlier_payments'))}</p>` : ''}
     <h3>${esc(t('ap_fin_income'))} · ${money(total_income)}</h3>
     ${incomeRows.length ? rows(incomeRows) : ''}
     <h3>${esc(t('ap_fin_expenses'))} · ${money(total_expenses)}</h3>
     ${rows(expenseRows)}
+    ${expenses.tyres_returned ? `<p class="ap-hint">${esc(t('ap_tyres_returned_hint'))}</p>` : ''}
     ${partial ? '' : `<div class="ap-cost"><span>${esc(t('ap_weekend_net'))}</span><b>${net < 0 ? '−' : net > 0 ? '+' : ''}${money(Math.abs(net))}</b></div>`}
   </section>`;
 }
 
 export function classificationHtml(rows,t,time,personName=r=>r.name,showPoints=true){
-  return `<div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(t('ap_tab_driver'))}</th><th>${esc(t('ap_time_h'))}</th><th>${esc(t('ap_laps'))}</th>${showPoints ? `<th>${esc(t('ap_points'))}</th>` : ''}</tr>${rows.map((r,i)=>`<tr class="${isMine(r.id)?'best':''}"><td>${i+1}</td><td>${esc(personName(r))}${r.fastest?fastestMarker(t,time(r.best_lap)):''}${r.dnf?' · '+esc(t('ap_dnf_'+r.dnf,{part:t('ap_part_engine')})):''}${r.penalty?' +'+r.penalty+'s':''}</td><td>${r.time==null?'—':time(r.time)}</td><td>${r.laps??'—'}</td>${showPoints ? `<td>${r.points??'—'}</td>` : ''}</tr>`).join('')}</table></div>`;
+  return `<div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(t('ap_tab_driver'))}</th><th>${esc(t('ap_time_h'))}</th><th>${esc(t('ap_laps'))}</th>${showPoints ? `<th>${esc(t('ap_points'))}</th>` : ''}</tr>${rows.map((r,i)=>`<tr class="${isMine(r.id)?'best':''}"><td>${i+1}</td><td>${esc(personName(r))}${r.fastest?fastestMarker(t,time(r.best_lap)):''}${r.dnf?' · '+esc(t('ap_dnf_'+r.dnf,{part:t('ap_part_engine')})):''}${r.penalty?' +'+r.penalty+'s':''}${r.out&&r.q?` <small class="ap-q-out">Q${r.q}</small>`:''}</td><td>${r.time==null?'—':time(r.time)}</td><td>${r.laps??'—'}</td>${showPoints ? `<td>${r.points??'—'}</td>` : ''}</tr>`).join('')}</table></div>`;
 }
-// The first places always stay at the top and the list scrolls freely. When our own row is outside the
-// visible part it is shown again, pinned to the bottom edge with its position.
+// The first places always stay at the top and the list scrolls freely. Each of our own cars whose row is
+// outside the visible part is shown again, pinned to the bottom edge with its position; with both cars out
+// of view the two pins stand one above the other in the order of the classification.
 export function focusClassification(rows){
   if(!rows)return;
   rows.tabIndex=0;
-  let pin=rows.querySelector(':scope > .ap-order-pin');
-  const own=rows.querySelector('.ap-order-row.watched:not(.ap-order-pin)')||rows.querySelector('.ap-order-row.mine:not(.ap-order-pin)');
-  if(!own){if(pin)pin.hidden=true;return;}
-  if(!pin){pin=document.createElement('div');rows.appendChild(pin);}
-  else if(rows.lastElementChild!==pin)rows.appendChild(pin);
-  pin.dataset.car=own.dataset.car||'';pin.dataset.teamCar=own.dataset.teamCar||'';
-  pin.className=own.className+' ap-order-pin';pin.innerHTML=own.innerHTML;pin.title=own.title||'';
-  Object.assign(pin.style,{position:'sticky',top:'auto',bottom:'0',left:'0',right:'0',transform:'none'});
-  pin.style.removeProperty('--i');
-  const box=rows.getBoundingClientRect(),row=own.getBoundingClientRect();
-  pin.hidden=!rows.clientHeight||(row.top>=box.top-1&&row.bottom<=box.bottom+1);
+  const pins=[...rows.querySelectorAll(':scope > .ap-order-pin')];
+  const own=[...rows.querySelectorAll('.ap-order-row:not(.ap-order-pin)')].filter(r=>r.classList.contains('mine')||r.classList.contains('teammate')||r.classList.contains('watched'));
+  const box=rows.getBoundingClientRect();
+  const hidden=rows.clientHeight?own.filter(r=>{const b=r.getBoundingClientRect();return !(b.top>=box.top-1&&b.bottom<=box.bottom+1);}):[];
+  hidden.sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);
+  while(pins.length<hidden.length){const pin=document.createElement('div');rows.appendChild(pin);pins.push(pin);}
+  // the pins always close the list, after every row, in their own order
+  const tail=[...rows.children].slice(-pins.length);
+  if(pins.length&&tail.some((el,i)=>el!==pins[i]))pins.forEach(pin=>rows.appendChild(pin));
+  pins.forEach((pin,i)=>{
+    const src=hidden[i];
+    if(!src){pin.hidden=true;return;}
+    pin.dataset.car=src.dataset.car||'';pin.dataset.teamCar=src.dataset.teamCar||'';
+    pin.className=src.className+' ap-order-pin';pin.innerHTML=src.innerHTML;pin.title=src.title||'';
+    const above=hidden.length-1-i;
+    Object.assign(pin.style,{position:'sticky',top:'auto',bottom:above?`calc(${above} * ${src.offsetHeight}px)`:'0',left:'0',right:'0',transform:'none'});
+    pin.style.removeProperty('--i');
+    pin.hidden=false;
+  });
 }
 // The timing tower sits above the speed and tyre panels and must never overlap them: it gets
 // exactly the height that is left, on any screen, and scrolls inside when there is less.
@@ -190,7 +214,7 @@ export function phoneHud(view,t){
   const pos=row?.querySelector('b')?.textContent.trim()||'–',name=short(row?.querySelector('span')?.textContent);
   // the small classification is in race order: the leader on top, the car being watched only marked in its place
   const order=[...view.querySelectorAll('.ap-tower .ap-order-row:not(.ap-order-pin)')]
-    .filter(r=>r===row||!['pit','finished','dnf'].includes(r.dataset.trackStatus))
+    .filter(r=>r===row||!['pit','finished','dnf','knocked'].includes(r.dataset.trackStatus))
     .sort((a,b)=>Number(a.querySelector('b')?.textContent)-Number(b.querySelector('b')?.textContent));
   const lapBadge = entry => entry?.querySelector('.ap-fastest-marker:not([hidden])')?.outerHTML || '';
   const top=order[0]||row,topPos=top?.querySelector('b')?.textContent.trim()||'–',topName=short((top?.querySelector('.ap-rival-name')||top?.querySelector('span'))?.textContent);
@@ -466,9 +490,10 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
     <div class="ap-speeds"><button data-race-sound>${sound?.enabled===false?'🔇':'🔊'}</button></div></div></div>`;
   const FACT=[.92,1.10,.96,1.02];                       // a left-handed circuit works the right-hand tyres harder
   const asked=new Set();
-  const mountedSet=()=>new Set([entryOf().tyre_set.id,...race.commands.filter(c=>(c.car||'player')===watched).map(c=>c.set)]);
-  const free=()=>{const mounted=mountedSet();return (entryOf().tyres||[]).filter(x=>!mounted.has(x.id)&&!asked.has(x.id)&&Math.max(...x.wear)<.98);};
-  const wearOf=x=>x.wear.reduce((a,b)=>a+b,0)/4;
+  // Every set of the weekend can go on, also one taken off earlier in the race; only the set on the car cannot.
+  const onCar=()=>race.commands.filter(c=>(c.car||'player')===watched&&c.set).at(-1)?.set??entryOf().tyre_set.id;
+  const wearOf=x=>ownCar()?.sets?.[x.id]??x.wear.reduce((a,b)=>a+b,0)/4;
+  const free=()=>{const current=onCar();return (entryOf().tyres||[]).filter(x=>x.id!==current&&Math.max(...x.wear)<.98&&wearOf(x)<.98);};
   const q=s=>host.querySelector(s),view=M.VIEW.createView(M.THREE,q('#ap-race-3d'),track,{low:matchMedia('(pointer:coarse)').matches,venue:payload.venue,site:payload.site,kart,livery:ownCar().e.livery,compound:entryOf().tyre_set?.compound||payload.compound});
   bindTrackRecords(q('.ap-view'), {
     t, time, name: recordTrackName, trackRecords: payload.track_records, dates: recordDates,
@@ -533,11 +558,11 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
     let selected=null;
     const PART_ORDER=['frontWing','rearWing','floor','suspension','brakes','engine','gearbox','battery'];
     const used=()=>new Set(race.commands.flatMap(x=>[x.wing_unit,...Object.values(x.service||{})]).filter(Boolean));
-    const spares=part=>(payload.spares||[]).filter(u=>u.part===part&&u.wear<.98&&!used().has(u.id));
+    const spares=part=>(payload.spares||[]).filter(u=>u.part===part&&u.wear<.98&&!used().has(u.id)&&!(u.weekend_locked||[]).includes(watched));
     const spareOptions=part=>spares(part).map(u=>`<option value="${esc(u.id)}">${esc(t('ap_pit_spare',{ver:u.ver||1,left:Math.round((1-u.wear)*100)}))}</option>`).join('');
     const ov=document.createElement('div');pitDialog=ov;ov.className='ap-pitpanel';
     ov.innerHTML=`<div class="ap-pit-in" role="dialog" aria-modal="true" aria-labelledby="ap-race-plan-title"><h2 id="ap-race-plan-title">${esc(t('ap_pit_plan'))}</h2><p class="ap-pit-car">${esc(personName(c.e))}</p><p class="ap-hint">${esc(t('ap_pit_plan_hint'))}</p>
-      <h3>${esc(t('ap_tyres'))}</h3><div class="ap-setrow"><button class="ap-setchip on" data-plan-set="">${esc(t('ap_pit_keep'))}</button>${available.map(x=>`<button class="ap-setchip" data-plan-set="${esc(x.id)}"><i class="ap-tyre-badge tyre-${x.compound}">${x.compound}</i><b>${esc(x.id)}</b><small>${x.runs?Math.round((1-wearOf(x))*100)+'%':esc(t('ap_set_new'))}</small></button>`).join('')}</div>
+      <h3>${esc(t('ap_tyres'))}</h3><div class="ap-setrow"><button class="ap-setchip ap-keepchip on" data-plan-set="">${keepTyresHtml({compound:c.compound,wear:[0,1,2,3].map(()=>c.wear||0),set:c.set_id??onCar()},t)}</button>${available.map(x=>`<button class="ap-setchip" data-plan-set="${esc(x.id)}"><i class="ap-tyre-badge tyre-${x.compound}">${x.compound}</i><b>${esc(x.id)}</b><small>${x.runs||wearOf(x)>0?Math.round((1-wearOf(x))*100)+'%':esc(t('ap_set_new'))}</small></button>`).join('')}</div>
       <h3>${esc(t('ap_pit_wing'))}</h3><p class="ap-hint">${esc(t('ap_pit_wing_hint'))}</p>
       <label class="ap-service-option">${esc(t('ap_pit_wing_state',{n:Math.round((1-(c.wing||0))*100)}))} <select data-plan-wing><option value="">${esc(t('ap_pit_keep'))}</option>${spareOptions('frontWing')}</select></label>
       <label class="ap-service-option"><input type="checkbox" data-plan-service> ${esc(t('ap_pit_service'))}</label>
@@ -567,7 +592,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
       const command={t:Math.round((race.t+.1)*10)/10,compound:selected?.compound||null,set:selected?.id||null,...(quick?{wing:true,wing_unit:quick}:{}),...(Object.keys(swap).length?{service:swap}:{}),...(watched!=='player'?{car:watched}:{})};
       const ok=await sendPit(command);
       if(dead)return;
-      if(ok){race.commands.push(command);if(selected)asked.add(selected.id);closePitDialog();checkpoint(true);}
+      if(ok){race.commands.push(command);if(selected)asked.add(watched+':'+selected.id);closePitDialog();checkpoint(true);}
       else{ov.querySelector('[data-plan-error]').textContent=t('ap_no_budget');ov.querySelectorAll('button,select,input').forEach(b=>b.disabled=false);}
       pending=false;if(pitDialog)update();
     };
@@ -724,7 +749,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
         <button class="ap-btn" data-race-return>${esc(t('ap_academy'))}</button></div>`;
       q('.ap-view').appendChild(ov);ov.querySelector('[data-race-return]').onclick=()=>onGarage();return;
     }
-    ov.innerHTML=`<div class="ap-sum-in"><h2>${esc(t('ap_race_result'))} · ${esc(t('ap_round',{n:m.weekend.round}))}</h2><div class="ap-sum-top"><div class="ap-big"><small>${esc(t('ap_prize'))}</small><b>+${money(m.reward)}</b></div><div class="ap-big"><small>${esc(t('ap_points'))}</small><b>${m.weekend.points}</b></div><div class="ap-big"><small>${esc(t('ap_spent_h'))}</small><b>−${money(m.weekend.finance?.total_expenses ?? m.cost)}</b></div></div>${m.cars?`<div class="ap-sum-cars">${Object.entries(m.cars).map(([k,c])=>`<div><b>${esc(personName(payload.entries?.[k])||k)}</b><span>P${c.position}</span><small>+${money(c.reward)}</small></div>`).join('')}</div>`:''}${weekendFinance(m.weekend.finance,t,money)}${prizeBreakdown(m.weekend,t,money)}${ticketsHtml(m.tickets,t,money)}${classificationHtml(m.weekend.classification,t,time,personName)}<p class="ap-hint">${esc(t('ap_recovery_rule'))}</p><button class="ap-btn" data-race-return>${esc(t('ap_to_season'))}</button></div>`;
+    ov.innerHTML=`<div class="ap-sum-in"><h2>${esc(t('ap_race_result'))} · ${esc(t('ap_round',{n:m.weekend.round}))}</h2><div class="ap-sum-top"><div class="ap-big"><small>${esc(t('ap_prize'))}</small><b>+${money(m.reward)}</b></div><div class="ap-big"><small>${esc(t('ap_points'))}</small><b>${m.weekend.points}</b></div><div class="ap-big"><small>${esc(t('ap_spent_h'))}</small><b>−${money(m.weekend.finance?.total_expenses ?? m.cost)}</b></div></div>${m.cars?`<div class="ap-sum-cars">${Object.entries(m.cars).map(([k,c])=>`<div><b>${esc(personName(payload.entries?.[k])||k)}</b><span>P${c.position}</span><small>+${money(c.reward)}</small></div>`).join('')}</div>`:''}${m.cars?raceLearning(m.cars,k=>personName(payload.entries?.[k])||k,t):''}${weekendFinance(m.weekend.finance,t,money)}${prizeBreakdown(m.weekend,t,money)}${ticketsHtml(m.tickets,t,money)}${classificationHtml(m.weekend.classification,t,time,personName)}<p class="ap-hint">${esc(t('ap_recovery_rule'))}</p><button class="ap-btn" data-race-return>${esc(t('ap_to_season'))}</button></div>`;
     q('.ap-view').appendChild(ov);ov.querySelector('[data-race-return]').onclick=()=>onGarage();
   }};
 }

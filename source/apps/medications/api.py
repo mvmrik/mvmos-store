@@ -304,7 +304,14 @@ def _cards():
 
 
 def _finish(keys, state="cancelled"):
-    if not keys or not _cards():
+    if not keys:
+        return
+    # The bell notification for a dose shares its ref with the event id, so it
+    # is read as soon as the dose is settled, wherever that happened.
+    notification = sys.modules.get("backend.notifications")
+    if notification:
+        notification.resolve(APP, keys)
+    if not _cards():
         return
     try:
         _cards().finish(APP, keys, state)
