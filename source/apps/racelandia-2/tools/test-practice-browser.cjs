@@ -24,10 +24,10 @@ const assert=require('node:assert/strict');
    await openPractice(page);
    const meter=page.locator('[data-start-meter="practice"]');
    assert.deepEqual(await meter.evaluate(el=>({
-    belowCars:el.previousElementSibling.matches('.ap-trackcars'),
-    aboveRecord:el.nextElementSibling.matches('.ap-track-sum'),
+    aboveCars:!!(el.compareDocumentPosition(el.parentElement.querySelector('.ap-trackcars')) & Node.DOCUMENT_POSITION_FOLLOWING),
+    aboveRecord:!!(el.compareDocumentPosition(el.parentElement.querySelector('.ap-track-sum')) & Node.DOCUMENT_POSITION_FOLLOWING),
     fitsWidth:el.scrollWidth<=el.clientWidth
-   })),{belowCars:true,aboveRecord:true,fitsWidth:true},`Practice meter at ${width}px`);
+   })),{aboveCars:true,aboveRecord:true,fitsWidth:true},`Practice meter at ${width}px`);
    assert.equal(await meter.locator('[data-start-count]').textContent(),'0 / 5');
    assert.equal(await meter.locator('[data-start-slots] i').count(),5);
    assert.equal(await meter.locator('.filling').count(),1);
@@ -49,7 +49,7 @@ const assert=require('node:assert/strict');
    assert.equal(await kart.locator('.available').count(),5);
    await page.close();
   }
-  const page=await browser.newPage({viewport:{width:1360,height:900}}),errors=[];let documents=0;
+  const page=await browser.newPage({viewport:{width:390,height:900}}),errors=[];let documents=0;
   page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.isNavigationRequest()&&r.frame()===page.mainFrame())documents++});
   await openPractice(page);
   assert.equal(await page.locator('#ap-laps').count(),0);
@@ -63,6 +63,10 @@ const assert=require('node:assert/strict');
   await page.waitForFunction(()=>window.messages?.some(m=>m.type==='ap_go'));
   const start=await page.evaluate(()=>window.messages.find(m=>m.type==='ap_go'));
   assert.ok(start.other);assert.equal(start.laps,8);
+  assert.equal(start.ers_version,3);
+  const ers=page.locator('#h-ers .ap-ers-reading');
+  await ers.waitFor();
+  assert.match(await ers.textContent(),/\d+%/);
   const fixture=await(await page.request.get(new URL('/test/fixture', page.url()).href)).json();
   assert.equal(fixture.practice.starts,4);
   assert.equal(documents,1);assert.deepEqual(errors,[]);

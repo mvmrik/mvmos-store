@@ -89,12 +89,13 @@ function fuelItem(opts, defs, s) {
   const f = opts.fuel, d = defs.find(x => x.key === 'fuel');
   if (!f || !d || !(f.perLap > 0)) return null;
   const laps = fuelLaps(f); if (!laps) return null;
-  // At least half a lap in reserve. Above it the range is how unsure the team is of the burn and of the laps: wide with
-  // few runs here or a weak engineer, a few per cent of the need with many runs and the best one.
-  const burn = f.perLap * (f.modeF?.[s.engine] || 1), need = burn * laps, unsure = Math.min(0.5, 0.12 * opts.scale);
+  // The range is how unsure the team is of the burn: wide with few runs here or a weak engineer, a few per cent with many
+  // runs and the best one. Its low end may fall a little short; its high end always covers the laps, with a fixed margin
+  // and a lap in reserve on top of that uncertainty.
+  const burn = f.perLap * (f.modeF?.[s.engine] || 1), need = burn * laps, unsure = clamp(0.1 * opts.scale, 0.03, 0.35);
   const snap = v => clamp(Math.ceil(v / d.step - 1e-9) * d.step, d.min, d.max);
-  const lo = snap(need + burn * 0.5), hi = Math.max(lo, snap(need + burn * 0.5 + need * unsure)), mid = (lo + hi) / 2, cur = s.fuel;
-  return { key: 'fuel', cur, lo, hi, move: mid - cur, prior: null, inRange: cur >= lo - 1e-9 && cur <= hi + 1e-9, min: d.min, max: d.max, unit: d.unit, step: d.step, fuelOnly: true };
+  const lo = snap(need * (1 - unsure)), hi = Math.max(lo, snap(need * (1 + 0.03 + unsure) + burn)), mid = (lo + hi) / 2, cur = s.fuel;
+  return { key: 'fuel', cur, lo, hi, laps, move: mid - cur, prior: null, inRange: cur >= lo - 1e-9 && cur <= hi + 1e-9, min: d.min, max: d.max, unit: d.unit, step: d.step, fuelOnly: true };
 }
 export function suggestions(run, rows, defs, prior, opts = {}) {
   const scale = (opts.scale || 1) * (opts.narrow || 1), priorWeight = opts.weight || PRIOR_WEIGHT;

@@ -51,6 +51,11 @@ const mp=read('mp.js'),paint=mp.slice(mp.indexOf('  function mateRows()'),mp.ind
   const rows=page.locator(kind==='race'?'[data-race-order]':'#h-order');assert.equal(await rows.locator(':scope > .ap-order-row:not(.ap-order-pin)').count(),20);assert(await page.locator('.ap-tower').isVisible());
   if(mobile&&kind==='race'){await page.locator('[data-race-gapmode]').click();assert(await page.locator('.ap-tower').isVisible(),'gap toggle closed classification');await page.evaluate(()=>window.draw());}
   await rows.evaluate(el=>{el.scrollTop=el.scrollHeight});
+  // at the end of the list the last place shows whole above our pinned rows, never under them
+  if(kind==='race')await page.evaluate(()=>{const r=window.controller.race;r.by_id.player.p=1750;r.by_id.player2.p=1650;});
+  for(let k=0;k<3;k++)await page.evaluate(()=>{window.draw();const el=document.querySelector('[data-race-order],.ap-session-order');if(el){el.scrollTop=el.scrollHeight;el.dispatchEvent(new Event('scroll'));}});
+  const lastClear=await rows.evaluate(el=>{const list=[...el.querySelectorAll(':scope > .ap-order-row:not(.ap-order-pin)')],last=list.reduce((a,r)=>r.getBoundingClientRect().bottom>a.getBoundingClientRect().bottom?r:a,list[0]),lb=last.getBoundingClientRect(),box=el.getBoundingClientRect(),pins=[...el.querySelectorAll(':scope > .ap-order-pin:not([hidden])')].map(p=>p.getBoundingClientRect().top);return {ok:lb.bottom<=Math.min(box.bottom,...pins)+1,pins:pins.length};});
+  if(kind==='race'&&width<=640)assert(lastClear.pins>0,'no pinned rows to test');assert(lastClear.ok,'last row hidden under the pinned rows '+JSON.stringify(lastClear));
   assert(await rows.evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollTop>0),'full field cannot scroll');
   await rows.locator(':scope > .ap-order-row:not(.ap-order-pin)').last().scrollIntoViewIfNeeded();assert(await page.locator('.ap-tower').isVisible());
   if(process.env.WEEKEND_SCREENSHOTS)await page.screenshot({path:path.join(process.env.WEEKEND_SCREENSHOTS,kind+'-'+width+'.png')});

@@ -458,6 +458,8 @@ export class Run {
     this.mods = o.mods || null;
     this.P = prep(o.setup, o.compound, this.hp, this.mods);
     this.race = !!o.race;
+    this.conserveLaps = o.ersVersion === 3 && !this.race;
+    this.ersV2 = o.ersVersion === 2 || o.ersVersion === 3;
     this.startEnergy=clamp(Number(o.energy??100),0,100);
     this.energyCost=Math.max(0,Number(o.energyCost)||0);
     this.lockedSetup = !!o.lockedSetup;
@@ -493,6 +495,7 @@ export class Run {
     this.penalty = 0; this.lapPen = 0; this.lapPenalised = false; this.lapPitted = false; this.finishT = 0;
     this.serviceEnd = 0;
     this.caution = 0; this.crashes = 0; this.spins = 0; this.sub = null; this.spinT = 0;
+    this.deepOffTrack = false; this.slideT = 0; this.lastContact = -Infinity;
     this.metrics = { us: 0, os: 0, usN: 0, lockF: 0, lockR: 0, spin: 0, bottom: 0, cold: 0, hot: 0, maxT: 0, minT: 999 };
     const T = this.T, c0 = condAt(this.forecast, this.startHour);
     // state: start standing 120 m before the line, on the racing line
@@ -515,6 +518,14 @@ export class Run {
     this.fuel = Math.min(CAR.fuelMax, this.P.fuel0);
     this.ersMax = CAR.ersMax * this.P.ersK; this.pErs = CAR.pErs * this.P.ersPK;
     this.ers = this.ersMax; this.ersDep = 0; this.ersHarv = 0;
+    if (this.ersV2) {
+      this.ersCraft = (this.drv.corner + this.drv.reflex + this.drv.compo) / 3;
+      this.ersFrames = [];
+      this.ersKW = 0;
+      this.ersState = 'idle';
+      this.ersPreparing = true;
+      this._fitSessionErs(.66);
+    }
     this.ax = 0; this.ay = 0;
     this.dfF = 0; this.dfR = 0;
     this.hF = this.P.rideF; this.hR = this.P.rideR;
@@ -531,6 +542,7 @@ export class Run {
     {
       const starts = T.line.corners.map(c => c[0]).filter(a => a < T.N);
       this.attackIdx = starts.length ? Math.max(T.N / 2 + 1, Math.max(...starts) - 10) : T.N - Math.round(300 / T.ds);
+      if (this.conserveLaps) this.attackIdx = Math.min(this.attackIdx, T.N - Math.round(200 / T.ds));
     }
     this.sectorT = [0, 0, 0]; this.sectorMark = 0;
     this.prevS = this.sOf(i);
@@ -744,7 +756,8 @@ export class Run {
       const lim = mmu * (G * 0.55 + kk * vv * vv * 0.60) * 0.92;
       const use = Math.min(1, ay / Math.max(mmu * (G + kk * vv * vv), 1));
       const trac = lim * Math.sqrt(1 - use * use);
-      const pw = ((P.pIce + this.pErs * 0.8) / Math.max(vv, 12)) / m;
+      const electric = this.ersV2 ? this._plannedErsPower(vv) : this.pErs * .8;
+      const pw = ((P.pIce + electric) / Math.max(vv, 12)) / m;
       return Math.min(trac, pw) - cd * vv * vv - 0.015 * G;
     };
     for (let pass = 0; pass < 2; pass++) {
@@ -789,6 +802,17 @@ export class Run {
   _cla0() { return this._claNow || 4.6; }
   _cda0() { return this._cdaNow || 1.1; }
   _vEq(rho, m) {
+    if (this.ersV2) {
+      let low = 0, high = this.P.vmax;
+      for (let i = 0; i < 10; i++) {
+        const speed = (low + high) / 2;
+        const drag = .5 * rho * this._cda0() * speed ** 2 + .015 * m * G;
+        const power = (this.P.pIce + this._plannedErsPower(speed)) * this._driveTransmission(speed);
+        if (power > drag * speed) low = speed;
+        else high = speed;
+      }
+      return low;
+    }
     let v = 80;
     for (let i = 0; i < 20; i++) {
       const drag = 0.5 * rho * this._cda0() * v * v + 0.015 * m * G;
@@ -948,12 +972,60 @@ export class Run {
     return [thr, brk, del, openStraight ? 1 : thr];
   }
 
-  _fDrive(V, thr, steady = false) {
+  _ersPower(V, throttle) {
+    if (this.ersV2) {
+      if (V <= 19 || throttle <= 0 || this.pitState || this.brk > .10 || !this.pErs
+        || this.state !== 'going' || this.sub && this.sub !== 'error') return 0;
+      const charging = this._ersCharging();
+      const T = this.T, distance = charging ? 170 : 115;
+      const ahead = this.prof[(this.idx + Math.max(1, Math.round(distance / T.ds))) % T.N];
+      const brakingSoon = ahead < V - (charging ? 1 : 3.5);
+      const canClip = !this.conserveLaps || !charging || this.easy;
+      if (canClip && V > 48 && throttle >= .78 && brakingSoon && this.ers < this.ersMax * (charging ? .98 : .34)) {
+        return -Math.max(0, Math.min(this.pErs * (.57 + .25 * this.ersCraft),
+          (this.ersMax - this.ers) / this.dt, (this._ersHarvestLimit() - this.ersHarv) / this.dt));
+      }
+      if (charging || this.lapKind !== 'push' || brakingSoon) return 0;
+      return Math.min(this._plannedErsPower(V), this.ers / this.dt);
+    }
+    if (V <= 18 || throttle <= .95 || this.pitState || this.brk > .1
+      || (this.lapKind !== 'push' && this.lapKind !== 'race')) return 0;
+    return Math.max(0, Math.min(this.pErs, this.ers / this.dt, (CAR.ersDepLap - this.ersDep) / this.dt));
+  }
+
+  _plannedErsPower(speed) {
+    if (this._ersCharging() || this.ers <= 0 || this.pitState) return 0;
+    const curve = Math.max(0, 7100 - 20 * speed * 3.6) * 1000;
+    return Math.min(this.pErs * (.72 + .28 * this.ersCraft), curve);
+  }
+
+  _fitSessionErs(chargeFraction) {
+    // Match race.js and race_engine.py. Wear reduces even a top-spec unit.
+    const wear = clamp(+this.hp?.battery || 0, 0, 1);
+    const capacity = Math.max(.3, 1 + 1.6 * ((this.mods?.ersK ?? 1) - 1));
+    const power = Math.max(.3, 1 + 1.6 * ((this.mods?.ersPK ?? 1) - 1));
+    this.ersMax = Math.min(4e6, 2.8e6 * capacity) * (1 - .5 * wear);
+    this.pErs = Math.min(350e3, 220e3 * power) * (1 - .3 * wear);
+    this.ers = this.ersMax * chargeFraction;
+  }
+
+  _ersCharging() {
+    return this.ersPreparing || this.conserveLaps && this.lapKind !== 'push';
+  }
+
+  _ersHarvestLimit() {
+    return this._ersCharging() ? 9e6 : 6.5e6;
+  }
+
+  _driveTransmission(V) {
+    const long = Math.max(0, this.setup.gearing) / 5;
+    return (1 - 0.12 * long * clamp(1 - V / (0.8 * this.P.vmax), 0, 1)) * this.P.gearK;
+  }
+
+  _fDrive(V, thr, steady = false, electricPower = this._ersPower(V, thr)) {
     const P = this.P;
     if(this.fuel<=0)return 0;
-    const pw = P.pIce + (this.ers > 0 && thr > 0.95 && V > 18 && this.ersDep < CAR.ersDepLap ? this.pErs : 0);
-    const long = Math.max(0, this.setup.gearing) / 5;
-    const engine = Math.min(pw * (1 - 0.12 * long * clamp(1 - V / (0.8 * P.vmax), 0, 1)) * P.gearK / Math.max(V, 6), 27000);
+    const engine = Math.min((P.pIce + electricPower) * this._driveTransmission(V) / Math.max(V, 6), 27000);
     // Map pedal travel to the usable drive torque. Apply the traction ceiling
     // before pedal travel, and cut torque during a shift without lifting the
     // driver's foot. The inverse used by _control is now the same mapping.
@@ -1063,6 +1135,12 @@ export class Run {
     }
     const an0 = Math.abs(nC);
     const outside = an0 - 0.9 > T.half && !(inPit && nC < 0 && an0 < T.half + 11.5);
+    if (!outside || this.pitState) this.deepOffTrack = false;
+    else if (!this.deepOffTrack && this.sub !== 'wreck' && this.state === 'going' &&
+      an0 > T.half + Math.min(T.runoff * .75, Math.max(3, T.runoff * .25))) {
+      this.deepOffTrack = true;
+      this.events.push({ t: this.t, type: 'offtrack', lap: this.lap, i: this.idx });
+    }
     if (outside && this.state === 'going' && (this.race || this.lap >= 1)) {
       this.lapValid = false;
       if (this.race) { if (!this.lapPenalised) { this.lapPenalised = true; this.lapPen += 5; this.penalty += 5; this.events.push({ t: this.t, type: 'limits', lap: this.lap, i: this.idx }); } }
@@ -1109,7 +1187,8 @@ export class Run {
     const rearL = rearBudget(2), rearR = rearBudget(3);
     const grip = Math.max(.05 * (D[2] + D[3]), 2 * Math.min(rearL, rearR) * (1 - dLock) + (rearL + rearR) * dLock);
     this.driveGrip = this.driveGrip == null ? grip : lerp(this.driveGrip, grip, Math.min(1, dt / .12));
-    const fd = this._fDrive(V, thr);
+    const electricPower = this._ersPower(V, thr);
+    const fd = this._fDrive(V, thr, false, electricPower);
     dem[0] = -fb0 * dir; dem[1] = -fb0 * dir;
     dem[2] = fd * .5 - (fr0 + eb * .5) * dir; dem[3] = fd * .5 - (fr0 + eb * .5) * dir;
     for (let i = 0; i < 4; i++) FX[i] = dem[i];
@@ -1192,6 +1271,11 @@ export class Run {
     if (this.endAt && this.t >= this.endAt) { const reason=this.dnf; this.dnf=null; this.endAt=0; this._tow(); this.tow.reason=reason; }
     // a car that has turned sideways is spinning; it ends up stopped, then rejoins
     const beta = Math.abs(Math.atan2(this.v, Math.max(Math.abs(this.u), 1)));
+    if ((!this.sub || this.sub === 'error') && !this.pitState && this.state === 'going' && V > 12 && beta > .45) {
+      // Wait for a sustained slide before marking it for the camera.
+      if (this.slideT < .25 && this.slideT + dt >= .25) this.events.push({ t: this.t, type: 'slide', lap: this.lap, i: this.idx });
+      this.slideT += dt;
+    } else this.slideT = 0;
     if (!this.sub && this.state === 'going' && V > 6 && (beta > 1.15 || this.u < -3)) {
       this.spinT += dt;
       if (this.spinT > 0.25) { this.sub = 'spun'; this.spins++; this.events.push({ t: this.t, type: 'spin', lap: this.lap, i: this.idx }); this.q.length = 0; this.cmd = [0, 0.7, 0];
@@ -1234,23 +1318,45 @@ export class Run {
     for (let i = 0; i < 4; i++) this.wear[i] = Math.min(1, this.wear[i] + .75 * wearSum / 4 + .25 * wearStep[i]);
     this.lapAcc.n++;
     if (this.state === 'going') {
-      // Fuel and electrical energy follow delivered power, not pedal travel:
-      // full pedal on a traction-limited wet road is not full engine power.
+      // The engine and the motor share the power delivered through the gearbox.
+      // A traction limit or a shift reduces both contributions.
       const power = fd * Math.max(V, 6);
-      const boost = thr > .95 && V > 18 && this.ers > 0 && this.ersDep < CAR.ersDepLap
-        ? Math.min(this.pErs, Math.max(0, power - P.pIce)) : 0;
+      const boost = power * electricPower / (P.pIce + electricPower);
       const pw = clamp((power - boost) / Math.max(P.pIce, 1), 0, 1);
       this.fuel = Math.max(0, this.fuel - CAR.fuelFlow * pw * P.fuelK * dt * (this.pIceRatio || 1));
       if(this.fuel<=0 && !this.fuelEmpty && this.sub!=='service'){
         this.fuelEmpty=true;this.lapValid=false;this.sub='dead';this.q.length=0;this.cmd=[0,.25,0];
         this.events.push({t:this.t,type:'fuel',lap:this.lap});
       }
-      // ERS: harvest on the brakes, deploy flat out
-      if (brk > 0.1 && this.ersHarv < CAR.ersHarvLap && V > 25) {
-        const hp = Math.min(this.pErs, brk * 200e3) * dt;
-        this.ers = Math.min(this.ersMax, this.ers + hp); this.ersHarv += hp;
+      if (this.ersV2) {
+        this.ersKW = 0; this.ersState = 'idle';
+        const transmission = this._driveTransmission(V);
+        const braking = brk > .10 && V > 20 && !this.pitState;
+        if (braking || boost < 0) {
+          const inputPower = braking
+            ? Math.min(this.pErs, brk * V * 7400 * (.64 + .36 * this.ersCraft))
+            : -boost / transmission;
+          const recovered = Math.max(0, Math.min(inputPower * dt, this.ersMax - this.ers,
+            this._ersHarvestLimit() - this.ersHarv));
+          this.ers += recovered; this.ersHarv += recovered;
+          if (recovered > 0) {
+            this.ersKW = -recovered / dt / 1000;
+            this.ersState = braking ? 'brake' : 'clip';
+          }
+        } else if (boost > 0) {
+          const used = Math.min(this.ers, boost * dt / transmission);
+          this.ers -= used; this.ersDep += used;
+          this.ersKW = used / dt / 1000; this.ersState = 'power';
+        }
+      } else if (brk > 0.1 && V > 25 && !this.pitState) {
+        const recovered = Math.min(this.pErs * dt, brk * 200e3 * dt,
+          this.ersMax - this.ers, CAR.ersHarvLap - this.ersHarv);
+        this.ers += recovered;
+        this.ersHarv += recovered;
       } else if (boost > 0) {
-        this.ers = Math.max(0, this.ers - boost * dt); this.ersDep += boost * dt;
+        const used = Math.min(this.ers, CAR.ersDepLap - this.ersDep, boost * dt / this._driveTransmission(V));
+        this.ers -= used;
+        this.ersDep += used;
       }
     }
     // ── driving-feel statistics for the driver's report
@@ -1319,10 +1425,11 @@ export class Run {
       for (let k = 0; k < 4; k++) { mean += this.Tt[k] / 4; wear += this.wear[k] / 4; maxT = Math.max(maxT, this.Tt[k]); }
       this.laps.push({
         n: this.lap, time, t0: this.lapStart, sectors: this.sectorT.slice(),
-        valid: this.lapValid && (this.race || this.lap >= 1) && !this.lapPitted && !this.lapPen && !this.lapOut, pen: this.lapPen, pit: this.lapPitted, compound: this.compoundNow,
+        valid: this.lapValid && (this.race || this.lap >= 1) && !this.lapPitted && !this.lapPen && !this.lapOut && this.lapKind !== 'charge', pen: this.lapPen, pit: this.lapPitted, compound: this.compoundNow,
         out: !this.race && (this.lap === 0 || this.lapOut), tyreT: Array.from(this.Tt), wear: Array.from(this.wear),
         fuel: this.fuel, from: this.lapStartFrame, to: this.frames.length / this.FRAME,
         topSpeed: this.lapTop || 0, m: this._lapMetrics(), slip: this.errored || this.mistakeAt >= 0, water: this.condNow?.water || 0,
+        ...(this.ersV2 ? {ersSpent: this.ersDep / 1e6, ersRecovered: this.ersHarv / 1e6} : {}),
       });
       this._learn();
     }
@@ -1335,6 +1442,15 @@ export class Run {
     if (this.lapOut && this.lap > 0) this.events.push({ t, type: 'outlap', lap: this.lap });
     this.lapStartFrame = this.frames.length / this.FRAME;
     this.ersDep = 0; this.ersHarv = 0;
+    if (this.ersV2) {
+      const threshold = this.ersPreparing ? .63 : .31;
+      const timeForAnother = this.sessionDuration
+        ? this.t + (this.laps.at(-1)?.time || this.T.len / 35) * 1.15 < this.lightsOut + this.sessionDuration
+        : this.lap < this.pushLaps;
+      this.ersPreparing = this.lapOut || (!this.conserveLaps || timeForAnother)
+        && this.ers / this.ersMax < threshold - .12 * this.ersCraft;
+      if (this.conserveLaps && this.ersPreparing && !this.lapOut) this.events.push({ t, type: 'charge-lap', lap: this.lap });
+    }
     this.cornerDev.fill(0);
     if (this.lap > this.pushLaps || this.sessionDuration && t >= this.lightsOut + this.sessionDuration) { this.state = 'done'; this.finishT = t; this.done = true; return; }
     this._newLapPlan(this.lap);
@@ -1379,13 +1495,15 @@ export class Run {
       if (armed && this.armLap !== this.lap) { this.armLap = this.lap; this.armAt = this.t; }
       else if (!armed && !this.pitState && this.armLap === this.lap) this.armLap = null;
     }
-    const kind = armed || this.lapPitted ? 'in' : this.lapOut ? 'out' : !this.lapValid && this.lap >= 1 ? 'void' : 'push';
+    const kind = armed || this.lapPitted ? 'in' : this.lapOut ? 'out'
+      : this.conserveLaps && this.ersPreparing ? 'charge' : !this.lapValid && this.lap >= 1 ? 'void' : 'push';
     if (kind !== this.lapKind) { this.lapKind = kind; this.events.push({ t: this.t, type: 'lapkind', lap: this.lap, kind }); }
-    // From the last corner the out lap and a deleted lap are pushed again, when there is another lap to drive.
+    // Build speed for the next timed lap once there is enough charge.
     if (this.sub) return;   // a spin or a recovery is handled first; the gentle pace follows once the car drives again
     const more = this.sessionDuration ? this.t < this.lightsOut + this.sessionDuration : this.lap < this.pushLaps;
-    const late = more && this.idx >= this.attackIdx;
-    const easy = kind === 'in' || (kind === 'out' || kind === 'void') && !late;
+    const nextPush = kind !== 'charge' || this.ers >= this.ersMax * (.63 - .12 * this.ersCraft);
+    const late = more && nextPush && this.idx >= this.attackIdx;
+    const easy = kind === 'in' || kind !== 'push' && !late;
     if (easy !== this.easy) { this.easy = easy; if (!noProfile) this._profile(this.condNow); }
   }
 
@@ -1400,7 +1518,7 @@ export class Run {
   }
   // Whether the lap being driven was begun before `at` (absolute time) and can still be timed.
   timedLapBefore(at) {
-    return !this.done && !this.race && this.lap >= 1 && this.lapStart < at && this.lapValid && !this.lapOut && !this.lapPitted && !this.lapPen;
+    return !this.done && !this.race && this.lap >= 1 && this.lapStart < at && this.lapValid && !this.lapOut && !this.lapPitted && !this.lapPen && this.lapKind !== 'charge';
   }
 
   // Work at the box: new tyres, wings, brake bias and so on. Returns how long
@@ -1442,6 +1560,10 @@ export class Run {
     dur += (tyres ? 2.0 : 0) + wings * 1.6 + bars * 0.8 + added/2;
     this.setup = s;
     this.P = prep(s, this.compoundNow, this.hp, this.mods);
+    if (this.ersV2 && ch.swap?.battery) {
+      if (this.failed === 'battery') this.failed = null;
+      this._fitSessionErs(.55);
+    }
     if (this.failed === 'brakes') this.P.brakeK = Math.min(this.P.brakeK, 0.3);
     if (this.failed === 'suspension') this.P.suspK *= 0.86;
     if (this.failed === 'battery') this.pErs = 0;
@@ -1622,6 +1744,8 @@ export class Run {
       this.condNow.water, this.dfF + this.dfR, this.sub === 'towed' ? 3 : this.sub === 'service' ? 2 : this.pitState ? 1 : 0, this.sectorMark,
       this.wear[0], this.wear[1], this.wear[2], this.wear[3]
     );
+    if (this.ersV2) this.ersFrames.push(this.state === 'going' && !this.pitState ? this.ersKW : 0,
+      this.state === 'going' && !this.pitState ? this.ersState : 'idle', this.ersDep / 1e6, this.ersHarv / 1e6);
   }
 
   // run until `ms` of wall clock are used or the run is finished
@@ -1724,6 +1848,14 @@ export class RunGroup {
     let bx = b.u * cb - b.v * sb, by = b.u * sb + b.v * cb;
     const closing = (bx - ax) * nx + (by - ay) * ny;
     if (closing < 0) {
+      if (closing <= -3) {
+        const t = Math.max(a.t, b.t);
+        for (const r of [a, b]) {
+          if (t - r.lastContact < 2) continue;
+          r.lastContact = t;
+          r.events.push({ t, type: 'contact', lap: r.lap, i: r.idx });
+        }
+      }
       const impulse = -closing / 2;
       ax -= impulse * nx; ay -= impulse * ny; bx += impulse * nx; by += impulse * ny;
       a.u = ax * ca + ay * sa; a.v = -ax * sa + ay * ca;

@@ -191,7 +191,7 @@ class Game:
         comp = msg.get("compound")
         if not run:return
         if run['kind']=='d5_race':
-            ok=not msg.get('fuel') and data.race_pit_command(pid,run['session'],msg.get('at'),comp,msg.get('set'),msg.get('wing',False),str(msg.get('car') or 'player'),msg.get('wing_unit'),msg.get('service'),msg.get('pass',False))
+            ok=not msg.get('fuel') and data.race_pit_command(pid,run['session'],msg.get('at'),comp,msg.get('set'),msg.get('wing',False),str(msg.get('car') or 'player'),msg.get('wing_unit'),msg.get('service'),msg.get('pass',False),msg.get('cancel',False))
         else:ok=data.charge_session_pit(pid,run['session'],comp,msg.get('fuel',0),msg.get('set'),msg.get('swap'),msg.get('car'))
         await self.ctx.send(pid, {"type": "ap_pit_ok", "ok": bool(ok), "compound": comp, "budget": data.get_driver(pid)["budget"], **(ok if isinstance(ok, dict) else {})})
 

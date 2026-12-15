@@ -81,7 +81,8 @@ def stars(profile, now):
     return round(min(5, max(1, 1 + worth(profile, now) / 25)), 1)
 
 
-def person(rnd, now):
+def person(rnd, now, name=None):
+    """A candidate; `name` skips the name service for offers that only need the numbers (the computer's)."""
     level = rnd.uniform(18, 70)
     ceiling = min(99.0, max(level, level + rnd.uniform(0, 45)))
     # an experienced specialist is old and has little left; a young one has a long career and a ceiling to reach
@@ -92,7 +93,7 @@ def person(rnd, now):
     if age > 45:
         level = min(99.0, level + (age - 45) * 1.2)
         ceiling = max(level, ceiling - (age - 45))
-    return dict(**D['name_source'].person(rnd), age=age, age_at=now, retire=retire, level=round(level, 1),
+    return dict(**(D['name_source'].person(rnd) if name is None else {'name': name}), age=age, age_at=now, retire=retire, level=round(level, 1),
                 potential=round(ceiling, 1), energy=100, energy_ts=now, trainings=0)
 
 

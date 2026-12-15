@@ -12,6 +12,8 @@ const choose=sets=>sets.find(t=>t.compound==='M'&&Math.max(...t.wear)<.8)||sets.
 const report=r=>({duration:r.finishT?r.finishT-r.lightsOut:r.t-r.lightsOut,laps:r.laps.map(l=>({time:l.time,valid:l.valid,out:l.out,sectors:l.sectors,pen:l.pen,pit:l.pit,invalidated:r.events.some(e=>e.lap===l.n&&['limits','crash','recovering','recovery','fuel'].includes(e.type))})),dnf:r.dnf,impact:r.impact,failed:r.failed,spins:r.spins,bottoming:r.bottomT,race_time:r.raceTime(),pits:r.pits.map(p=>({compound:p.compound,tyres:p.tyres})),final_setup:r.setup,damage_parts:r.partDamage,swap_log:r.swaps,tyre_log:r.tyreLogNow()});
 async function drive(payload){
  if(payload.race_config){
+  assert.equal(payload.race_config.ers_version, 2);
+  assert.ok(Number.isFinite(payload.race_config.ers_lines?.detection));
   const commands=[],asked=new Set(),race=new R.Race(payload.race_config);
   while(!race.done&&race.t<payload.race_config.max_time+race.extra+1){
    for(const c of race.cars.filter(c=>c.e.mine))if(c.laps>=Math.floor(payload.laps*.45)&&!asked.has(c.e.id)&&!c.dnf){
@@ -30,7 +32,7 @@ async function drive(payload){
  }
  const track=S.buildTrack(catalog[payload.track]);
  const entries=[payload,...(payload.other?[{...payload,...payload.other}]:[])];
- const runs=entries.map(m=>new S.Run({track,setup:m.setup,skills:m.skills,forecast:payload.forecast,startHour:payload.hour_frac??payload.hour,laps:payload.laps,compound:m.compound,seed:m.seed,mods:m.mods,character:m.character,tyreSet:m.tyre_set,energy:m.start_energy,energyCost:payload.energy,duration:payload.duration,parts:m.parts,fail:m.fail,crash:m.crash,lazy:true}));
+ const runs=entries.map(m=>new S.Run({track,setup:m.setup,skills:m.skills,forecast:payload.forecast,startHour:payload.hour_frac??payload.hour,laps:payload.laps,compound:m.compound,seed:m.seed,mods:m.mods,character:m.character,tyreSet:m.tyre_set,energy:m.start_energy,energyCost:payload.energy,duration:payload.duration,parts:m.parts,fail:m.fail,crash:m.crash,lazy:true,ersVersion:payload.ers_version}));
  const group=new S.RunGroup(runs);while(runs.some(r=>!r.done)&&runs[0].t<Math.max(2400,(payload.duration||0)+600)){for(const r of runs){if(r.waiting==='decide')r.resolve();if(r.waiting==='service')r.service({fuel:30})}group.step();}
  assert.ok(runs.every(r=>r.done),'Practice/qualifying failed to complete');
  return {...report(runs[0]),...(runs[1]?{other:report(runs[1])}:{})};

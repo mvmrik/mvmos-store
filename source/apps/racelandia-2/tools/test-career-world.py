@@ -143,11 +143,14 @@ with tempfile.TemporaryDirectory() as tmp:
         bot.update(home=True, fans=2000, balance=1_000_000)
         for field in ('seats', 'kart_starts', 'kart_stamp', 'practice_starts', 'practice_stamp'):
             bot.pop(field, None)
-        bot['cars'] = [dict(level=20, engine=0, wear=0) for _ in range(2)]
+        d.bot_manager.ensure(bot_world, '1', bot, bot_world['started'])
+        bot['cars'] = [d.bot_manager._new_car() for _ in range(2)]
         senior = market._senior(c, h, bot_world, '1')
         bot['juniors'] = [deepcopy(senior[0])]
         day = next(day for day in range(1, 100) if market.rng(bot_world, 'home practice', '1', day).random() < .8)
         now = bot_world['started'] + day * market.DAY
+        for pilot in senior:
+            pilot.update(energy=100, energy_ts=now)
         conditions = dict(air=20, rain=0, water=0)
         forecast = d.forecast
         c.execute('SAVEPOINT bot_sessions')
@@ -158,12 +161,14 @@ with tempfile.TemporaryDirectory() as tmp:
                 "SELECT details FROM career_activity WHERE player_id=? AND at=? AND kind IN ('kart','training') ORDER BY id",
                 (h['player_id'], now),
             )]
-            assert len(sales) == 2 and all(row['tickets']['spectators'] > 0 for row in sales)
+            assert len(sales) == 2 and all(row['tickets']['spectators'] > 0 for row in sales), (sales, bot['balance'], [p.get('energy') for p in senior], bot.get('practice_starts'))
             assert sales[1]['laps'] == economy.PRACTICE_LAPS
             assert bot['practice_starts'] == bot['kart_starts'] == d.kart.LIMIT - 1
-            assert all(car['wear'] > 0 and car['practice_tyres']['M'] > 0 for car in bot['cars'])
+            assert all(min(car['parts'].values()) > 0 and car['practice_tyres']['M'] > 0 for car in bot['cars'])
+            assert all(p['energy'] < 100 for p in senior)
             assert sum(bot['seats'].values()) == 100
             assert bot['balance'] == (1_000_000 - d.tracks.seats_cost(bot['seats']) - 2 * d.TYRE_COST['M']
+                                      - 2 * d.LAP_COST * (economy.PRACTICE_LAPS + 1)
                                       + sum(row['tickets']['income'] for row in sales))
             bot.update(practice_starts=0, practice_stamp=now, kart_starts=0, kart_stamp=now)
             deadline = now + d.kart.REFILL
@@ -175,7 +180,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 "SELECT details FROM career_activity WHERE player_id=? AND at=? AND kind IN ('kart','training') ORDER BY id",
                 (h['player_id'], deadline),
             )]
-            assert len(wet) == 2 and all(row['tickets']['income'] == 0 for row in wet)
+            assert len(wet) == 2 and all(row['tickets']['income'] == 0 for row in wet), (wet, bot['balance'], [p.get('energy') for p in senior], bot.get('practice_starts'), now, deadline)
             assert all(car['practice_tyres']['W'] > 0 for car in bot['cars'])
         finally:
             d.forecast = forecast
@@ -210,6 +215,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 origin = economy.COUNTRY_CENTRES[bot['country']]
                 distance = d.tracks.distance_km(origin, (h['own']['lat'], h['own']['lon']))
                 expected -= d.tracks.travel_cost('race', distance) + d.tracks.ENTRY_FEE
+                timed = weekend['lap_expenses'][owner] // d.LAP_COST + sum(row['laps'] for row in entries)
+                expected += min(2 * d.season.TYRE_FEE, d.bot_manager.tyre_return(
+                    preview['teams'][owner], timed, d.tracks.RACE_MIN_KM * 1000 / weekend['laps']))
+                sponsor = deepcopy(preview['teams'][owner])
+                at = market._event_at(preview, preview['event'] - 1) or 0
+                expected += sum(d.bot_manager.race_result(sponsor, dict(row, position=i + 1), at)
+                                for i, row in enumerate(rows) if row['owner'] == owner)
                 balance = preview['teams'][owner]['balance']
                 c.execute('SAVEPOINT bot_entry_fee')
                 try:
@@ -387,11 +399,16 @@ with tempfile.TemporaryDirectory() as tmp:
     third_lap = result['laps_by'][pilot][2]
     third_lap['time'] = round(third_lap['time'] - 1.5, 3)
     third_lap['sectors'][2] = round(third_lap['sectors'][2] - 1.5, 3)
-    result['classification'][0]['time'] = round(result['classification'][0]['time'] - 1.5, 3)
-    result['duration'] = round(result['duration'] - 1.5, 3)
+    # The finish can be recorded up to a simulation step after crossing the line.
+    elapsed_laps = sum(lap['time'] for lap in result['laps_by'][pilot])
+    result['classification'][0]['time'] = result['duration'] = round(elapsed_laps + .08, 3)
     invalid = deepcopy(result)
     invalid['laps_by'][pilot][2]['time'] -= 1
     assert d.finish_kart('kart', payload['session'], invalid, 'bg') == (None, 'session')
+    for gap in (-.02, .12):
+        invalid = deepcopy(result)
+        invalid['classification'][0]['time'] = round(elapsed_laps + gap, 3)
+        assert d.finish_kart('kart', payload['session'], invalid, 'bg') == (None, 'session')
     output,error=d.finish_kart('kart',payload['session'],result,'bg')
     assert not error, error
     assert output['classification'][0]['time'] == result['classification'][0]['time']

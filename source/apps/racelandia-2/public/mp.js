@@ -574,6 +574,8 @@
   }
   const isHost = () => { try { return mp.isHost(); } catch (_) { return true; } };
   const canChange = () => !multi || isHost();
+  // parc fermé before the race: the starting fuel of the weekend's circuit may still be set (nothing is refuelled at the box)
+  const raceFuelOpen = () => !!G.division?.locked_setup && G.division.phase === 'race' && !G.career?.active_session && curTrack === roundTrack(G.division);
   const sessLaps = () => multi ? cfg.laps : G.practice?.laps ?? 8;
   // the cars of a practice: the ticked ones, in the order of the team; the setup each goes out with on this circuit
   const defaultSetup = () => Object.fromEntries(G.defs.map(x => [x.key, x.def]));
@@ -1478,11 +1480,14 @@
     const host = $('#ap-setup');
     const official = setupFrom === 'division';
     const t = tinfo(), c = cond(cfg.hour), S = setup(), locked=!!G.division?.locked_setup;
+    // parc fermé before the race: the starting fuel is the only setting that may still change
+    const fuelFree = locked && raceFuelOpen();
+    const off = k => locked && !(fuelFree && k === 'fuel');
     const rec = recShown(c);
     const groups = GROUPS.map(gr => {
       const items = G.defs.filter(d => d.group === gr).map(d => `<div class="ap-set" data-k="${d.key}">
           <div class="ap-set-h"><label>${esc(_t('ap_s_' + d.key))}</label><output>${fmtSet(d, S[d.key])}</output></div>
-          <div class="ap-step"><button type="button" class="ap-nudge" data-nudge="-1" ${locked?'disabled':''} aria-label="−">−</button><div class="ap-range"><i class="ap-advice" hidden></i><input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${S[d.key]}" data-k="${d.key}" ${locked?'disabled':''}></div><button type="button" class="ap-nudge" data-nudge="1" ${locked?'disabled':''} aria-label="+">+</button></div>
+          <div class="ap-step"><button type="button" class="ap-nudge" data-nudge="-1" ${off(d.key)?'disabled':''} aria-label="−">−</button><div class="ap-range"><i class="ap-advice" hidden></i><input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${S[d.key]}" data-k="${d.key}" ${off(d.key)?'disabled':''}></div><button type="button" class="ap-nudge" data-nudge="1" ${off(d.key)?'disabled':''} aria-label="+">+</button></div>
           <div class="ap-hint">${esc(_t('ap_h_' + d.key))}</div></div>`).join('');
       return `<div class="ap-grp"><h3 class="ap-group-title">${menuArt(({aero:'frontWing',chassis:'suspension',tyres:'tyre-M',drive:'engine'})[gr])}${esc(_t('ap_g_' + gr))}</h3>${items}</div>`;
     }).join('');
@@ -1496,7 +1501,7 @@
       render(host, `${pageHeading('ap_setup', 'setup', official ? 'ap_weekend_setup_hint' : 'ap_setup_track_hint')}<div class="ap-garage ap-garage-one">
         <div class="ap-col ap-setups">
           <div class="ap-bar"><div><button class="ap-btn ap-sm ap-ghost" id="ap-back">◂ ${esc(_t('ap_back'))}</button> <b class="ap-title2">${esc(trackName(t.id))} · ${esc(personName(pilot,_t('ap_no_assigned_driver')))} · ${esc(carName(car))}</b></div><button class="ap-btn ap-sm ap-ghost" id="ap-reset" ${locked?'disabled':''}>${esc(_t('ap_reset'))}</button></div>
-          ${locked ? `<div class="ap-hint">${esc(_t('ap_parc_ferme'))}</div>` : ''}
+          ${locked ? `<div class="ap-hint">${esc(_t(fuelFree ? 'ap_parc_ferme_fuel' : 'ap_parc_ferme'))}</div>` : ''}
           <div class="ap-hint" data-advice-basis></div>
           ${official ? '' : '<div class="ap-card" id="ap-cartyres"></div>'}
           <div class="ap-setup-groups">${groups}</div>
@@ -1558,14 +1563,20 @@
     // The fuel follows the laps chosen for this session (the outlap counts), at the consumption seen here before. A league
     // session runs by the clock instead (30 minutes of practice, 45 of qualifying): the laps that fit in it at the lap time
     // expected here. Nothing is refuelled at the box, so this is all the car has.
+    // The race runs its own number of laps, whatever the laps chosen for a test session.
     const duration = setupFrom === 'division' ? G.division?.durations?.[G.division.stage] : null;
-    const fuel = duration ? { perLap: adv.fuelLap, duration, lapT: adv.lapT, modeF: simMod.MODE_F } : { perLap: adv.fuelLap, laps: sessLaps() + 1, modeF: simMod.MODE_F };
+    const raceLaps = setupFrom === 'division' && G.division?.phase === 'race' ? G.division.race_laps : 0;
+    const fuel = duration ? { perLap: adv.fuelLap, duration, lapT: adv.lapT, modeF: simMod.MODE_F } : { perLap: adv.fuelLap, laps: raceLaps || sessLaps() + 1, modeF: simMod.MODE_F };
     const items = Object.fromEntries(anaMod.suggestions({ setup: setup(), P: { comp: { Topt: 0 } } }, [], G.defs, adv.prior, { scale: adv.scale, weight: adv.weight, fuel, narrow: FX ? FX.rangeFactor(lvl('engineer')) : 1, floor: FX ? FX.rangeFloor(lvl('engineer')) : 1.2 }).items.map(it => [it.key, it]));
     const basis = host.querySelector('[data-advice-basis]');
     if (basis) basis.textContent = _t(adv.laps ? 'ap_advice_basis' : 'ap_advice_none', { n: adv.laps });
     host.querySelectorAll('.ap-set[data-k]').forEach(row => {
       const it = items[row.dataset.k], bar = row.querySelector('.ap-advice'); let tag = row.querySelector('.ap-advice-tag');
-      if (it) tag?.remove();
+      if (it && it.key === 'fuel') {
+        // the team's fuel range in words: the laps it covers, the least that may do and the most that surely does
+        if (!tag) { tag = document.createElement('small'); tag.className = 'ap-advice-tag'; row.querySelector('.ap-step').after(tag); }
+        tag.textContent = _t('ap_fuel_range', { n: it.laps, lo: litres(it.lo), hi: litres(it.hi) });
+      } else if (it) tag?.remove();
       row.querySelector('.ap-range').classList.toggle('has-advice', !!it);
       if (!it) {
         bar.hidden = true;
@@ -1937,21 +1948,25 @@
   }
   // The strategist's range of laps until a number (the real figure is somewhere inside it)
   const lapsSpan = (v, err) => (err < .02 ? String(Math.floor(v)) : Math.max(1, Math.floor(v * (1 - err))) + '–' + Math.max(1, Math.ceil(v * (1 + err))));
-  function tyreNotesHtml(s) {
+  // the race distance is public: shown in every session, with or without a strategist
+  const raceLapsHtml = s => (s.race_laps ? `<p class="ap-race-laps">🏁 <b>${esc(_t('ap_race_laps_line', { n: s.race_laps }))}</b></p>` : '');
+  // What one car's sessions showed about its tyres, and that car's race plan: each car wears its own sets.
+  function tyreNotesHtml(s, slot) {
     const err = FX ? FX.tyreErr(lvl('strategist')) : null;
     if (err == null) return '';
-    const n = s.tyre_notes || {}, have = G.compounds.filter(c => n[c] && n[c].laps >= 2);
+    const n = slot.tyre_notes || {}, have = G.compounds.filter(c => n[c] && n[c].laps >= 2), tag = s.round + (slot.key || '');
     const rows = have.map(c => {
-      const per = n[c].wear / n[c].laps, to = FX.lapsToCliff(n[c], CLIFF, err, 'tn' + s.round + c);
+      const per = n[c].wear / n[c].laps, to = FX.lapsToCliff(n[c], CLIFF, err, 'tn' + tag + c);
       return `<div><i class="ap-dot" style="background:${ICON[c]}"></i><b>${esc(_t('ap_c_' + c))}</b><span>${(per * 100).toFixed(1)}% ${esc(_t('ap_per_lap'))}</span><span>≈ ${esc(err < .02 ? String(to.mid) : to.lo + '–' + to.hi)} ${esc(_t('ap_laps_to_cliff'))}</span><small>${esc(_t('ap_notes_from', { n: n[c].laps }))}</small></div>`;
     }).join('');
     let plan = '';
-    if (s.phase === 'race') {
-      const stints = FX.strategyPlan(n, s.race_laps, CLIFF, err);
-      plan = stints ? `<h3>${esc(_t('ap_strategy'))}</h3><div class="ap-strategy">${stints.map(x => `<span><i class="ap-dot" style="background:${ICON[x.compound]}"></i>${esc(x.compound)}${x.laps}</span>`).join('')}</div><p class="ap-hint">${esc(_t('ap_strategy_hint', { n: s.race_laps, e: Math.round(err * 100) }))}</p>`
-        : `<h3>${esc(_t('ap_strategy'))}</h3><p class="ap-hint">${esc(_t('ap_strategy_need'))}</p>`;
+    if (s.race_laps) {
+      const dry = have.some(c => c === 'S' || c === 'M' || c === 'H');
+      const stints = dry ? FX.strategyPlan(n, s.race_laps, CLIFF, err) : null;
+      plan = stints ? `<div class="ap-strategy">${stints.map(x => `<span><i class="ap-dot" style="background:${ICON[x.compound]}"></i>${esc(x.compound)}${x.laps}</span>`).join('')}</div><p class="ap-hint">${esc(_t('ap_strategy_hint', { n: s.race_laps, e: Math.round(err * 100) }))}</p>`
+        : `<p class="ap-hint">${esc(_t(dry ? 'ap_strategy_none' : 'ap_strategy_need', { n: s.race_laps }))}</p>`;
     }
-    return (rows ? `<h3>${esc(_t('ap_tyre_notes'))}</h3><div class="ap-tyre-notes">${rows}</div>` : '') + plan;
+    return (rows ? `<h4>${esc(_t('ap_tyre_notes'))}</h4><div class="ap-tyre-notes">${rows}</div>` : '') + `<h4>${esc(_t('ap_strategy'))}</h4>` + plan;
   }
   // compact: the used sets and only one new set of each compound (the chosen one when it is new), as new sets are all alike
   function tyreSetsHtml(s, selected, attr, rec, compact, held = {}, locked = false) {
@@ -2074,12 +2089,11 @@
         break;
       case 'setup':
         content = `<div class="ap-card"><h2>${esc(_t('ap_team_cars'))}</h2>
-          <p class="ap-hint">${esc(_t(s.locked_setup ? 'ap_parc_ferme' : 'ap_weekend_setup_hint'))}</p>
+          <p class="ap-hint">${esc(_t(s.locked_setup ? (s.phase === 'race' ? 'ap_parc_ferme_fuel' : 'ap_parc_ferme') : 'ap_weekend_setup_hint'))}</p>
           <div class="ap-teamcars">${teamCars}</div></div>
-          <div class="ap-card"><h2>${esc(_t('ap_tyre_sets'))}</h2><p class="ap-hint">${esc(_t('ap_tyre_sets_hint'))}</p>
+          <div class="ap-card"><h2>${esc(_t('ap_tyre_sets'))}</h2><p class="ap-hint">${esc(_t('ap_tyre_sets_hint'))}</p>${raceLapsHtml(s)}
             ${s.slots.map(slot => `<div data-tyre-car="${esc(slot.car_id)}"><h3>${esc(personName(slot, _t('ap_car_number', { n: slot.number })))}</h3>
-              ${tyreSetsHtml(slot, weekendSets.get(slot.car_id), 'data-wset', undefined, false, {}, locked)}</div>`).join('')}
-            ${tyreNotesHtml(s)}</div>`;
+              ${tyreSetsHtml(slot, weekendSets.get(slot.car_id), 'data-wset', undefined, false, {}, locked)}${tyreNotesHtml(s, slot)}</div>`).join('')}</div>`;
         break;
       case 'standings':
         content = `
@@ -2532,10 +2546,10 @@ ${league.divisions.map(div=>`<div class="ap-card">
       go('track');const host=$('#ap-track');render(host, `<div class="ap-load">${esc(_t('ap_preparing'))}</div>`);
       try{
         const M=await loadMods();track=useTrack(msg.track);if(!track)throw new Error('track');
-        divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist'))},t:_t,money,time:lapStr,personName,recordDates,recordTrackName:trackName(msg.track),RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,enabled:sndOn,changed:value=>{sndOn=value;}},
+        divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist')),tyre_notes:kart?{}:Object.fromEntries((G.division?.slots||[]).map(x=>[x.key,x.tyre_notes||{}])),tyre_cliff:CLIFF},t:_t,money,time:lapStr,personName,recordDates,recordTrackName:trackName(msg.track),RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,enabled:sndOn,changed:value=>{sndOn=value;}},
           confirmRetire:()=>confirmGame(_t('ap_pit_retire_confirm')),
           sendRetire:async command=>(await api('/race/retire',{session:msg.session, ...command})).ok,
-          sendPit:command=>new Promise(resolve=>{pitAck=resolve;send({type:'ap_pit',compound:command.compound,set:command.set,at:command.t,wing:command.wing===true,wing_unit:command.wing_unit,service:command.service,pass:command.pass===true,car:command.car||'player'});}),
+          sendPit:command=>new Promise(resolve=>{pitAck=resolve;send({type:'ap_pit',compound:command.compound,set:command.set,at:command.t,wing:command.wing===true,wing_unit:command.wing_unit,service:command.service,pass:command.pass===true,cancel:command.cancel===true,car:command.car||'player'});}),
           saveProgress:kart?null:value=>send({type:'ap_progress',session:msg.session,progress:{t:value,pbt:value,armed:false,inputs:[]}}),
           onFinish:async report=>{
             if(!kart){send({type:'ap_result',session:msg.session,...report});return;}
@@ -2574,7 +2588,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
     track = useTrack(msg.track);
     if (!track) { render(host, `<div class="ap-empty">${esc(_t('ap_error'))}</div>`); pending = null; busy = false; return; }
     const mk = m => new SIM.Run({ track, setup: m.setup, skills: m.skills, forecast: msg.forecast, startHour: msg.hour_frac ?? msg.hour, laps: msg.laps, compound: m.compound,
-      seed: m.seed, mods: m.mods || null, character:m.character, tyreSet: m.tyre_set || null, energy:m.start_energy??100, energyCost:msg.energy??0, race: false, lockedSetup:!!msg.locked_setup, duration: msg.duration, parts: m.parts, fail: m.fail, crash: m.crash, lazy: true });
+      seed: m.seed, mods: m.mods || null, character:m.character, tyreSet: m.tyre_set || null, energy:m.start_energy??100, energyCost:msg.energy??0, race: false, lockedSetup:!!msg.locked_setup, duration: msg.duration, parts: m.parts, fail: m.fail, crash: m.crash, lazy: true, ersVersion: msg.ers_version });
     const mates = [{ key: msg.key || (msg.other?.key === 'player' ? 'player2' : 'player'), name: msg.driver?.name || G.driver.name, msg, saved: msg.progress && msg.progress.inputs ? msg.progress : null }];
     if (msg.other) mates.push({ key: msg.other.key, name: msg.other.name, msg: { ...msg, ...msg.other, sectors: msg.kind === 'practice' ? msg.sectors : { ...msg.sectors, personal: [null, null, null] } }, saved: msg.progress?.cars?.[msg.other.key] || null });
     const bar = host.querySelector('.ap-bar2 i');
@@ -2644,12 +2658,14 @@ ${league.divisions.map(div=>`<div class="ap-card">
       name: personName(car),
       best: car.run.laps.reduce((best, lap) => lap.valid && !lap.out && !lap.pit && !lap.pen &&
         lap.t0 + lap.time <= pb.t + 1e-6 ? Math.min(best ?? Infinity, lap.time) : best, null),
+      last: (lap => lap && { time: lap.time, valid: lap.valid && !lap.pit && !lap.pen })(car.run.laps.findLast(lap => !lap.out && lap.t0 + lap.time <= pb.t + 1e-6)),
     }));
     const elapsed = pb.t - pb.lightsOut;
     for (const rival of koField() || []) {
       const best = rival.laps.reduce((time, lap) => lap.valid && lap.at <= elapsed + 1e-6
         ? Math.min(time ?? Infinity, lap.time) : time, null);
-      entries.push({ id: rival.id, name: personName(rival), best });
+      const last = rival.laps.filter(lap => lap.at <= elapsed + 1e-6).reduce((x, lap) => !x || lap.at > x.at ? lap : x, null);
+      entries.push({ id: rival.id, name: personName(rival), best, last: last && { time: last.time, valid: last.valid !== false } });
     }
     if (multi && pb.msg.track !== 'own') {
       for (const row of board) {
@@ -2856,6 +2872,26 @@ ${league.divisions.map(div=>`<div class="ap-card">
   }
   const markCars = () => root.querySelectorAll('[data-car]').forEach(b => b.classList.toggle('on', +b.dataset.car === carIdx));
 
+  const PRACTICE_INCIDENTS = new Set(['offtrack', 'slide', 'spin', 'contact', 'crash']);
+  function followPracticeIncident(previousTime) {
+    if (cars.length !== 2 || pb.msg.kind !== 'practice' || pb.sent) return false;
+    if (!pb.incident) {
+      const car = 1 - carIdx;
+      const event = cars[car].run.events.find(e =>
+        e.t > previousTime && e.t <= pb.t && PRACTICE_INCIDENTS.has(e.type));
+      if (!event) return false;
+      pb.incident = { car, time: event.t };
+    }
+    // Keep the moment visible even when playback jumps ahead or a pit dialog is open.
+    const { car, time } = pb.incident;
+    pb.t = time;
+    if (pitModal) return false;
+    pb.incident = null;
+    if (pb.skip) { pb.skip = false; markSpeed(); }
+    switchCar(car);
+    return true;
+  }
+
   // ── playback ──
   let saveAt = 0, savedInputs = 0;
   // the server keeps how far the session got and what was decided, for a reload
@@ -2870,6 +2906,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
   }
   function tick(dt) {
     if (!run) return;
+    const previousTime = pb.t;
     feedSim();
     saveProgress();
     const runs = allRuns(), going = r => !r.done && r.waiting !== 'service', live = runs.filter(r => !r.done);
@@ -2897,8 +2934,9 @@ ${league.divisions.map(div=>`<div class="ap-card">
     // out of the qualifying while standing at the box: the car's session is over, the box closes
     if (pitModal && run.knocked) { $('#ap-pitpanel')?.remove(); pitModal = false; pb.playing = true; paintBox(); }
     if (pb.skip && runs.every(r => r.done)) { pb.t = Math.max(...runs.map(availOf)); pb.skip = false; markSpeed(); }
+    const followingIncident = followPracticeIncident(previousTime);
     // the car that stands at its box is shown, and the player may work on it
-    const served = runs.find(r => r.waiting === 'service' && pb.t >= availOf(r) - 0.05);
+    const served = !followingIncident && runs.find(r => r.waiting === 'service' && pb.t >= availOf(r) - 0.05);
     if (served && !pitModal) { if (served !== run) switchCar(runs.indexOf(served)); }
     const S = view.sample(pb.t);
     if (served && !pitModal && served === run) openPit();
@@ -3038,10 +3076,10 @@ ${league.divisions.map(div=>`<div class="ap-card">
     view.setCompound(compound);
     const fr = S.fr || 0, F = run.frames, tC = mods.SIM.COMPOUNDS[compound].Topt;
     const temps = [F[fr + 12], F[fr + 13], F[fr + 14], F[fr + 15]];
+    const completed = run.laps.filter(l => l.t0 + l.time <= S.t + 1e-6);
     {
       const tempCol = t => { const d = (t - tC) / 22; return d < -1 ? '#4da3ff' : d < -0.4 ? '#7fd6ff' : d < 0.6 ? '#4fd18b' : d < 1.2 ? '#f2c230' : '#ff5a4d'; };
       const wears = [F[fr + 32], F[fr + 33], F[fr + 34], F[fr + 35]];
-      const completed = run.laps.filter(l => l.t0 + l.time <= S.t + 1e-6);
       const tyreStop = run.pits.findLast(p => p.tyres && p.t <= S.t)?.t ?? -Infinity;
       const n = completed.length;
       if (hud._n !== n || hud._tyreStop !== tyreStop) {
@@ -3054,7 +3092,18 @@ ${league.divisions.map(div=>`<div class="ap-card">
       $('#h-tyres').innerHTML = mods.DIVISION.tyreHudHtml({compound,wear:wears,temps,tempColor:tempCol,remaining:true},_t)
         +(left==null?'':`<div class="ap-wheel-footer"><span>${esc(_t('ap_rt_left',{n:left}))}</span></div>`);
     }
-    $('#h-fuel').textContent = (F[fr + 17] / FUEL_KG_PER_L).toFixed(1) + ' L'; $('#h-ers').textContent = Math.round(F[fr + 18] * 100) + '%';;
+    $('#h-fuel').textContent = (F[fr + 17] / FUEL_KG_PER_L).toFixed(1) + ' L';
+    const ers = $('#h-ers'), charge = Math.round(F[fr + 18] * 100);
+    if (run.ersFrames && mods.DIVISION.ersHudHtml) {
+      const sample = Math.floor(fr / run.FRAME) * 4;
+      const power = run.ersFrames[sample], state = run.ersFrames[sample + 1];
+      const last = completed.at(-1);
+      const total = last?.ersSpent == null ? null : [last.ersSpent, last.ersRecovered];
+      const html = mods.DIVISION.ersHudHtml(charge, state, power, total, _t);
+      if (ers._html !== html) { ers.innerHTML = html; ers._html = html; }
+    } else {
+      ers.textContent = charge + '%';
+    }
     const nowMs0 = performance.now();
     const hr = (pb.msg.hour_frac ?? pb.msg.hour) + S.t / 3600;
     const cn = mods.SIM.condAt(pb.msg.forecast, hr);
@@ -3076,6 +3125,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
     $('#h-lap').textContent = (race ? '🏁 ' : '') + label + (S.pit === 1 || S.pit === 2 ? ' · 🅿' : '');
     // A lap that cannot count is not timed: the out lap, a deleted lap, the lap into the box, the garage.
     const ownStatus = race ? 'flying' : trackStatusAt(run, S.t);
+    if (ownStatus === 'charge') $('#h-lap').textContent += ' · ' + _t('ap_status_charge');
     $('#h-time').textContent = lp >= 0 && !untimed(ownStatus) ? lapStr(Math.max(0, S.t - start)) : '–:––.–––';
     const both = bothTiming(S.t, lp), timing = both.mine; mateTiming = both.mate;
     const practice = isPracticeSession(pb.msg), solo = soloSession(pb.msg);
@@ -3085,7 +3135,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
       koField(), S.t, pb.lightsOut, timing.bestLapData, mateTiming?.bestLapData
     ) : null;
     Object.assign(secColors,timing.colors);
-    if ((lp >= 1 || race && lp >= 0) && timing.invalid) $('#h-lap').textContent += ' · ' + _t('ap_lap_deleted');
+    if ((lp >= 1 || race && lp >= 0) && timing.invalid && ownStatus !== 'charge') $('#h-lap').textContent += ' · ' + _t('ap_lap_deleted');
     const deltaText = d => d == null ? '—' : (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d).toFixed(3);
     const cumStr = x => x == null ? '—' : x >= 60 ? lapStr(x) : x.toFixed(3);
     const splitsOf = (cells, result) => mods.TIMING.lapSplits(
@@ -3155,7 +3205,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
     if (r.frames[a + 30] === 2 || r.frames[a + 30] === 3) return 'pit';
     if (r.race) return 'flying';
     const e = r.events.findLast(x => x.type === 'lapkind' && x.t <= t + 1e-6);
-    return ({ push: 'flying', out: 'out', in: 'in', void: 'void' })[e ? e.kind : 'out'] || 'flying';
+    return ({ push: 'flying', out: 'out', in: 'in', void: 'void', charge: 'charge' })[e ? e.kind : 'out'] || 'flying';
   };
   const untimed = status => status !== 'flying';
   function paintOrder(best,timing=null,state=null,sessionBest=null) {

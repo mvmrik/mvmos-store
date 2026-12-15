@@ -67,7 +67,7 @@ export function qualifyingTiming(run, time, lap, baseline = {}) {
   const events = run.events.filter(e => e.t <= time + 1e-6);
   const completed = run.laps.filter(l => l.t0 + l.time <= time + 1e-6);
   const clean = l => l.valid && !l.out && !l.pit && !l.pen;
-  const invalidTypes = ['limits', 'crash', 'pit-in', 'recovering', 'recovery', 'fuel', 'outlap'];
+  const invalidTypes = ['limits', 'crash', 'pit-in', 'recovering', 'recovery', 'fuel', 'outlap', 'charge-lap'];
   const invalidAt = (n, at) => (!run.race && n === 0) || events.some(e => e.lap === n && e.t <= at && invalidTypes.includes(e.type));
   const bestLapData = completed.filter(clean).reduce(fasterLap, null);
   const marks = [];

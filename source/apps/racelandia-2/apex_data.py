@@ -42,7 +42,9 @@ academy = _local_module('academy')
 kart = _local_module('kart')
 economy = _local_module('economy')
 career_world = _local_module('career_world')
+bot_manager = _local_module('bot_manager')
 career_world.bind(globals())
+bot_manager.bind(globals())
 team.bind(globals())
 crew.bind(globals())
 specialists.bind(globals())
@@ -577,7 +579,11 @@ def save_setup(player_id: str, setup, track: str = TRACK) -> dict:
     try:
         weekend=season.ensure(conn,d);conn.commit()
         key=team.slot_of(conn,d)
-        if season.parc_ferme(weekend,key):return dict(weekend['slots'][key]['locked_setup'])
+        if season.parc_ferme(weekend,key):
+            # parc fermé: only the starting fuel of the race may still change
+            here=weekend['calendar'][weekend['round']-1].get('track') if weekend.get('calendar') else None
+            if track==here and season.set_race_fuel(weekend,key,s['fuel']):season.save(conn,d['player_id'],weekend);conn.commit()
+            return season.race_setup(weekend['slots'][key])
     finally:conn.close()
     setups = dict(d["setups"])
     setups[track] = s
@@ -2529,17 +2535,30 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
         payload={"tickets":ticket_sales,"venue": {"grandstands":current["own"].get("grandstands",[]) if current.get("own") and track==tracks.OWN else [],"occupancy": (ticket_sales or {}).get("occupancy", 0)},"livery":team.livery_of(conn,player_id,current["car_id"]),"session":token,"kind":kind,"setup":setup,"compound":compound,"laps":laps,"hour":hour,"hour_frac":real["now_frac"] if real and kind=="practice" else hour,"forecast":fc,
                  "seed":random.getrandbits(31),"cost":cost,"lap_cost":0 if stocked else LAP_COST,"energy":energy,"parts":current["parts"],"mods":car["sim"],"car_mods":car,"skills":current["skills"],
                  "crash":crash,"fail":fail,"track":track,"ref":(track_of(current,track) or {}).get("ref"),"pit_cost":0,"duration":QUALIFY_SECONDS if kind=="qualifying" else None,
-                 "character":dict(current["character"]),"car_id":current["car_id"],"pilot_id":current["pilot_id"],"start_energy":current["energy"],"wing_cost":0}
+                 "character":dict(current["character"]),"car_id":current["car_id"],"pilot_id":current["pilot_id"],"start_energy":current["energy"],"wing_cost":0,
+                 "ers_version":2 if kind == "d5_race" else 3}
         if meta:
             payload.update(deferred_cost=True,weekend={k:v for k,v in meta.items() if k not in ('forecast','tyres','profile','entries')},locked_setup=meta['phase'] in ('qualifying','race'),duration=meta['duration'],tyre_set=meta['tyre_set'],tyres=meta['tyres'],mounted=[])
             if meta['phase']=='race':
                 cars_cfg=[]
                 for m in mine:
-                    view=team.slot_view(current,m);view["car_mods"]=car_mods_of(view)
+                    view=team.slot_view(current,m)
+                    view["car_mods"] = parts_lab.car_mods(fitted_stats(view), dynamic_ers=True)
                     entry=meta['entries'][m['key']]
                     cars_cfg.append(dict(key=m['key'],view=view,setup=entry['setup'] if m['key']!=key else setup,compound=entry['tyre_set']['compound'],tyre_set=entry['tyre_set'],
                                          tyres=entry['tyres'],livery=team.livery_of(conn,player_id,m['car_id']),crew=crew.crew_of(conn,m['car_id'])))
-                payload['race_config']=race_engine.config(cars_cfg,meta,_DIR);payload['race_config'].update(spares={u['id']:u['wear'] for u in current['warehouse']['parts']},wear_rates={k:v['rate'] for k,v in PARTS.items()},wear_km=WEAR_KM)
+                stock = current['warehouse']['parts']
+                ers_spares = {}
+                for unit in stock:
+                    if unit['part'] == 'battery':
+                        design = parts_lab.design_of(current['lab'], 'battery', unit['design'])
+                        sim = parts_lab.car_mods({'battery': design['stats']})['sim']
+                        ers_spares[unit['id']] = {key: sim[key] for key in ('ersK', 'ersPK')}
+                payload['race_config'] = race_engine.config(cars_cfg, dict(meta, ers_version=2), _DIR)
+                payload['race_config'].update(ers=True, ers_version=2,
+                    ers_lines=race_engine.ers_lines(payload['race_config']['profile']), ers_spares=ers_spares,
+                    spares={u['id']: u['wear'] for u in stock}, wear_rates={k: v['rate'] for k, v in PARTS.items()},
+                    wear_km=WEAR_KM)
                 payload['entries']={c['key']:dict(tyre_set=c['tyre_set'],tyres=c['tyres'],compound=c['compound'],car_id=c['view']['car_id'],pilot_id=c['view']['pilot_id'],name=c['view']['name'],name_identity=c['view'].get('name_identity'),livery=c['livery']) for c in cars_cfg}
                 payload['pit_times']={e['id']:e['pit_typical'] for e in payload['race_config']['entries'] if e.get('mine')}
                 payload['entry_setups']={c['key']:c['setup'] for c in cars_cfg}
@@ -2795,7 +2814,7 @@ def _settle_race_car(conn,player_id,token,session,run,d,msg,result,weekend_resul
     own=next(r for r in result['classification'] if r['id']==key)
     car_commands=[c for c in run.get('race_commands',[]) if (c.get('car') or 'player')==key]
     setup=dict(run.get('entry_setups',{}).get(key) or run['setup'])
-    per_car=dict(run,setup=setup,cost=run['cost']//2,pit_cost=sum(PARTS['frontWing']['new'] for c in car_commands if c.get('wing')),
+    per_car=dict(run,setup=setup,cost=run['cost']//2,pit_cost=PARTS['frontWing']['new']*len((result.get('wing_replacements') or {}).get(key,[])),
                  compound=run.get('entries',{}).get(key,{}).get('compound',run['compound']),
                  race_result=dict(result,wing_replacements=result['wing_replacements'].get(key,[]),service_stops=result['service_stops'].get(key,[]),contact_damage=(result.get('contact_damage') or {}).get(key,0),laps=result['laps_by'].get(key,[])))
     m={**msg,'laps':result['laps_by'].get(key,[]),'dnf':own['dnf'],'duration':result['duration'],'final_setup':setup,
@@ -3285,15 +3304,17 @@ def _spare_units(warehouse: dict, wanted: dict, taken: set):
     return True
 
 
-def race_pit_command(player_id,token,at,compound,set_id=None,wing=False,car='player',wing_unit=None,service=None,pass_through=False):
+def race_pit_command(player_id,token,at,compound,set_id=None,wing=False,car='player',wing_unit=None,service=None,pass_through=False,cancel=False):
     """A call to the pit made for one of the team's two cars. Each car has its own sets, its own calls and its own crew.
     `wing` is the quick stop with a spare front wing (`wing_unit`) next to the tyres; `service` is a long stop that swaps any parts
-    ({part: unit id}) for spares of the team's warehouse. Parts are never bought on the spot."""
-    if not isinstance(wing,bool) or not isinstance(pass_through,bool) or compound not in (None,*COMPOUNDS) or car not in season.KEYS:return False
+    ({part: unit id}) for spares of the team's warehouse. Parts are never bought on the spot.
+    `cancel` takes back the car's last call before it turns into the pit lane (the race ignores it once the car is in)."""
+    if not isinstance(cancel,bool) or not isinstance(wing,bool) or not isinstance(pass_through,bool) or compound not in (None,*COMPOUNDS) or car not in season.KEYS:return False
+    if cancel and (compound or set_id is not None or wing or service or pass_through or wing_unit is not None):return False
     service=service or {}
     if not isinstance(service,dict) or len(service)>len(PARTS) or (wing and service) or (wing and not isinstance(wing_unit,str)) or (not wing and wing_unit is not None):return False
     if pass_through and (compound or set_id is not None or wing or service):return False
-    if not compound and (set_id is not None or not (wing or service or pass_through)):return False
+    if not cancel and not compound and (set_id is not None or not (wing or service or pass_through)):return False
     try:stamp=float(at)
     except (TypeError,ValueError,OverflowError):return False
     if not math.isfinite(stamp) or not 0<=stamp<=RACE_MAX_TIME:return False
@@ -3309,6 +3330,17 @@ def race_pit_command(player_id,token,at,compound,set_id=None,wing=False,car='pla
         if not entry:return False
         commands=payload.setdefault('race_commands',[])
         mine=[c for c in commands if (c.get('car') or 'player')==car]
+        if cancel:
+            # only a call that is still standing can be taken back
+            if not mine or mine[-1].get('retire') or mine[-1].get('cancel') or stamp<mine[-1]['t'] or stamp+.2<payload.get('progress',{}).get('t',0) or len(commands)>=30:return False
+            command=dict(t=stamp,cancel=True)
+            if car!='player':command['car']=car
+            commands.append(command)
+            checkpoint=max(stamp,payload.get('progress',{}).get('t',0))
+            payload['progress']=dict(t=checkpoint,pbt=checkpoint,armed=False,inputs=[])
+            conn.execute('UPDATE career_session SET payload=? WHERE id=?',(json.dumps(payload),token))
+            conn.commit()
+            return True
         command=dict(t=stamp,compound=compound,set=set_id)
         if pass_through:command['pass']=True
         if wing:command['wing']=True;command['wing_unit']=wing_unit
@@ -3320,16 +3352,20 @@ def race_pit_command(player_id,token,at,compound,set_id=None,wing=False,car='pla
         if compound:
             tyre=next((x for x in entry.get('tyres',[]) if x['id']==set_id),None)
             # any set of the weekend may go on, also one taken off earlier in the race; not the one already on the car
-            current=next((c['set'] for c in reversed(mine) if c.get('set')),entry['tyre_set']['id'])
+            standing_mine=[c for i,c in enumerate(mine) if not c.get('cancel') and not (i+1<len(mine) and mine[i+1].get('cancel'))]
+            current=next((c['set'] for c in reversed(standing_mine) if c.get('set')),entry['tyre_set']['id'])
             if not tyre or tyre['compound']!=compound or max(tyre['wear'])>=.98 or set_id==current:return False
-        if len(commands)>=30 or mine and stamp<mine[-1]['t']+20:return False
+        calls=[c for c in mine if not c.get('cancel')]
+        if len(commands)>=30 or calls and stamp<calls[-1]['t']+20:return False
         cost=0
         driver=conn.execute('SELECT budget,pilot_id FROM driver WHERE player_id=?',(player_id,)).fetchone()
         if not driver or driver['pilot_id']!=payload['pilot_id'] or driver['budget']<cost:return False
         wanted=dict(service) if service else ({'frontWing':wing_unit} if wing else {})
         if wanted:
             whole=_row(conn.execute('SELECT * FROM driver WHERE player_id=?',(player_id,)).fetchone());warehouse=whole['warehouse']
-            taken={c.get('wing_unit') for c in commands}|{u for c in commands for u in (c.get('service') or {}).values()}
+            # a call taken back (the next command for that car is a cancel) does not hold its spares
+            standing=[c for i,c in enumerate(commands) if not next((x.get('cancel') for x in commands[i+1:] if (x.get('car') or 'player')==(c.get('car') or 'player')),False)]
+            taken={c.get('wing_unit') for c in standing}|{u for c in standing for u in (c.get('service') or {}).values()}
             if not _spare_units(warehouse,wanted,taken):return False
             units={u['id']:u for u in warehouse['parts']};lock=_weekend_parts_lock(conn,whole)
             if any(_weekend_blocks(lock,whole['lab'],entry.get('car_id'),p,units[u]['design']) for p,u in wanted.items()):return False
@@ -3448,6 +3484,26 @@ def pending_session_payload(player_id):
                 entry['racecraft']=(profile.get('skills',{}).get('cornering',50)+profile.get('skills',{}).get('reflexes',50)+profile.get('skills',{}).get('composure',50))/300
             payload['race_config']['character_from']=payload.get('progress',{}).get('t',0)
             payload['race_config']['traffic_version']=3
+            conn.execute('UPDATE career_session SET payload=? WHERE id=?',(json.dumps(payload),row['id']))
+        if payload['kind']=='d5_race' and payload['race_config'].get('traffic_version',0)<4:
+            # slipstream, closer racing and the pit-exit fix from the point the race has reached; the laps before keep their rules
+            payload['race_config']['passing_from']=payload.get('progress',{}).get('t',0)
+            payload['race_config']['traffic_version']=4
+            conn.execute('UPDATE career_session SET payload=? WHERE id=?',(json.dumps(payload),row['id']))
+        if payload['kind']=='d5_race' and payload['race_config'].get('traffic_version',0)<5:
+            # a car far below its pace is driven round, from the point the race has reached; the laps before keep their rules
+            payload['race_config']['slow_from']=payload.get('progress',{}).get('t',0)
+            payload['race_config']['traffic_version']=5
+            conn.execute('UPDATE career_session SET payload=? WHERE id=?',(json.dumps(payload),row['id']))
+        if payload['kind']=='d5_race' and payload['race_config'].get('traffic_version',0)<6:
+            # smoother following and a safe pit exit, from the point the race has reached; the laps before keep their rules
+            payload['race_config']['merge_from']=payload.get('progress',{}).get('t',0)
+            payload['race_config']['traffic_version']=6
+            conn.execute('UPDATE career_session SET payload=? WHERE id=?',(json.dumps(payload),row['id']))
+        if payload['kind']=='d5_race' and payload['race_config'].get('traffic_version',0)<7:
+            # the pit lane where it runs on the track, from the point the race has reached; the laps before keep their rules
+            payload['race_config']['pit_from']=payload.get('progress',{}).get('t',0)
+            payload['race_config']['traffic_version']=7
             conn.execute('UPDATE career_session SET payload=? WHERE id=?',(json.dumps(payload),row['id']))
         # Standalone tests are private track time, including sessions saved before this rule.
         if not payload.get('weekend') and 'timing_field' in payload:

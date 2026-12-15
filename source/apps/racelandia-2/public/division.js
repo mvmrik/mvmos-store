@@ -3,6 +3,14 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const mod=(a,b)=>((a%b)+b)%b;
 // The team's two cars are 'player' and 'player2' in every classification.
 export const isMine=id=>id==='player'||id==='player2';
+
+export function ersHudHtml(charge, state, power, lastLap, t) {
+  const mode = state || 'idle';
+  const kw = Math.round(power || 0);
+  const output = kw ? ` ${kw > 0 ? '+' : '−'}${Math.abs(kw)} kW` : '';
+  const totals = lastLap ? `<small title="${esc(t('ap_ers_lap'))}">−${lastLap[0].toFixed(1)} / +${lastLap[1].toFixed(1)} MJ</small>` : '';
+  return `<span class="ap-ers-reading" data-ers-state="${mode}"><b>${charge}%</b><span>${esc(t('ap_ers_' + mode))}${output}</span>${totals}</span>`;
+}
 // Shared driving instruments for practice, qualifying and the race.
 export function bindSoundButton(button,options){
   let restore=false;
@@ -39,8 +47,10 @@ export function tyreHudHtml({compound,wear,temps,tempColor,remaining},t){
   }).join('')}</div>`;
 }
 // The "keep these tyres" choice at the box: the set on the car, drawn as in the HUD, with what is left of each tyre.
-export function keepTyresHtml({compound,wear,set},t){
-  return `<span class="ap-keep-head"><b>${esc(t('ap_pit_keep'))}</b><small>${esc(t('ap_c_'+compound))}${set?' · '+esc(set):''}</small></span>${tyreHudHtml({compound,wear,remaining:true},t)}`;
+// A front wing seen from above, for the wing chips at the box.
+const WING_ICON='<svg class="ap-wing-ico" viewBox="0 0 32 16" aria-hidden="true"><path d="M2 11h28v3H2zM2 11V6l3 1v4M30 11V6l-3 1v4M8 11l3-6h10l3 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><rect x="14" y="1" width="4" height="10" rx="1" fill="currentColor"/></svg>';
+export function keepTyresHtml({compound,wear,set,label='ap_pit_keep'},t){
+  return `<span class="ap-keep-head"><b>${esc(t(label))}</b><small>${esc(t('ap_c_'+compound))}${set?' · '+esc(set):''}</small></span>${tyreHudHtml({compound,wear,remaining:true},t)}`;
 }
 export function fastestMarker(t, time) {
   const title = time ? `${t('ap_fastest_lap')} · ${time}` : t('ap_fastest_lap');
@@ -120,7 +130,11 @@ export function focusClassification(rows){
   const pins=[...rows.querySelectorAll(':scope > .ap-order-pin')];
   const own=[...rows.querySelectorAll('.ap-order-row:not(.ap-order-pin)')].filter(r=>r.classList.contains('mine')||r.classList.contains('teammate')||r.classList.contains('watched'));
   const box=rows.getBoundingClientRect();
-  const hidden=rows.clientHeight?own.filter(r=>{const b=r.getBoundingClientRect();return !(b.top>=box.top-1&&b.bottom<=box.bottom+1);}):[];
+  // a row is in view only when all of it shows above the pins, which take the bottom edge: a row half under a pin
+  // is pinned as well, so it is never left hidden behind the other one
+  const rh=own[0]?.offsetHeight||0,outside=k=>own.filter(r=>{const b=r.getBoundingClientRect();return !(b.top>=box.top-1&&b.bottom<=box.bottom-k*rh+1);});
+  let hidden=[];
+  if(rows.clientHeight)for(let k=0;k<=own.length;k++){hidden=outside(k);if(hidden.length<=k)break;}
   hidden.sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);
   while(pins.length<hidden.length){const pin=document.createElement('div');rows.appendChild(pin);pins.push(pin);}
   // the pins always close the list, after every row, in their own order
@@ -136,6 +150,17 @@ export function focusClassification(rows){
     pin.style.removeProperty('--i');
     pin.hidden=false;
   });
+  // The race rows are all absolutely placed, so the pins would sit at the top of the flow, over P1 and P2.
+  // An empty block before them puts them after the last rows, where sticky keeps them on the bottom edge.
+  // The block is as tall as all the rows, so the list scrolls on past the last row by the height of the pins
+  // and the last places are never left hidden under them.
+  if(rows.matches('.ap-race-order')){
+    let spacer=rows._pinSpacer;
+    if(!spacer){spacer=rows._pinSpacer=document.createElement('div');spacer.className='ap-order-spacer';spacer.setAttribute('aria-hidden','true');}
+    const shown=pins.filter(p=>!p.hidden),rh=shown.length?hidden[0].offsetHeight:0;
+    spacer.style.height=shown.length?rows.querySelectorAll(':scope > .ap-order-row:not(.ap-order-pin)').length*rh+'px':'0';
+    if(pins.length&&pins[0].previousElementSibling!==spacer)rows.insertBefore(spacer,pins[0]);
+  }
 }
 // The timing tower sits above the speed and tyre panels and must never overlap them: it gets
 // exactly the height that is left, on any screen, and scrolls inside when there is less.
@@ -216,11 +241,11 @@ export function phoneHud(view,t){
   const order=[...view.querySelectorAll('.ap-tower .ap-order-row:not(.ap-order-pin)')]
     .filter(r=>r===row||!['pit','finished','dnf','knocked'].includes(r.dataset.trackStatus))
     .sort((a,b)=>Number(a.querySelector('b')?.textContent)-Number(b.querySelector('b')?.textContent));
-  const lapBadge = entry => entry?.querySelector('.ap-fastest-marker:not([hidden])')?.outerHTML || '';
+  const lapClass = entry => (entry?.classList.contains('fastest') ? ' class="ap-fl"' : '');
   const top=order[0]||row,topPos=top?.querySelector('b')?.textContent.trim()||'–',topName=short((top?.querySelector('.ap-rival-name')||top?.querySelector('span'))?.textContent);
   const chip=ph.querySelector('.ap-ph-pos');
   chip.removeAttribute('title');chip.setAttribute('aria-label',topPos+' '+topName);chip.classList.toggle('watched',top===row);chip.setAttribute('aria-expanded',String(view.classList.contains('ap-tw-open')));
-  const html=`<b>${esc(topPos)}</b><span>${esc(topName)}</span>${lapBadge(top)}`;
+  const html=`<b${lapClass(top)}>${esc(topPos)}</b><span>${esc(topName)}</span>`;
   if(chip._html!==html){chip.innerHTML=html;chip._html=html;}
   // Reuse the original compact timing style for every car on track, without a second heading.
   let runners=ph.querySelector('.ap-ph-runners');
@@ -231,7 +256,7 @@ export function phoneHud(view,t){
     if(!button){button=document.createElement('button');button.type='button';runners.appendChild(button);}
     const driver=(entry.querySelector('.ap-rival-name')||entry.querySelector('span'))?.textContent.trim()||'';
     const rank=entry.querySelector('b')?.textContent.trim()||'–';
-    const html=`<b>${esc(rank)}</b><span>${esc(short(driver))}</span>${lapBadge(entry)}`;
+    const html=`<b${lapClass(entry)}>${esc(rank)}</b><span>${esc(short(driver))}</span>`;
     if(button._html!==html){button.innerHTML=html;button._html=html;}
     button.classList.toggle('watched',entry===row);button.title=driver;button.onclick=()=>{view.classList.add('ap-tw-open');entry.scrollIntoView({block:'nearest'});};
   });
@@ -406,33 +431,56 @@ export async function showTrackLeaderboard(button, { name, t, time, dates, load,
   }
 }
 
+// The track record table: each car's personal record, its last and its fastest lap in this session.
+// A click on a column head orders the table by it (a second click turns the order round). The order stays for the
+// whole session, also when the table is closed and opened again; a new session starts with the records first.
 export function bindTrackRecords(view, { t, time, name, trackRecords, entries, dates }) {
+  const COLS = [['name', 'ap_tab_driver'], ['record', 'ap_record_personal'], ['last', 'ap_last_lap'], ['best', 'ap_fastest_lap'], ['delta', 'ap_record_delta']];
+  let sort = { key: 'record', dir: 1 };
+  const value = (row, key) => key === 'record' ? row.record?.time : key === 'last' ? row.last?.time : key === 'best' ? row.best
+    : key === 'delta' ? (row.best == null || row.record?.time == null ? null : row.best - row.record.time) : null;
+  const order = rows => rows.sort((a, b) => {
+    if (sort.key === 'name') return sort.dir * String(a.name).localeCompare(String(b.name));
+    const x = value(a, sort.key), y = value(b, sort.key);
+    if (x == null || y == null) return (x == null) - (y == null) || (value(a, 'record') ?? Infinity) - (value(b, 'record') ?? Infinity);
+    return sort.dir * (x - y) || (a.record?.time ?? Infinity) - (b.record?.time ?? Infinity) || (a.best ?? Infinity) - (b.best ?? Infinity);
+  });
   view.addEventListener('click', async event => {
     const button = event.target.closest('[data-track-record]');
     if (!button) return;
     const dialog = openRecordDialog(button, t('ap_track_record'), name, t,
-      `<div class="ap-record-scroll"><table class="ap-record-table"><thead><tr><th>#</th>
-      <th>${esc(t('ap_tab_driver'))}</th><th>${esc(t('ap_record_personal'))}</th>
-      <th>${esc(t('ap_fastest_lap'))}</th><th>${esc(t('ap_record_delta'))}</th></tr></thead><tbody></tbody></table></div>`);
+      `<div class="ap-record-scroll"><table class="ap-record-table ap-record-sortable"><thead><tr><th>#</th>
+      ${COLS.map(([key, label]) => `<th aria-sort="none"><button type="button" data-record-sort="${key}">${esc(t(label))}<i aria-hidden="true"></i></button></th>`).join('')}
+      </tr></thead><tbody></tbody></table></div>`);
     if (!dialog) return;
     const body = dialog.querySelector('tbody');
     let formatDate, lastHtml;
+    const paintHead = () => dialog.querySelectorAll('[data-record-sort]').forEach(b => {
+      const on = b.dataset.recordSort === sort.key;
+      b.closest('th').setAttribute('aria-sort', on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none');
+      b.classList.toggle('on', on); b.querySelector('i').textContent = on ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
+    });
     const paint = () => {
       if (!dialog.isConnected) { clearInterval(timer); return; }
-      const rows = entries().map(entry => ({
+      const rows = order(entries().map(entry => ({
         ...entry, record: entry.record ?? trackRecords?.pilots?.[entry.id],
-      })).sort((a, b) => (a.record?.time ?? Infinity) - (b.record?.time ?? Infinity) ||
-        (a.best ?? Infinity) - (b.best ?? Infinity));
+      })));
       const html = rows.map((row, i) => `<tr><td>${i + 1}</td><th scope="row">${esc(row.name)}</th>
         <td>${row.record ? `<strong>${time(row.record.time)}</strong><small>${esc(formatDate?.(row.record.at) || '…')}</small>` : '—'}</td>
+        <td>${row.last ? `<span class="${row.last.valid === false ? 'ap-lap-invalid' : ''}" title="${row.last.valid === false ? esc(t('ap_invalid')) : ''}">${time(row.last.time)}</span>` : '—'}</td>
         <td>${row.best == null ? '—' : time(row.best)}</td><td>${deltaHtml(row.best, row.record?.time)}</td></tr>`).join('');
       if (html !== lastHtml) { body.innerHTML = html; lastHtml = html; }
     };
+    dialog.querySelectorAll('[data-record-sort]').forEach(b => b.onclick = () => {
+      const key = b.dataset.recordSort;
+      sort = sort.key === key ? { key, dir: -sort.dir } : { key, dir: 1 };
+      paintHead(); paint();
+    });
     const timer = setInterval(paint, 500);
     dialog.addEventListener('close', () => clearInterval(timer), { once: true });
-    paint();
+    paintHead(); paint();
     formatDate = await dates?.();
-    if (dialog.open) paint();
+    if (dialog.open) { lastHtml = null; paint(); }
   });
 }
 
@@ -482,24 +530,62 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
   const ownIds=race.cars.filter(c=>c.e.mine).map(c=>c.e.id);let watched=ownIds[0]||'player';
   const ownCar=()=>race.by_id[watched],ownIndex=()=>race.cars.indexOf(ownCar()),entryOf=()=>payload.entries?.[watched]||{tyre_set:payload.tyre_set,tyres:payload.tyres};
   host.innerHTML=`<div class="ap-view ap-race-view"><div class="ap-3d" id="ap-race-3d"></div><div class="ap-hud">
-    <div class="ap-tower ap-race-tower"><div class="ap-race-status"><i class="ap-flag" data-race-flags>⚑</i><b data-race-lap></b><small data-race-sc></small></div><div class="ap-tower-head"><b>${esc(t('ap_classification'))}</b><button class="ap-gap-toggle" data-race-gapmode title="${esc(t('ap_gap_toggle'))}">${esc(t('ap_gap'))} ⇅</button></div><div class="ap-race-order" data-race-order></div></div>
+    <div class="ap-tower ap-race-tower"><div class="ap-race-status"><i class="ap-flag" data-race-flags>⚑</i><b data-race-lap></b><small data-race-sc></small></div><div class="ap-tower-head"><b>${esc(t('ap_classification'))}</b><span class="ap-tower-tools"><button class="ap-gap-toggle" data-race-gapmode title="${esc(t('ap_gap_toggle'))}">${esc(t('ap_gap'))} ⇅</button><button class="ap-gap-toggle ap-tower-expand" data-race-expand aria-expanded="false" title="${esc(t('ap_tower_expand'))}" aria-label="${esc(t('ap_tower_expand'))}">▸</button></span></div><div class="ap-race-order" data-race-order></div></div>
     <div class="ap-hud-l"><div class="ap-speed"><b data-race-speed>0</b><small>km/h</small><span data-race-gear>N</span></div>${drivingMetersHtml(t)}<div class="ap-race-telemetry" data-race-tyres></div></div>
-    <div class="ap-hud-r"><canvas data-race-map width="170" height="120"></canvas>${trackRecordButton(t,time,payload.track_records?.time)}<button class="ap-wxbox" data-race-wx title="${esc(t('ap_wx_tap'))}"></button></div><div class="ap-lights" data-race-lights></div><div class="ap-banner" data-race-msg hidden></div><div class="ap-fastest-banner" data-fastest-banner role="status" hidden></div>
+    <div class="ap-hud-r"><canvas data-race-map width="170" height="120"></canvas>${trackRecordButton(t,time,payload.track_records?.time)}<button class="ap-wxbox" data-race-wx title="${esc(t('ap_wx_tap'))}"></button></div><div class="ap-lights" data-race-lights></div><button class="ap-cam-chip" data-race-camchip hidden></button><div class="ap-radio shut" data-race-radio><button type="button" class="ap-radio-head" data-race-radio-head aria-expanded="false" aria-label="${esc(t('ap_race_radio'))}"><span><span class="ap-radio-ic">🎙️</span><span class="ap-radio-tt"> ${esc(t('ap_race_radio'))}</span></span><i aria-hidden="true">▾</i></button><div class="ap-radio-list" data-race-radio-list aria-live="polite"></div></div><div class="ap-fastest-banner" data-fastest-banner role="status" hidden></div>
     </div><div class="ap-ctl"><div class="ap-cams">${['chase','cockpit','tv','heli','nose','orbit'].map(c=>`<button data-race-cam="${c}">${esc(t('ap_cam_'+c))}</button>`).join('')}</div>
     <div class="ap-race-pit">${ownIds.length>1?`<div class="ap-watch">${ownIds.map(id=>`<button data-race-watch="${id}" title="${esc(t('ap_watch_car'))}">${esc(personName(payload.entries?.[id])||id)}</button>`).join('')}</div>`:''}<button class="ap-boxbtn" data-race-box>${esc(t('ap_box'))}</button><button class="ap-boxbtn" data-race-through>${esc(t('ap_pit_through'))}</button></div>
     <div class="ap-speeds"><button data-race-sound>${sound?.enabled===false?'🔇':'🔊'}</button></div></div></div>`;
   const FACT=[.92,1.10,.96,1.02];                       // a left-handed circuit works the right-hand tyres harder
   const asked=new Set();
   // Every set of the weekend can go on, also one taken off earlier in the race; only the set on the car cannot.
-  const onCar=()=>race.commands.filter(c=>(c.car||'player')===watched&&c.set).at(-1)?.set??entryOf().tyre_set.id;
+  // the calls still standing: one the next command of the same car takes back (a cancel) never happened
+  const standing=()=>race.commands.filter((c,i)=>!c.cancel&&!c.retire&&!race.commands.slice(i+1).find(x=>(x.car||'player')===(c.car||'player'))?.cancel);
+  const onCar=()=>standing().filter(c=>(c.car||'player')===watched&&c.set).at(-1)?.set??entryOf().tyre_set.id;
   const wearOf=x=>ownCar()?.sets?.[x.id]??x.wear.reduce((a,b)=>a+b,0)/4;
   const free=()=>{const current=onCar();return (entryOf().tyres||[]).filter(x=>x.id!==current&&Math.max(...x.wear)<.98&&wearOf(x)<.98);};
   const q=s=>host.querySelector(s),view=M.VIEW.createView(M.THREE,q('#ap-race-3d'),track,{low:matchMedia('(pointer:coarse)').matches,venue:payload.venue,site:payload.site,kart,livery:ownCar().e.livery,compound:entryOf().tyre_set?.compound||payload.compound});
   bindTrackRecords(q('.ap-view'), {
     t, time, name: recordTrackName, trackRecords: payload.track_records, dates: recordDates,
-    entries: () => race.cars.map(car => ({ id: car.e.id, name: personName(car.e), best: race.bests[car.e.id] })),
+    entries: () => race.cars.map(car => ({ id: car.e.id, name: personName(car.e), best: race.bests[car.e.id], last: race.lasts?.[car.e.id] })),
   });
   view.setConditions(M.SIM.condAt(payload.forecast,payload.hour||12),payload.hour||12);view.setCamera('chase');let setLapStart=0,lastStops=0,weatherAt=-9;
+  // the strategist's live plan per car: where its current set started, the last plan and the lap a changed plan is new until
+  const stintOf={},planOf={};
+  // The strategist's plan from here to the flag, worked out again every lap like a navigation: the laps each stint ends
+  // with, the stints already driven gone. null: no strategist or nothing to plan from (the set's own estimate is shown).
+  function strategistHtml(own,water){
+    const err=payload.tyre_err;
+    if(err==null||kart||own.dnf||own.finish!==null||!payload.laps)return null;
+    const frac=own.p<0?0:mod(own.p,L)/L,prog=own.laps+frac,id=watched;
+    let st=stintOf[id];
+    if(!st||st.stops!==own.stops)st=stintOf[id]={stops:own.stops,lap:prog,wear:own.wear,fresh:!!st||prog<.5};
+    const onSet=prog-st.lap,measured=st.fresh&&onSet>=1?Math.max(0,own.wear-st.wear)/onSet:null;
+    // which tyres the track wants a lap from now: the strategist sees the water coming on the track
+    const lapSec=prog>.7?Math.max(30,(race.t-race.cfg.lights)/prog):90,ahead=Math.max(water,M.RACE.waterAt(race.cfg,race.t+lapSec));
+    const sets=free(),have=new Set([own.compound,...sets.map(x=>x.compound)]);
+    const wants=['S','M','H','I','W'].filter(c=>have.has(c)).sort((a,b)=>M.RACE.compoundGrip(b,ahead)-M.RACE.compoundGrip(a,ahead))[0]||own.compound;
+    const wet=c=>c==='I'||c==='W',key=[id,own.laps,own.stops,own.compound,wet(wants)?wants:'dry'].join('|');
+    let p=planOf[id];
+    if(!p||p.key!==key){
+      let res=null,rain=null;
+      if(wet(wants))rain=wet(own.compound)?{stay:own.compound}:{box:wants};
+      else res=M.FX.liveStrategy({notes:payload.tyre_notes?.[id]||{},err,cliff:payload.tyre_cliff??.72,cur:{compound:own.compound,wear:own.wear,measured,onSet,frac},
+        lapsDone:own.laps,raceLaps:payload.laps,sets:sets.map(x=>({compound:x.compound,wear:wearOf(x)})),used:own.used||[own.compound],prev:p?.sig||null,mustStop:wet(own.compound)});
+      const sig=res?.sig||null,next=res?.stints[0]?.to;
+      // a plan that changed course is marked new for one lap: other tyres, or a stop moved by two laps or more
+      const changed=!!(p&&p.sig&&sig&&(p.sig!==sig||Math.abs((p.next??0)-(next??0))>=2)&&p.lap!==own.laps);
+      p=planOf[id]={key,res,rain,sig:sig||p?.sig||null,next,lap:own.laps,newUntil:changed?own.laps+1:(p?.newUntil??-1)};
+    }
+    // one line under the tyres: an icon for the strategist (named in its title), a changed plan glows for one lap
+    const isNew=own.laps<p.newUntil,head=`<span class="ap-rt-icon" title="${esc(t('ap_rt_strategy'))}" aria-label="${esc(t('ap_rt_strategy'))}">📋</span>`;
+    const chip=(c,text,cls='',title='')=>`<b class="${cls}"${title?` title="${esc(title)}"`:''}><i class="ap-dot ap-dot-${esc(c)}"></i>${esc(c)}${esc(text)}</b>`;
+    if(p.rain)return `<div class="ap-wheel-footer ap-rt-plan${isNew?' ap-rt-new':''}"${isNew?` title="${esc(t('ap_rt_new'))}"`:''}>${head}<span>${p.rain.box?chip(p.rain.box,' '+t('ap_rt_box'),'on box',t('ap_rt_rain_box',{c:t('ap_c_'+p.rain.box)})):chip(p.rain.stay,' ✓','on',t('ap_rt_rain_stay'))}</span></div>`;
+    if(!p.res)return null;
+    if(p.res.short)return `<div class="ap-wheel-footer ap-rt-plan ap-rt-wrap${isNew?' ap-rt-new':''}"${isNew?` title="${esc(t('ap_rt_new'))}"`:''}>${head}<span><b class="box">${esc(t('ap_rt_short'))}</b></span></div>`;
+    const S=p.res.stints,boxNow=S.length>1&&S[0].to<=own.laps+1;
+    return `<div class="ap-wheel-footer ap-rt-plan${isNew?' ap-rt-new':''}"${isNew?` title="${esc(t('ap_rt_new'))}"`:''}>${head}<span>${S.map((x,i)=>chip(x.compound,i===S.length-1?'🏁':String(x.to),i===0?(boxNow?'on box':'on'):'',i===S.length-1?t('ap_rt_flag'):i===0&&boxNow?t('ap_rt_box_now'):t('ap_rt_to',{n:x.to}))).join('')}</span></div>`;
+  }
   q('[data-race-wx]').onclick=()=>{if(!M.FX.wxShortOn(payload.wx_half))return;
     const own=ownCar(),prog=own.laps+Math.max(0,(own.p%L)/L),lapSec=prog>.7?race.t/prog:L/50,hf=(payload.hour||12)+race.t/3600;
     openWeatherLaps(host.querySelector('.ap-race-view'),weatherLapsHtml(M,payload.forecast,hf-(prog%1)*lapSec/3600+0,lapSec,Math.min(payload.laps,own.laps+1),payload.laps,t,payload.wx_half));
@@ -547,9 +633,24 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
       ov.innerHTML=`<div class="ap-pit-in" role="dialog" aria-modal="true" aria-labelledby="ap-race-plan-title">
         <h2 id="ap-race-plan-title">${esc(t('ap_pit_title'))}</h2><p>${esc(personName(c.e))}</p>
         <p data-plan-error class="ap-warn" role="status"></p>
-        <button class="ap-btn ap-ghost" data-plan-cancel>${esc(t('ap_cancel'))}</button>${retireButton()}</div>`;
+        ${c.request&&!c.pit&&!kart?`<p>${esc(t('ap_pit_called'))}</p><button class="ap-btn" data-plan-uncall>${esc(t('ap_pit_uncall'))}</button> `:''}<button class="ap-btn ap-ghost" data-plan-cancel>${esc(t('ap_cancel'))}</button>${retireButton()}</div>`;
       q('.ap-view').appendChild(ov);
       ov.querySelector('[data-plan-cancel]').onclick=()=>{if(!pending)closePitDialog();};
+      // the call can be taken back until the car turns into the pit lane
+      const uncall=ov.querySelector('[data-plan-uncall]');
+      if(uncall)uncall.onclick=async()=>{
+        if(pending)return;
+        if(race.done||c.dnf||c.finish!==null||c.pit||!c.request){closePitDialog();return;}
+        pending=true;ov.querySelectorAll('button').forEach(b=>b.disabled=true);
+        const command={t:Math.round((race.t+.1)*10)/10,cancel:true,...(c.e.id!=='player'?{car:c.e.id}:{})};
+        try{
+          const ok=await sendPit(command);
+          if(dead)return;
+          if(ok){const last=standing().filter(x=>(x.car||'player')===c.e.id).at(-1);if(last?.set)asked.delete(c.e.id+':'+last.set);race.commands.push(command);closePitDialog();checkpoint(true);return;}
+          ov.querySelector('[data-plan-error]').textContent=t('ap_pit_uncall_failed');
+        }catch{ov.querySelector('[data-plan-error]').textContent=t('ap_pit_uncall_failed');}
+        finally{pending=false;if(ov.isConnected)ov.querySelectorAll('button').forEach(b=>b.disabled=false);}
+      };
       bindRetirement(ov,c);
       ov.querySelector('[data-plan-cancel]').focus();
       return;
@@ -557,14 +658,14 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
     const available=free().sort((a,b)=>'HMSIW'.indexOf(a.compound)-'HMSIW'.indexOf(b.compound)||wearOf(a)-wearOf(b));
     let selected=null;
     const PART_ORDER=['frontWing','rearWing','floor','suspension','brakes','engine','gearbox','battery'];
-    const used=()=>new Set(race.commands.flatMap(x=>[x.wing_unit,...Object.values(x.service||{})]).filter(Boolean));
+    const used=()=>new Set(standing().flatMap(x=>[x.wing_unit,...Object.values(x.service||{})]).filter(Boolean));
     const spares=part=>(payload.spares||[]).filter(u=>u.part===part&&u.wear<.98&&!used().has(u.id)&&!(u.weekend_locked||[]).includes(watched));
     const spareOptions=part=>spares(part).map(u=>`<option value="${esc(u.id)}">${esc(t('ap_pit_spare',{ver:u.ver||1,left:Math.round((1-u.wear)*100)}))}</option>`).join('');
     const ov=document.createElement('div');pitDialog=ov;ov.className='ap-pitpanel';
     ov.innerHTML=`<div class="ap-pit-in" role="dialog" aria-modal="true" aria-labelledby="ap-race-plan-title"><h2 id="ap-race-plan-title">${esc(t('ap_pit_plan'))}</h2><p class="ap-pit-car">${esc(personName(c.e))}</p><p class="ap-hint">${esc(t('ap_pit_plan_hint'))}</p>
-      <h3>${esc(t('ap_tyres'))}</h3><div class="ap-setrow"><button class="ap-setchip ap-keepchip on" data-plan-set="">${keepTyresHtml({compound:c.compound,wear:[0,1,2,3].map(()=>c.wear||0),set:c.set_id??onCar()},t)}</button>${available.map(x=>`<button class="ap-setchip" data-plan-set="${esc(x.id)}"><i class="ap-tyre-badge tyre-${x.compound}">${x.compound}</i><b>${esc(x.id)}</b><small>${x.runs||wearOf(x)>0?Math.round((1-wearOf(x))*100)+'%':esc(t('ap_set_new'))}</small></button>`).join('')}</div>
-      <h3>${esc(t('ap_pit_wing'))}</h3><p class="ap-hint">${esc(t('ap_pit_wing_hint'))}</p>
-      <label class="ap-service-option">${esc(t('ap_pit_wing_state',{n:Math.round((1-(c.wing||0))*100)}))} <select data-plan-wing><option value="">${esc(t('ap_pit_keep'))}</option>${spareOptions('frontWing')}</select></label>
+      <h3>${esc(t('ap_tyres'))}</h3><div class="ap-setrow"><div class="ap-setchip ap-keepchip ap-oncar">${keepTyresHtml({compound:c.compound,wear:[0,1,2,3].map(()=>c.wear||0),set:c.set_id??onCar(),label:'ap_pit_on_car'},t)}</div>${available.map(x=>`<button class="ap-setchip" data-plan-set="${esc(x.id)}" aria-pressed="false"><i class="ap-tyre-badge tyre-${x.compound}">${x.compound}</i><b>${esc(x.id)}</b><small>${x.runs||wearOf(x)>0?Math.round((1-wearOf(x))*100)+'%':esc(t('ap_set_new'))}</small></button>`).join('')}</div>
+      <h3>${esc(t('ap_pit_wing'))}</h3><p class="ap-hint">${esc(t(spares('frontWing').length?'ap_pit_wing_pick':'ap_pit_wing_none'))}</p>
+      <div class="ap-setrow" data-plan-wings><div class="ap-setchip ap-wingchip ap-oncar">${WING_ICON}<b>${esc(t('ap_pit_on_car'))}</b><small>${Math.round((1-(c.wing||0))*100)}%</small></div>${spares('frontWing').map(u=>`<button class="ap-setchip ap-wingchip" data-plan-wing="${esc(u.id)}" aria-pressed="false">${WING_ICON}<b>v${u.ver||1}</b><small>${Math.round((1-u.wear)*100)}%</small></button>`).join('')}</div>
       <label class="ap-service-option"><input type="checkbox" data-plan-service> ${esc(t('ap_pit_service'))}</label>
       <p class="ap-hint">${esc(t('ap_pit_service_hint'))}</p>
       <div data-plan-parts hidden>${PART_ORDER.map(k=>`<div class="ap-set"><div class="ap-set-h"><label>${esc(t('ap_part_'+k))}</label><output>${k==='frontWing'?Math.round((1-(c.wing||0))*100):Math.round((1-(payload.parts?.[k]||0))*100)}%</output></div>${spares(k).length?`<label class="ap-service-option"><select data-plan-swap="${k}"><option value="">${esc(t('ap_pit_keep'))}</option>${spareOptions(k)}</select><b>${M.RACE.SWAP_SECONDS[k]} s</b></label>`:`<p class="ap-hint">${esc(t('ap_pit_no_spare'))}</p>`}</div>`).join('')}</div>
@@ -572,17 +673,22 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
       <div class="ap-plan-actions"><button class="ap-btn ap-ghost" data-plan-cancel>${esc(t('ap_cancel'))}</button><button class="ap-btn" data-plan-confirm disabled>${esc(t('ap_box'))}</button></div>
       ${retireButton()}</div>`;
     q('.ap-view').appendChild(ov);
-    const confirm=ov.querySelector('[data-plan-confirm]'),wing=ov.querySelector('[data-plan-wing]'),service=ov.querySelector('[data-plan-service]'),parts=ov.querySelector('[data-plan-parts]');
+    const confirm=ov.querySelector('[data-plan-confirm]'),service=ov.querySelector('[data-plan-service]'),parts=ov.querySelector('[data-plan-parts]');
+    // the wing is chosen like the tyres: a click on a spare fits it, a second click takes the choice back
+    const wingChips=[...ov.querySelectorAll('[data-plan-wing]')],wing={value:''};
+    const paintWing=()=>wingChips.forEach(b=>{const on=b.dataset.planWing===wing.value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.disabled=service.checked||pending;});
     const swaps=()=>service.checked?Object.fromEntries([...ov.querySelectorAll('[data-plan-swap]')].filter(i=>i.value).map(i=>[i.dataset.planSwap,i.value])):{};
     const update=()=>{
-      parts.hidden=!service.checked;wing.disabled=service.checked||pending;if(service.checked)wing.value='';
+      parts.hidden=!service.checked;if(service.checked)wing.value='';paintWing();
       const swap=swaps(),n=Object.keys(swap).length,quick=!!wing.value;
       confirm.disabled=pending||!selected&&!quick&&!n;
       const p=c.e.pit_typical,seconds=n?(selected?(p?p.tyre:2.8):.8)+M.RACE.serviceSeconds(swap):selected||quick?(p?(selected&&quick?p.both:selected?p.tyre:p.repair):((selected?2.8:.8)+(quick?6:0))):0;
       ov.querySelector('[data-plan-time]').textContent=seconds?t('ap_pit_time',{n:seconds.toFixed(1)}):'';
     };
-    ov.querySelectorAll('[data-plan-set]').forEach(button=>button.onclick=()=>{selected=available.find(x=>x.id===button.dataset.planSet)||null;ov.querySelectorAll('[data-plan-set]').forEach(b=>b.classList.toggle('on',b===button));update();});
-    wing.onchange=update;service.onchange=update;ov.querySelectorAll('[data-plan-swap]').forEach(i=>i.onchange=update);ov.querySelector('[data-plan-cancel]').onclick=()=>{if(!pending)closePitDialog();};
+    // no set chosen means the tyres on the car stay; a second click on the chosen set takes it back
+    ov.querySelectorAll('[data-plan-set]').forEach(button=>button.onclick=()=>{const x=available.find(x=>x.id===button.dataset.planSet)||null;selected=selected===x?null:x;ov.querySelectorAll('[data-plan-set]').forEach(b=>{const on=!!selected&&b.dataset.planSet===selected.id;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});update();});
+    wingChips.forEach(b=>b.onclick=()=>{wing.value=wing.value===b.dataset.planWing?'':b.dataset.planWing;update();});
+    service.onchange=update;ov.querySelectorAll('[data-plan-swap]').forEach(i=>i.onchange=update);ov.querySelector('[data-plan-cancel]').onclick=()=>{if(!pending)closePitDialog();};
     bindRetirement(ov,c);
     confirm.onclick=async()=>{
       if(pending)return;
@@ -626,13 +732,56 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
   let intervalMode=false;
   // Clicking one of the team's drivers, in the tower or on the buttons, makes that car the one that is watched and called into the pit.
   const watchBtns=host.querySelectorAll('[data-race-watch]'),paintWatch=()=>watchBtns.forEach(b=>b.classList.toggle('on',b.dataset.raceWatch===watched));
-  const setWatched=id=>{if(!ownIds.includes(id)||id===watched)return;closePitDialog();watched=id;const c=ownCar();view.setCompound(c.compound);view.setLivery(c.e.livery);lastStops=c.stops;setLapStart=c.laps;drawAcc=1;paintWatch();};
+  // The camera can follow any car only to watch it drive; the instruments, the plan and the pit calls stay with the team's watched car.
+  let camId=null;const camChip=q('[data-race-camchip]');
+  const setCamera=id=>{
+    camId=id&&!ownIds.includes(id)?id:null;const c=camId?race.by_id[camId]:ownCar();view.setLivery(c.e.livery);
+    camChip.hidden=!camId;if(camId)camChip.textContent=t('ap_cam_following',{name:personName(c.e)||c.e.name||camId});camChip.title=t('ap_cam_back');drawAcc=1;
+  };
+  camChip.onclick=()=>setCamera(null);
+  const setWatched=id=>{if(!ownIds.includes(id))return;if(camId)setCamera(null);if(id===watched)return;closePitDialog();watched=id;const c=ownCar();view.setCompound(c.compound);view.setLivery(c.e.livery);lastStops=c.stops;setLapStart=c.laps;drawAcc=1;paintWatch();};
   watchBtns.forEach(b=>b.onclick=()=>setWatched(b.dataset.raceWatch));paintWatch();
-  orderBox.addEventListener('click',e=>{const id=e.target.closest('.ap-order-row')?.dataset.car;if(id)setWatched(id);});
+  // A car with a penalty still to serve has a "!" after its time; a click on it says what each penalty is for.
+  const penReasons=c=>{
+    const list=[];let served=0;
+    for(const e of race.events||[]){
+      if(e.id!==c.e.id)continue;
+      if(e.type==='penalty')list.push(e);else if(e.type==='served')served+=e.secs;
+    }
+    while(served>0&&list.length){const x=list[0];if(x.secs<=served){served-=x.secs;list.shift();}else{list[0]={...x,secs:x.secs-served};served=0;}}
+    const nameOf=id=>race.by_id[id]?.e.name||id;
+    return list.map(e=>t('ap_ev_contact_pen',{a:nameOf(e.id),b:nameOf(e.other),n:e.secs}));
+  };
+  let penPop=null;
+  const closePenPop=()=>{if(penPop){penPop.remove();penPop=null;}};
+  const openPenPop=(btn,id)=>{
+    const c=race.by_id[id];closePenPop();if(!c||!(c.pen_due>0))return;
+    penPop=document.createElement('div');penPop.className='ap-pen-pop';penPop.dataset.car=id;
+    penPop.innerHTML=penReasons(c).map(x=>`<div>${esc(x)}</div>`).join('')||`<div>+${esc(String(c.pen_due))} s</div>`;
+    host.appendChild(penPop);
+    const r=btn.getBoundingClientRect();
+    penPop.style.left=Math.max(4,Math.min(innerWidth-penPop.offsetWidth-4,r.right+6))+'px';
+    penPop.style.top=Math.max(4,Math.min(innerHeight-penPop.offsetHeight-4,r.top-4))+'px';
+  };
+  host.addEventListener('click',e=>{if(penPop&&!e.target.closest('.ap-pen,.ap-pen-pop'))closePenPop();});
+  orderBox.addEventListener('click',e=>{
+    const pen=e.target.closest('.ap-pen');
+    if(pen){e.stopPropagation();const id=pen.closest('.ap-order-row')?.dataset.car;if(penPop?.dataset.car===id)closePenPop();else if(id)openPenPop(pen,id);return;}
+    const id=e.target.closest('.ap-order-row')?.dataset.car;if(!id)return;if(ownIds.includes(id))setWatched(id);else setCamera(camId===id?null:id);});
   const gapBtn=q('[data-race-gapmode]');
+  // The wide classification adds each car's last lap after its time; it stays wide until it is folded again.
+  const expandBtn=q('[data-race-expand]'),tower=q('.ap-race-tower');
+  expandBtn.onclick=()=>{const wide=!tower.classList.contains('ap-tower-wide');tower.classList.toggle('ap-tower-wide',wide);expandBtn.textContent=wide?'◂':'▸';expandBtn.setAttribute('aria-expanded',wide);const label=t(wide?'ap_tower_fold':'ap_tower_expand');expandBtn.title=label;expandBtn.setAttribute('aria-label',label);drawAcc=1;fitHud(host.querySelector('.ap-view'),t);};
   gapBtn.onclick=()=>{intervalMode=!intervalMode;gapBtn.textContent=t(intervalMode?'ap_interval':'ap_gap')+' ⇅';drawAcc=1;};
   const setText=(el,v)=>{if(el.textContent!==v)el.textContent=v;};
-  let evSeen=0,msgNow=null;const msgQueue=[];
+  // Race control's radio: contacts, penalties and served penalties of every car, said in the same block as the
+  // driver's radio in practice. A new message shows alone for a while; the title opens the whole list.
+  let evSeen=0,radioMode='shut',radioTimer=0;const radioMsgs=[],RADIO_KEEP=40,RADIO_SHOW_MS=9000;
+  const radioBox=q('[data-race-radio]'),radioList=q('[data-race-radio-list]'),radioHead=q('[data-race-radio-head]');
+  const radioShow=mode=>{clearTimeout(radioTimer);radioMode=mode;radioBox.classList.remove('shut','peek','open');radioBox.classList.add(mode);radioHead.setAttribute('aria-expanded',mode==='open');fitHud(host.querySelector('.ap-view'),t);if(mode==='peek')radioTimer=setTimeout(()=>{if(!dead)radioShow('shut');},RADIO_SHOW_MS);};
+  const paintRadio=()=>{const keep=radioList.scrollTop;radioList.innerHTML=radioMsgs.map(m=>`<div class="ap-radio-msg ${m.tone}${m.fresh?' new':''}"><em>${esc(m.at)}</em><span>${esc(m.text)}</span></div>`).join('');radioList.scrollTop=keep;radioMsgs.forEach(m=>m.fresh=false);};
+  radioHead.onclick=()=>radioShow(radioMode==='open'?'shut':'open');
+  const raceClock=sec=>{const x=Math.max(0,Math.floor(sec));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0');};
   let fastest = kart ? null : race.fastestLap?.();
   let fastestUntil = 0;
   let fastestAnimation;
@@ -654,25 +803,34 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
   function renderOrder(order,leader){
     const own=ownCar(),rh=innerWidth<=650?24:27;
     orderBox.style.setProperty('--rh',rh+'px');orderBox.style.height=order.length*rh+'px';
+    let stopChars=1;
     order.forEach((c,i)=>{
       let el=rowEls.get(c.e.id);
-      if(!el){el=document.createElement('div');el.className='ap-order-row';el.innerHTML='<b></b><span><span class="ap-rival-name"></span><i class="ap-fastest-marker" role="img" hidden>◆</i></span><i class="ap-tyrebadge"></i><em class="ap-stopn"></em><strong></strong>';rowEls.set(c.e.id,el);orderBox.appendChild(el);}
+      if(!el){el=document.createElement('div');el.className='ap-order-row';el.innerHTML='<b></b><span><span class="ap-rival-name"></span></span><i class="ap-tyrebadge"></i><em class="ap-stopn"></em><strong></strong><button type="button" class="ap-pen" hidden>!</button><small class="ap-lastlap"></small>';rowEls.set(c.e.id,el);orderBox.appendChild(el);}
       el.style.setProperty('--i',i);
-      el.classList.toggle('mine',!!c.e.mine);el.classList.toggle('watched',c===own);el.dataset.car=c.e.id;el.dataset.trackStatus=c.dnf?'dnf':c.finish!==null?'finished':c.pit?'pit':'flying';
-      const [pos,name,tyre,stops,gap]=el.children;
+      el.classList.toggle('mine',!!c.e.mine);el.classList.toggle('watched',c===own);el.classList.toggle('cam',c.e.id===camId);el.dataset.car=c.e.id;el.dataset.trackStatus=c.dnf?'dnf':c.finish!==null?'finished':c.pit?'pit':'flying';
+      const [pos,name,tyre,stops,gap,pen,lastLap]=el.children;
+      {const last=race.lasts?.[c.e.id];setText(lastLap,last?time(last.time):'—');lastLap.classList.toggle('ap-lap-invalid',last?.valid===false);}
       setText(pos,String(i+1));
-      setText(name.firstElementChild,personName(c.e)+(c.pit?' 🅿':c.blue_for?' 🔵':'')+(c.pen_due&&!c.dnf?' ! +'+c.pen_due+'s':''));
-      const marker = name.lastElementChild;
-      marker.hidden = fastest?.id !== c.e.id;
-      if (!marker.hidden) {
-        marker.title = `${t('ap_fastest_lap')} · ${time(fastest.time)}`;
-        marker.setAttribute('aria-label', marker.title);
-      }
+      setText(name.firstElementChild,personName(c.e)+(c.pit?' 🅿':c.blue_for?' 🔵':''));
+      const due=c.pen_due>0&&!c.dnf&&c.finish===null;
+      if(pen.hidden===due){pen.hidden=!due;}
+      if(due){const label=t('ap_pen_due',{n:c.pen_due});if(pen.title!==label){pen.title=label;pen.setAttribute('aria-label',label);}}
+      else if(penPop?.dataset.car===c.e.id)closePenPop();
+      // the fastest lap colours the position purple instead of taking room in the row
+      const fl = fastest?.id === c.e.id;
+      el.classList.toggle('fastest', fl);
+      if (fl) { pos.title = `${t('ap_fastest_lap')} · ${time(fastest.time)}`; pos.setAttribute('aria-label', String(i+1) + ' · ' + pos.title); }
+      else if (pos.title) { pos.removeAttribute('title'); pos.removeAttribute('aria-label'); }
       setText(tyre,c.compound);tyre.style.setProperty('--tc',TYRE_COL[c.compound]||TYRE_COL.M);tyre.title=t('ap_c_'+c.compound);
-      setText(stops,String(c.stops));stops.title=t('ap_pit_stops')+': '+c.stops;
+      // the laps the car stopped in, as "15,30"; 0 without a stop
+      const stopText=c.stop_laps?.length?c.stop_laps.join(','):String(c.stops);stopChars=Math.max(stopChars,stopText.length);
+      if(stops.textContent!==stopText){stops.textContent=stopText;stops.title=t('ap_pit_stops')+': '+c.stops+(c.stop_laps?.length?' ('+c.stop_laps.join(', ')+')':'');}
       const before=i>0?order[i-1]:null;
       setText(gap,c.dnf?(c.dnf==='dsq'?'DSQ':'DNF'):c.finish!==null?'🏁':c===leader||!before?'—':intervalMode?gapText(before,c):gapText(leader,c));
     });
+    // the stops column is as wide as the longest list of stop laps, the same in every row so the columns stay aligned
+    const stopW=stopChars<=1?'':Math.ceil(stopChars*(rh<27?5.6:6.3)+2)+'px';if(orderBox.style.getPropertyValue('--stopw')!==stopW){if(stopW)orderBox.style.setProperty('--stopw',stopW);else orderBox.style.removeProperty('--stopw');}
   }
   function draw(dt){
     if(dead)return;
@@ -683,7 +841,8 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
       if(teammate)setWatched(teammate);
     }
     const rendered=race.cars.map((_,i)=>playback.sample(i));
-    const own=ownCar(),oi=ownIndex(),visual=rendered[oi],p=pose(visual),neutral=race.t<race.sc_until;
+    if(camId){const cc=race.by_id[camId];if(!cc||cc.finish!==null||cc.dnf&&race.t>=(cc.clear_at??race.sc_until))setCamera(null);}
+    const own=ownCar(),oi=ownIndex(),visual=rendered[oi],ci=camId?race.cars.indexOf(race.by_id[camId]):oi,p=pose(rendered[ci]),neutral=race.t<race.sc_until;
     const speedNow = visual.v;
     const gear = kart || speedNow < 1 ? 0 : Math.min(8, 1 + Math.floor(speedNow / 11));
     // A kart has one ratio. Its engine note must climb with speed without shift cuts.
@@ -692,14 +851,15 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
     const active = !own.dnf && own.finish === null && own.stop_until <= race.t;
     const throttle = active ? Math.max(0, visual.pedal) : 0;
     const brake = active ? Math.max(0, -visual.pedal) : 0;
-    Object.assign(view.S,p,{u:speedNow,v:0,t:race.t,gear,rpm,thr:throttle,brk:brake,
-      ax:0,ay:0,pit:own.pit?(own.stop_until>race.t?2:1):0,lap:own.laps});
+    const camCar=race.cars[ci];
+    Object.assign(view.S,p,{u:rendered[ci].v,v:0,t:race.t,gear,rpm,thr:throttle,brk:brake,
+      ax:0,ay:0,pit:camCar.pit?(camCar.stop_until>race.t?2:1):0,lap:own.laps});
     updateDrivingMeters(host,view.S,t);
     engine?.update({rpm,gear,throttle,speed:speedNow,
       time:race.t,camera:view.camera,playing:!paused&&!pending&&!own.dnf&&own.finish===null&&soundEnabled});
     paintSound();
-    view.setCompound(own.compound);
-    view.setField(rendered.filter((_,i)=>i!==oi).map(c=>({...pose(c),col:c.e.col,livery:c.e.livery,compound:c.compound,hidden:c.finish!==null||c.dnf&&race.t>=(c.clear_at??race.sc_until)})));
+    view.setCompound(race.cars[ci].compound);
+    view.setField(rendered.filter((_,i)=>i!==ci).map(c=>({...pose(c),col:c.e.col,livery:c.e.livery,compound:c.compound,hidden:c.finish!==null||c.dnf&&race.t>=(c.clear_at??race.sc_until)})));
     if(neutral&&race.flag!=='red'){const lead=race.order().find(c=>!c.dnf&&c.finish===null&&!c.pit);view.setSafetyCar(lead?pose({...rendered[race.cars.indexOf(lead)],p:rendered[race.cars.indexOf(lead)].p+35,lane:0,dnf:null,pit:false}):null);}else view.setSafetyCar(null);
     const n=race.t<race.cfg.lights?Math.min(5,Math.max(0,Math.floor((race.t-1)/.8)+1)):0;view.lights(n);q('[data-race-lights]').hidden=!n;q('[data-race-lights]').innerHTML=[0,1,2,3,4].map(i=>`<i class="${i<n?'on':''}"></i>`).join('');
     drawAcc+=dt;if(drawAcc>.15){drawAcc=0;const order=race.order(),leader=order.find(c=>!c.dnf),position=order.indexOf(own)+1;
@@ -710,21 +870,34 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
       if (!kart) paintFastestLap();
       renderOrder(order,leader);
       fitHud(host.querySelector('.ap-view'),t);
-      {const evs=race.events||[],nameOf=id=>race.by_id[id]?.e.name||id;
+      {const evs=race.events||[],nameOf=id=>race.by_id[id]?.e.name||id;let added=false;
         while(evSeen<evs.length){const e=evs[evSeen++];
-          const text=e.type==='penalty'?t('ap_ev_penalty',{a:nameOf(e.id),b:nameOf(e.other),n:e.secs}):e.type==='served'?t('ap_ev_served',{a:nameOf(e.id),n:e.secs}):e.tier==='touch'?t('ap_ev_touch',{a:nameOf(e.id),b:nameOf(e.other)}):e.tier==='spin'?t('ap_ev_spin',{a:nameOf(e.id),b:nameOf(e.other)}):t('ap_ev_crash',{a:nameOf(e.id),b:nameOf(e.other)});
-          msgQueue.push(text);}
-        if(!msgNow&&msgQueue.length)msgNow={text:msgQueue.shift(),until:race.t+7};
-        if(msgNow&&race.t>msgNow.until)msgNow=null;
-        const el=q('[data-race-msg]');setText(el,msgNow?msgNow.text:'');el.hidden=!msgNow;}
+          const text=e.type==='penalty'?t('ap_ev_contact_pen',{a:nameOf(e.id),b:nameOf(e.other),n:e.secs}):e.type==='served'?t('ap_ev_served',{a:nameOf(e.id),n:e.secs}):e.tier==='touch'?t('ap_ev_touch',{a:nameOf(e.id),b:nameOf(e.other)}):e.tier==='spin'?t('ap_ev_contact_spin',{a:nameOf(e.id),b:nameOf(e.other)}):t('ap_ev_contact_crash',{a:nameOf(e.id),b:nameOf(e.other)});
+          const tone=e.type==='served'?'info':e.type==='penalty'||e.tier==='touch'?'warn':'bad';
+          radioMsgs.unshift({text,tone,fresh:true,at:raceClock((e.t??race.t)-race.cfg.lights)});added=true;}
+        if(added){radioMsgs.length=Math.min(radioMsgs.length,RADIO_KEEP);paintRadio();if(radioMode!=='open')radioShow('peek');}}
       focusClassification(q('[data-race-order]'),own.laps);
       q('[data-race-speed]').textContent=Math.round(own.v*3.6);q('[data-race-gear]').textContent=view.S.gear||'N';
       if(own.stops!==lastStops){lastStops=own.stops;setLapStart=own.laps+Math.max(0,(mod(own.p,L))/L);}
       const onSet=Math.max(0,own.laps+Math.max(0,mod(own.p,L)/L)-setLapStart),rate=onSet>.4?own.wear/onSet:null,err=payload.tyre_err,laps=rate&&rate>0?Math.max(0,(.72-own.wear)/rate):null,left=err==null||laps==null?null:err<.02?Math.floor(laps):Math.max(0,Math.floor(laps*(1-err)))+'–'+Math.max(1,Math.ceil(laps*(1+err)));
       const water=M.RACE.waterAt(race.cfg,race.t),rain=water>.05;
+      // the strategist's plan for this car from before the start, the current stint marked; without one, the estimate from this set
+      const footer=strategistHtml(own,water)??(left==null?'':`<div class="ap-wheel-footer"><span>${esc(t('ap_rt_left',{n:left}))}</span></div>`);
+      let ers = '';
+      if (race.ers) {
+        const charge = Math.round(100 * own.ers_charge / own.ers_capacity);
+        const state = !active || neutral || own.pit ? 'standby'
+          : own.ers_overtake ? 'overtake' : own.ers_push ? 'deploy' : 'charge';
+        const outputState = state === 'standby' ? 'idle'
+          : own.ers_state === 'power' && own.ers_overtake ? 'overtake' : own.ers_state;
+        ers = race.ersLines
+          ? `<div data-race-ers title="${esc(t('ap_hud_ers'))}">🔋 ${ersHudHtml(charge, outputState, state === 'standby' ? 0 : own.ers_kw, own.ers_last, t)}</div>`
+          : `<div class="ap-wheel-meta" data-race-ers title="${esc(t('ap_hud_ers'))}"><span>🔋 ${charge}%</span><span>${esc(t('ap_ers_' + state))}</span></div>`;
+      }
       const html=`<div class="ap-wheel-meta">${kart?'':`<span>⛽ ${own.fuel.toFixed(1)} kg</span>`}<span>${rain?'🌧️ '+water.toFixed(1)+' mm':'☀️'}</span></div>
+        ${ers}
         ${tyreHudHtml({compound:own.compound,wear:FACT.map(f=>own.wear*f),remaining:true},t)}
-        ${left==null?'':`<div class="ap-wheel-footer"><span>${esc(t('ap_rt_left',{n:left}))}</span></div>`}`;
+        ${footer}`;
       const box=q('[data-race-tyres]');if(box._html!==html){box.innerHTML=html;box._html=html;}
       if(race.t-weatherAt>3){weatherAt=race.t;{const hf=(payload.hour||12)+race.t/3600,w=q('[data-race-wx]'),h=weatherShort(M,payload.forecast,hf,t,10,payload.wx_half);if(w._h!==h){w.innerHTML=h;w._h=h;}}view.setConditions(M.SIM.condAt(payload.forecast,(payload.hour||12)+race.t/3600),(payload.hour||12)+race.t/3600);}
       q('[data-race-box]').disabled=race.commands.some(x=>x.t>race.t)||pending||!!own.retire_requested||(own.pit&&own.serviced)||!!own.dnf||own.finish!==null||race.done;
@@ -732,6 +905,18 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
       q('[data-race-through]').disabled=q('[data-race-box]').disabled||!!own.request||own.pit||!!pitDialog;
       const canvas=q('[data-race-map]'),g=canvas.getContext('2d'),scale=Math.min(150/(bounds.maxX-bounds.minX),100/(bounds.maxY-bounds.minY)),xy=p=>[10+(p.x-bounds.minX)*scale,110-(p.y-bounds.minY)*scale];
       g.clearRect(0,0,170,120);g.strokeStyle='#c2cad7';g.lineWidth=2;g.beginPath();for(let i=0;i<track.N;i+=4){const [x,y]=xy({x:track.x[i],y:track.y[i]});i?g.lineTo(x,y):g.moveTo(x,y);}g.closePath();g.stroke();for(const c of race.cars){if(c===own)continue;const [x,y]=xy(pose(c));g.fillStyle=c.dnf?'#888':c.e.mine?'#ffd166':c.pit?'rgba(111,168,255,.55)':'#6fa8ff';g.beginPath();g.arc(x,y,3.6,0,7);g.fill();g.strokeStyle='rgba(8,12,20,.9)';g.lineWidth=1.2;g.stroke();}{const [x,y]=xy(pose(own));g.fillStyle='rgba(255,76,84,.28)';g.beginPath();g.arc(x,y,9+2*Math.sin(performance.now()/260),0,7);g.fill();g.fillStyle='#ff3b3b';g.beginPath();g.arc(x,y,5.2,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=2;g.stroke();}
+      if (race.ersLines) {
+        canvas.title = t('ap_ers_map');
+        for (const [fraction, color] of [[race.ersLines.detection, '#ffd166'], [race.ersLines.activation, '#70e9c5']]) {
+          const i = Math.floor(fraction * track.N);
+          const [x, y] = xy({x: track.x[i], y: track.y[i]});
+          g.strokeStyle = color; g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(x - 4 * track.nx[i], y + 4 * track.ny[i]);
+          g.lineTo(x + 4 * track.nx[i], y - 4 * track.ny[i]);
+          g.stroke();
+        }
+      }
     }
     checkpoint();
     if(race.done&&!reported){closePitDialog();checkpoint(true);reported=true;onFinish({race_commands:race.commands,laps:race.player_laps,duration:race.t-6,dnf:own.dnf,race_result:race.result()});}

@@ -30,8 +30,9 @@ export function lapsToCliff(note, cliff, err, key) {
   const centre = real * (1 + bias);
   return { mid: Math.max(1, Math.round(centre)), lo: Math.max(1, Math.floor(centre * (1 - err))), hi: Math.max(1, Math.ceil(centre * (1 + err))) };
 }
-const PACE = { S: 0, M: .6, H: 1.1 }, PIT = 20;
+const PACE = { S: 0, M: .6, H: 1.1 }, PIT = 20, MAX_STINTS = 5;
 // The cheapest way to cover the race with the compounds the practice has data for: {compound, laps} in racing order.
+// null: no data, or even MAX_STINTS sets cannot cover the race.
 export function strategyPlan(notes, raceLaps, cliff, err) {
   const life = {};
   for (const c of ['S', 'M', 'H']) if (notes[c] && notes[c].laps >= 2) life[c] = Math.max(2, Math.floor(lapsToCliff(notes[c], cliff, err, 'plan' + c).mid * .95));
@@ -52,9 +53,65 @@ export function strategyPlan(notes, raceLaps, cliff, err) {
     const cost = (seq.length - 1) * PIT + seq.reduce((a, c, i) => a + laps[i] * PACE[c], 0);
     if (!best || cost < best.cost) best = { cost, stints: seq.map((c, i) => ({ compound: c, laps: laps[i] })) };
   };
-  for (const a of kinds) { tryPlan([a]); for (const b of kinds) { tryPlan([a, b]); for (const c of kinds) tryPlan([a, b, c]); } }
+  // up to MAX_STINTS sets (MAX_STINTS - 1 stops): a high-wear track may need more than two stops
+  const walk = seq => { if (seq.length) tryPlan(seq); if (seq.length < MAX_STINTS) for (const c of kinds) walk([...seq, c]); };
+  walk([]);
   return best && best.stints;
 }
+
+// The strategist during the race, like a navigation: from where the car is now, the set on it and the sets still in the
+// garage, the cheapest way to the flag. It is worked out again every lap, so a stop left out, faster wear or rain gives
+// a new plan. Rates are the practice notes of the car, corrected by what this race has shown so far; the strategist's
+// level decides how far off the life of a set may be and how much he trusts the laps of the race.
+//   notes: practice notes {S:{wear,laps}}, err: tyreErr(level), cliff: the wear to stop at,
+//   cur: {compound, wear, measured: wear per lap on this set in the race or null, onSet: laps on it, frac: part of the lap done},
+//   lapsDone: whole laps behind, raceLaps, sets: [{compound, wear}] the sets that can still go on, used: compounds used,
+//   prev: the signature of the last plan (kept unless a new one is clearly better), mustStop: the set is wrong for the track.
+// Returns null when nothing can be planned, {short:true} when the sets left cannot reach the flag, or
+// {stints:[{compound, to}], sig}; `to` is the lap the stint ends with.
+export function liveStrategy({ notes = {}, err, cliff, cur, lapsDone, raceLaps, sets = [], used = [], prev = null, mustStop = false }) {
+  if (err == null) return null;
+  const left = raceLaps - lapsDone;                         // laps still to start, the one being driven included
+  if (left <= 0) return null;
+  const k = cur.measured != null ? Math.min(1, cur.onSet / 8) * (1 - err) : 0;
+  const rate = {};
+  for (const c of ['S', 'M', 'H', 'I', 'W']) if (notes[c] && notes[c].laps >= 2) rate[c] = notes[c].wear / notes[c].laps / (1 + (hash('plan' + c) - .5) * 2 * err);
+  // what the race shows about the current compound moves the others the same way (fuel, track temperature, the driver)
+  let f = 1;
+  if (k > 0 && rate[cur.compound]) f = clamp(1 + k * (cur.measured / rate[cur.compound] - 1), .6, 1.8);
+  else if (k > 0) rate[cur.compound] = cur.measured;
+  for (const c in rate) rate[c] *= f;
+  const lifeOf = (c, wear) => (rate[c] ? Math.floor(Math.max(0, cliff - wear) / Math.max(rate[c], 1e-4) * .95) : 0);
+  const curRate = rate[cur.compound];
+  const curMax = mustStop ? 1 : curRate ? Math.max(1, Math.floor(Math.max(0, cliff - cur.wear) / curRate + cur.frac)) : 1;
+  const pool = {};
+  for (const x of sets) { const l = lifeOf(x.compound, x.wear); if (l >= 2) (pool[x.compound] = pool[x.compound] || []).push(l); }
+  for (const c in pool) pool[c].sort((a, b) => b - a);
+  const kinds = Object.keys(pool), dry = c => c === 'S' || c === 'M' || c === 'H';
+  const ruleMet = u => u.some(c => !dry(c)) || new Set(u.filter(dry)).size >= 2;
+  let best = null;
+  const tryPlan = seq => {
+    const lives = [curMax], taken = {};
+    for (const c of seq) { const i = taken[c] || 0; if (!pool[c] || i >= pool[c].length) return; lives.push(pool[c][i]); taken[c] = i + 1; }
+    const comp = [cur.compound, ...seq];
+    if (!ruleMet([...used, ...seq])) return;               // two different dry compounds by the flag, as the rules ask
+    if (lives.reduce((a, b) => a + b, 0) < left) return;
+    const least = comp.map((c, i) => (i === 0 ? 1 : Math.min(3, lives[i]))), laps = [...least];
+    let rest = left - least.reduce((a, b) => a + b, 0);
+    if (rest < 0) return;
+    for (const i of comp.map((c, i) => i).sort((a, b) => PACE_ALL[comp[a]] - PACE_ALL[comp[b]] || a - b)) { const take = Math.max(0, Math.min(lives[i] - laps[i], rest)); laps[i] += take; rest -= take; }
+    if (rest > 0) return;
+    const sig = comp.join('');
+    const cost = seq.length * PIT + comp.reduce((a, c, i) => a + laps[i] * PACE_ALL[c], 0) - (prev && prev === sig ? 4 : 0);
+    if (!best || cost < best.cost) best = { cost, sig, laps, comp };
+  };
+  const walk = seq => { tryPlan(seq); if (seq.length < MAX_STINTS - 1) for (const c of kinds) walk([...seq, c]); };
+  walk([]);
+  if (!best) return rate[cur.compound] ? { short: true, stints: [], sig: null } : null;   // the sets left do not reach the flag
+  let to = lapsDone;
+  return { sig: best.sig, stints: best.comp.map((c, i) => ({ compound: c, to: (to += best.laps[i]) })) };
+}
+const PACE_ALL = { ...PACE, I: 3, W: 5 };
 
 // ── chief mechanic ────────────────────────────────────────────────────────
 // null: the research sliders have no coloured zones; otherwise the zone edges are off by up to this share of the slider.

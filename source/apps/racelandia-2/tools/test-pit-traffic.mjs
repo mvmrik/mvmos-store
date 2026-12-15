@@ -121,6 +121,32 @@ for (let i = 0; i < states.length; i++) for (let c = 0; c < entries.length; c++)
 }
 console.log('PASS: race queue, drive-through, service and JavaScript/Python engine parity');
 
+// Traffic version 7: the pit lane where it runs on the track, the hold where the exit lane starts to join, entry behind a passing car.
+{
+  const cfg7 = { ...cfg, traffic_version: 7, merge_from: 0, slow_from: 0, pit_from: 0, profile: { ...cfg.profile, off: Array(180).fill(0) },
+    entries: Array.from({ length: 8 }, (_, grid) => ({ ...entries[0], id: 'v7car' + grid, grid, mine: grid === 0, team: 'team' + grid, box_off: (grid - 4) * 12,
+      pit_lap: 0, pit_plan: grid ? [{ lap: 1 + grid % 3, tyre: 'H' }] : undefined, pit_times: [{ tyre: 3, repair: 3, both: 8 }] })) };
+  const race7 = new Race(cfg7, [{ t: 0, car: 'v7car0', compound: 'H' }]), js7 = [];
+  for (let n = 0; n < 3000 && !race7.done; n++) { race7.step(); if (n % 10 === 0) js7.push(race7.cars.map(c => [c.p, c.v, c.lane, c.stops, c.pit])); }
+  assert.ok(race7.cars.every(c => c.stops >= 1), 'Every car makes its stop under the version 7 pit rules');
+  const py7 = spawnSync('python3', ['-c', `import importlib.util,json,sys
+spec=importlib.util.spec_from_file_location('engine',sys.argv[1]);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+data=json.load(sys.stdin);r=m.Race(data['cfg'],data['commands']);out=[]
+for n in range(3000):
+ if r.done:break
+ r.step()
+ if n%10==0:out.append([[c['p'],c['v'],c['lane'],c['stops'],c['pit']] for c in r.cars])
+json.dump(out,sys.stdout)`, fileURLToPath(new URL('../race_engine.py', import.meta.url))], { input: JSON.stringify({ cfg: cfg7, commands: [{ t: 0, car: 'v7car0', compound: 'H' }] }), encoding: 'utf8', maxBuffer: 10e6 });
+  assert.equal(py7.status, 0, py7.stderr);
+  const server7 = JSON.parse(py7.stdout);
+  assert.equal(server7.length, js7.length);
+  for (let i = 0; i < js7.length; i++) for (let c = 0; c < js7[i].length; c++) for (let k = 0; k < 5; k++) {
+    if (typeof js7[i][c][k] === 'boolean') assert.equal(js7[i][c][k], server7[i][c][k], `v7 parity at ${i}/${c}/${k}`);
+    else assert.ok(Math.abs(js7[i][c][k] - server7[i][c][k]) < 1e-6, `v7 parity at ${i}/${c}/${k}: ${js7[i][c][k]} vs ${server7[i][c][k]}`);
+  }
+  console.log('PASS: version 7 pit lane on the track, held exit and JavaScript/Python parity');
+}
+
 for (const kart of [false, true]) {
   const config = { ...cfg, kart, entries: entries.slice(0, 2).map(car => ({ ...car, name: car.id })) };
   const retirement = new Race(config);

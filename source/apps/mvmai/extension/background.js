@@ -304,30 +304,63 @@ function watchConsole(secret, origin) {
 
 function pageSnapshot(origin) {
   if (location.origin !== origin) return {error: 'tab_changed'};
-  function selector(el) {
+  function selector(target) {
+    function resolvesToTarget(candidate) {
+      if (candidate.length > 500) return false;
+      const matches = document.querySelectorAll(candidate);
+      return matches.length === 1 && matches[0] === target;
+    }
+
     const chain = [];
-    while (el && chain.length < 20) {
-      if (el.id) {
-        const unique = '#' + CSS.escape(el.id);
-        if (document.querySelectorAll(unique).length === 1) {
-          chain.unshift(unique);
-          return chain.join(' > ').slice(0, 500);
-        }
+    for (let el = target; el; el = el.parentElement) {
+      const name = CSS.escape(el.localName);
+      const anchors = [];
+      if (el.id) anchors.push('#' + CSS.escape(el.id));
+      const testId = el.getAttribute('data-testid');
+      if (testId) anchors.push(`${name}[data-testid="${CSS.escape(testId)}"]`);
+      const href = el.getAttribute('href');
+      if (name === 'a' && href && /^\/[\w/-]+$/.test(href)) {
+        anchors.push(`a[href="${CSS.escape(href)}"]`);
+      }
+      for (const anchor of anchors) {
+        const candidate = [anchor, ...chain].join(' > ');
+        if (resolvesToTarget(candidate)) return candidate;
       }
       const parent = el.parentElement;
-      const name = el.localName;
-      const index = parent ? Array.from(parent.children).filter(sibling => sibling.localName === name).indexOf(el) + 1 : 1;
-      chain.unshift(name + ':nth-of-type(' + index + ')');
-      el = parent;
+      const siblings = parent ? Array.from(parent.children).filter(sibling => sibling.localName === el.localName) : [el];
+      chain.unshift(siblings.length === 1 ? name : `${name}:nth-of-type(${siblings.indexOf(el) + 1})`);
+      if (chain.join(' > ').length > 500) break;
     }
-    return chain.join(' > ').slice(0, 500);
+
+    while (chain.length) {
+      const candidate = chain.join(' > ');
+      if (resolvesToTarget(candidate)) return candidate;
+      chain.shift();
+    }
+    return null;
   }
+
+  const groups = [[], [], [], []];
+  const controlSelector = 'button,a[href],input,textarea,select,[role=button],[role=link],' +
+    '[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[contenteditable=true]';
+  for (const el of document.querySelectorAll(controlSelector)) {
+    if (el.matches('input[type=password],input[type=hidden],input[type=file],:disabled,[aria-disabled=true]') ||
+        !el.checkVisibility({visibilityProperty: true})) continue;
+    const rect = el.getBoundingClientRect();
+    const inViewport = rect.bottom > 0 && rect.top < window.innerHeight &&
+      rect.right > 0 && rect.left < window.innerWidth;
+    const group = el.closest('dialog,[role=dialog],[role=alertdialog],[role=menu]') ? 0 :
+      inViewport ? (el.closest('main,[role=main]') ? 1 : 2) : 3;
+    groups[group].push(el);
+  }
+
   const controls = [];
-  for (const el of document.querySelectorAll('button,a[href],input,textarea,select,[role=button],[contenteditable=true]')) {
-    if (!el.getClientRects().length || el.matches('input[type=password],input[type=hidden]')) continue;
+  for (const el of groups.flat()) {
+    const target = selector(el);
+    if (!target) continue;
     const label = el.getAttribute('aria-label') || el.labels?.[0]?.innerText ||
       el.innerText || el.getAttribute('placeholder') || '';
-    controls.push({tag: el.localName, label: label.trim().slice(0, 160), selector: selector(el)});
+    controls.push({tag: el.localName, label: label.trim().slice(0, 160), selector: target});
     if (controls.length === 45) break;
   }
   return {title: document.title.slice(0, 250), origin: location.origin,
@@ -346,7 +379,8 @@ function pageAction(action, selector, text, origin, approved) {
   const filling = action === 'fill';
   const field = el.matches('textarea,input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=number],:not([type]))');
   if (filling && ((!field && !el.isContentEditable) || el.readOnly)) return {error: 'target'};
-  if (!filling && !el.matches('button,a[href],input,select,[role=button],[role=link],[tabindex]')) return {error: 'target'};
+  if (!filling && !el.matches('button,a[href],input,select,[role=button],[role=link],[tabindex],' +
+      '[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio]')) return {error: 'target'};
   const targetUrl = el.closest('a[href]')?.href || el.form?.action || '';
   if (targetUrl && !/^https?:/i.test(targetUrl)) return {error: 'target'};
   const label = el.getAttribute('aria-label') || el.labels?.[0]?.innerText ||

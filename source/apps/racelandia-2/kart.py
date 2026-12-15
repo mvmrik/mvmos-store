@@ -114,8 +114,14 @@ def checked_timing(engine, cfg, result, report):
                 return None
             clean.append(dict(time=round(lap_time, 3), sectors=sectors, valid=valid and not pit, out=False, pit=pit, pen=0))
         total = sum(lap['time'] for lap in clean)
-        if total > duration + .01 or (row['time'] is not None and abs(total + row['penalty'] - row['time']) > .01):
+        if total > duration + .01:
             return None
+        if row['time'] is not None:
+            # Laps use the interpolated crossing; classification uses the end of that simulation step.
+            rounding = .0005 * (len(clean) + 1) + 1e-9
+            finish_gap = row['time'] - row['penalty'] - total
+            if not -rounding <= finish_gap <= engine.DT + rounding:
+                return None
         laps_by[ident] = clean
 
         # Older open clients send timing without telemetry.

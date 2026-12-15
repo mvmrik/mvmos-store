@@ -185,7 +185,7 @@ _PACE = {("engine", "perf"): .030, ("engine", "eff"): .003, ("gearbox", "perf"):
          ("frontWing", "eff"): .003, ("rearWing", "eff"): .003}
 
 
-def car_mods(stats):
+def car_mods(stats, *, dynamic_ers=False):
     """What a set of fitted designs does to the car. `stats` maps each part to its segments."""
     def x(part, seg):
         return (stats.get(part, {}).get(seg, STOCK) - STOCK) / STOCK
@@ -215,7 +215,7 @@ def car_mods(stats):
     wear["suspension"] *= 1 + .5 * over_grip
     crash = {p: 1.0 for p in PARTS}
     crash["suspension"] = max(.4, 1 - .3 * x("suspension", "eff"))
-    pace = sum(c * x(p, s) for (p, s), c in _PACE.items()) - mass * .0004
+    pace = sum(c * x(p, s) for (p, s), c in _PACE.items() if not dynamic_ers or p != 'battery') - mass * .0004
     pace -= .05 * min(1.5, over_grip) + .03 * min(1.0, over_brake) + .02 * min(1.0, over_gear)
     return {"sim": {k: round(v, 5) for k, v in sim.items()},
             "wear": {k: round(v, 4) for k, v in wear.items()}, "crash": {k: round(v, 4) for k, v in crash.items()},

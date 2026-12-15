@@ -35,6 +35,92 @@ def profile_speed(speeds, fraction, interpolate):
     return speeds[i] + (speeds[(i + 1) % len(speeds)] - speeds[i]) * (sample - i)
 
 
+# Energy is measured in MJ and power in MW. Keep in sync with public/race.js.
+def fit_ers(car, design, charge_fraction):
+    wear = car['parts'].get('battery', 0)
+    car['ers_capacity'] = 4 * (1 - .5 * wear) * design.get('ersK', 1)
+    car['ers_power'] = .12 * (1 - .3 * wear) * design.get('ersPK', 1)
+    car['ers_charge'] = car['ers_capacity'] * charge_fraction
+
+
+def ers_power(car, base, upcoming, top):
+    # Braking zones and slow corners leave little room for extra traction.
+    if car['v'] < 24 or base < top * .55 or upcoming < base - .8:
+        return 0
+    overtake = car['ers_overtake']
+    if not car['ers_push'] and (not overtake or car['ers_charge'] < .25 * car['ers_capacity']):
+        return 0
+    limit = (3.5 if car['ers_push'] else 0) + (.5 if overtake else 0)
+    return max(0, min(car['ers_power'] * (1.5 if overtake else 1),
+                      car['ers_charge'] / DT, (limit - car['ers_spent']) / DT))
+
+
+def settle_ers_lap(car, cars):
+    # Check the measured interval at the start/finish line for the next lap.
+    stamp = car['ers_line']
+    car['ers_overtake'] = stamp is not None and any(
+        other is not car and not other['dnf'] and other['finish'] is None
+        and other['laps'] == car['laps'] and other['ers_line'] is not None
+        and 0 < stamp - other['ers_line'] <= 1 + 1e-9 for other in cars)
+    craft = car['e'].get('racecraft', .5)
+    car['ers_push'] = not car['ers_push'] and car['ers_charge'] >= car['ers_capacity'] * (.54 - .16 * craft)
+    car['ers_spent'] = 0
+
+
+def ers_lines(profile):
+    """Place activation at the start of the fastest sustained straight."""
+    speeds = profile['speeds']
+    top = max(speeds)
+    window = max(1, min(len(speeds) // 3, round(220 * len(speeds) / profile['length'])))
+    first = max(range(len(speeds)), key=lambda i: sum(speeds[(i+j) % len(speeds)] for j in range(window)))
+    for _ in range(window):
+        if speeds[(first-1) % len(speeds)] < .86 * top:
+            break
+        first = (first-1) % len(speeds)
+    activation = first / len(speeds)
+    return {'detection': (activation - 75 / profile['length']) % 1, 'activation': activation}
+
+
+def fit_race_ers(car, design):
+    wear = car['parts'].get('battery', 0)
+    capacity = max(.3, 1 + 1.6 * (design.get('ersK', 1) - 1))
+    power = max(.3, 1 + 1.6 * (design.get('ersPK', 1) - 1))
+    car['ers_capacity'] = min(4, 2.8 * capacity) * (1 - .5 * wear)
+    car['ers_power'] = min(.350, .220 * power) * (1 - .3 * wear)
+    car['ers_charge'] = car['ers_capacity'] * .55
+
+
+def race_ers_request(car, speed, base, upcoming, top):
+    craft = car['e'].get('racecraft', .5)
+    attack = car['ers_overtake'] and car['ers_charge'] > .12 * car['ers_capacity']
+    if speed < 24 or base < top * .56:
+        return 0
+    if upcoming < base - 1.0 and base > top * .78:
+        if not attack and car['ers_charge'] < car['ers_capacity'] * .90:
+            return -max(0, min(.16 * (.65 + .35 * craft), (car['ers_capacity']-car['ers_charge']) / DT,
+                               (8.5 - car['ers_harvested']) / DT))
+        return 0
+    if upcoming < base - .65 or not (car['ers_push'] or attack):
+        return 0
+    kph = speed * 3.6
+    taper = 7.1 - .020 * kph if attack else min(1.8 - .005 * kph, 6.9 - .020 * kph)
+    power = car['ers_power'] * (.74 + .26 * craft) * (1 if attack else .72)
+    if not attack:
+        # Meter the final reserve so the pilot can respond to traffic.
+        power *= min(1, car['ers_charge'] / (car['ers_capacity'] * (.49 - .22 * craft)))
+    available = car['ers_budget'] + (1.4 if attack else 0) - car['ers_spent']
+    return max(0, min(power, taper, car['ers_charge'] / DT, available / DT))
+
+
+def ers_gate(old, new, length, fraction, t):
+    offset = fraction * length
+    index = math.floor((old - offset) / length) + 1
+    point = index * length + offset
+    if old < point <= new:
+        return index, t - DT * (new-point) / (new-old)
+    return None
+
+
 # Stable passing intentions and following distances; mirrored in public/race.js.
 def pass_room(P,frac,L):
     """How much of the straight is left before the speed plan drops for a corner: a pass needs that much room."""
@@ -76,16 +162,53 @@ def hash01(s):
     return h/4294967296
 
 
-def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,lim=(-99,99)):
+# Traffic version 4 (mirrored in public/race.js): slipstream on the fast stretches, passes that may end in the braking
+# zone, closer following. Older race configurations keep the earlier rules.
+TOW=.035;TOW_RANGE=80;TOW_EASE=.125;BRAKE_ZONE=60
+# Traffic version 7 (mirrored in race.js): the pit lane leaves the racing line over the stretch after the pit entry and joins it
+# again over the stretch before the pit exit, as it is drawn. A car in the pit lane there is on the track for the others, a car
+# leaving waits where its lane begins to join the track, and two cars that still meet there touch.
+def _smooth(x,a,b):
+    u=min(1,max(0,(x-a)/(b-a)));return .5-.5*math.cos(math.pi*u)
+
+def pit_ramps(P):
+    return 1-(1-P['pitIn'])*60/90,P['pitOut']*40/75
+
+def pit_side(c,P,L):
+    """How far to the side of the racing line a car in the pit lane is, as drawn; None where the pit lane is beside the track."""
+    f=(c['p']%L)/L;in_end,out_start=pit_ramps(P)
+    if P['pitIn']<=f<in_end:w=_smooth(f,P['pitIn'],in_end)
+    elif out_start<f<P['pitOut']:w=1-_smooth(f,out_start,P['pitOut'])
+    else:return None
+    off=P.get('off');lo=off[min(len(off)-1,int(f*len(off)))] if off else 0;half=P.get('half') or 6
+    side=w*(-(half+6)-lo)+c['lane']
+    return side if side+lo>-(half+1.2) else None
+
+def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,lim=(-99,99),top=0,v5=False,v6=False):
+    v4=top>0
     ch=c['e'].get('character') or {};attack=ch.get('aggression',50)/100;defence=ch.get('defence',50)/100;patience=ch.get('patience',50)/100;craft=max(0,min(1,c['e'].get('racecraft',.5)))
     own=c['e']['id']
     peers=[a for a in states if a['id']!=c['e']['id'] and not a['dnf'] and a['finish'] is None and a['pit']==c['pit']]
     def longitudinal(a):return (a['p']-c['p']+L/2)%L-L/2
+    # Traffic version 5: a car far below its own pace (a bad launch, after a spin, crawling) with nobody in front of it
+    # holding it up is judged by how fast it really goes, anywhere on the track, there is room to drive round it, and a
+    # car close behind may pull out beside it as long as it is not overlapping it.
+    def held(a):return any(b['id']!=a['id'] and 1e-6<(b['p']-a['p'])%L<25 and abs(b['lane']-a['lane'])<2.2 for b in peers)
+    def slow(a):return v5 and a['v']<.6*a['kp']*base and (a['v']+3<.5*max([c['v']]+[x['v'] for x in peers]) if launch else target>a['v']+3) and not held(a)   # at the start everyone is slow: only a car far behind the others' launch counts
     def safe(lane):
         for a in peers:
             d=longitudinal(a);room=(5.8 if c['pit'] else 8)+abs(c['v']-a['v'])*.3
+            if v5 and not c['pit'] and (d>5.5 and slow(a) or d<-5.5 and abs(a['lane']-lane)>=2.2):continue   # nor does a car behind that is not in the lane he moves to
             if abs(d)<room and min(c['lane'],lane)-2.2<=a['lane']<=max(c['lane'],lane)+2.2:return False
         return True
+    if v4:
+        tow=0
+        if not c['pit'] and not neutral and not launch and base>=.7*top:
+            for a in peers:
+                d=longitudinal(a)
+                if d>3 and d<TOW_RANGE and abs(a['lane']-c['lane'])<3.5:tow=max(tow,TOW*(1-d/TOW_RANGE))
+        c['tow']=c.get('tow',0)+(tow-c.get('tow',0))*TOW_EASE
+        target*=1+c['tow']
     yielding=None
     if personal and not neutral and not c['pit']:
         yielding=next((a for a in peers if a['id']==c['blue_for'] and a['p']-c['p']>L*.5 and -180<longitudinal(a)<12),None)
@@ -113,12 +236,14 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
         # ahead is clearly slower, there is enough straight left to get by, and the side is free and inside the track.
         # How it judges is his own: a bold driver accepts less room, a patient one more, and the less racecraft he has the
         # worse his estimate. The judgement can be wrong, and then the pass fails and he drops back in line.
-        reach=30+attack*25 if personal else 45
+        reach=(45+attack*30 if personal else 60) if v4 else (30+attack*25 if personal else 45)
+        def pace(a):return a['v'] if slow(a) else a['kp']*base   # otherwise what the other car could do here, not what a car in front of it lets it do now
         def judge(a):
-            closing=target-a['kp']*base   # against what the other car could do here, not what a car in front of it lets it do now
-            if not base>30 or closing<=(1.2-.5*attack*craft+.2*patience if personal else .4):return False
-            needed=(longitudinal(a)+14)*target/closing;error=(hash01(own+'>'+a['id']+':'+str(math.floor(c['p']/L)))-.5)*1.2*(1-craft)
-            return needed*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=room
+            crawling=slow(a);closing=target-pace(a)
+            if not (base>30 or crawling) or closing<=((.6-.3*attack*craft+.15*patience if personal else .3) if v4 else (1.2-.5*attack*craft+.2*patience if personal else .4)):return False
+            needed=(longitudinal(a)+(5 if v4 else 14))*target/closing;error=(hash01(own+'>'+a['id']+':'+str(math.floor(c['p']/L)))-.5)*1.2*(1-craft)
+            limit=(room+BRAKE_ZONE if room>0 else 0) if v4 else room
+            return needed*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=(max(limit,60) if crawling else limit)
         passed=next((a for a in peers if a['id']==c['pass_id']),None)
         if passed:
             d=longitudinal(passed)
@@ -129,7 +254,7 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
                 if personal and nxt and judge(nxt) and safe(c['pass_lane']):c['pass_id']=nxt['id'];lane=c['pass_lane']
                 else:c['pass_id']=None
             # carry on while level or behind the other car and still quicker than it; if not, back to the line
-            elif abs(d)<70 and (d<6 or target>passed['kp']*base+.2):lane=c['pass_lane']
+            elif abs(d)<70 and (d<6 or target>pace(passed)+.2):lane=c['pass_lane']
             else:c['pass_id']=None
         if not c['pass_id']:
             obstruction=sorted([a for a in peers if 0<longitudinal(a)<reach and abs(a['lane']-c['lane'])<2.2],key=lambda a:(round(longitudinal(a)*1e6),a['id']))
@@ -142,6 +267,7 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
         # A car that is being chased keeps to its line: it neither gives way nor moves across to block.
         # Back to the line is always allowed; a car only holds its lane when the lane it wants is blocked.
         if lane!=0 and not safe(lane):lane=c['lane']
+        elif v6 and c.get('merging') and not safe(lane):lane=c['lane']   # a car out of the pit lane joins the line only beside free track
     lane=max(lim[0],min(lim[1],lane))
     step=.45 if c['pit'] and c.get('pit_lane') is not None else .15       # a car turns into its box and back into the lane quickly
     lane=c['lane']+max(-step,min(step,(lane-c['lane'])*DT*(5 if step>.2 else 1.4)))
@@ -149,8 +275,12 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
     for a in peers:
         d=(a['p']-c['p'])%L
         if 1e-6<d<L-1e-6 and d<gap and ((neutral and not c['pit']) or min(abs(a['lane']-c['lane']),abs(a['lane']-lane))<2.2):ahead=a;gap=d
-    if ahead:
-        desired=(12 if neutral and not c['pit'] else 6)+c['v']*(.25+.2*patience if personal else .35)+max(0,c['v']-ahead['v'])*.8
+    if ahead and v6:
+        keep=(12 if neutral and not c['pit'] else 6)+c['v']*(.12+.12*patience if personal else .2);room=gap-keep
+        closing=ahead['v']+(room-max(0,c['v']-ahead['v'])*.8)*.7
+        target=min(target,max(0,max(closing,ahead['v']) if room>=0 else ahead['v']+room*.3))
+    elif ahead:
+        desired=(12 if neutral and not c['pit'] else 6)+c['v']*((.12+.12*patience if personal else .2) if v4 else (.25+.2*patience if personal else .35))+max(0,c['v']-ahead['v'])*.8
         target=min(target,max(0,ahead['v']+(gap-desired)*.7))
     return dict(lane=lane,ahead=ahead,gap=gap,target=target)
 
@@ -247,7 +377,8 @@ def config(cars,meta,directory):
         energy=d['energy'] if mine else 100
         target=68-.24*(mean-50)-.12*(car_level-20)
         if mine:
-            target*=1+sum(d['parts'].values())/len(d['parts'])*.07
+            wear = [value for part, value in d['parts'].items() if part != 'battery' or meta.get('ers_version') != 2]
+            target *= 1 + sum(wear) / max(1, len(wear)) * .07
             target/=1+d.get('car_mods',{}).get('pace',0)
             target*=1+abs(setup['frontWing']-setup['rearWing'])*.002+(3-setup['engine'])*.007
         if mine:start,plan,pit_lap=row['compound'],None,0
@@ -265,13 +396,15 @@ def config(cars,meta,directory):
                             pit_times=pit_times,pit_typical=crew.typical(crew_levels)))
         if mine:
             # Each car keeps its own sets: a set taken off can go back on later with the wear it came off with.
+            mods = d.get('car_mods', {}).get('sim', {})
+            entries[-1]['ers_design'] = {key: mods.get(key, 1) for key in ('ersK', 'ersPK')}
             own={t['id']:round(sum(t['wear'])/4,4) for t in row.get('tyres') or []}
             if own:entries[-1].update(set0=(row.get('tyre_set') or {}).get('id'),sets=own,wear0=own.get((row.get('tyre_set') or {}).get('id'),entries[-1]['wear0']))
     # Recoveries take 2–3 minutes of simulated race time, often multiple slow laps.
     incidents=[]
     rivals=[e for e in entries if not e['mine']]
     est_lap=68*meta.get('pace',1)*1.08
-    return dict(pit_boxes=True,traffic_version=3,traffic_from=0,character_from=0,interpolate_speed=True,entries=entries,incidents=incidents,seed=meta['seed'],profile=profile,laps=laps,lights=6,weather=dict(w0=weather['w0'],w1=weather['w1'],span=laps*est_lap),wet=wet>.3,tyre_sets=sets,
+    return dict(pit_boxes=True,traffic_version=7,traffic_from=0,character_from=0,passing_from=0,slow_from=0,merge_from=0,pit_from=0,interpolate_speed=True,entries=entries,incidents=incidents,seed=meta['seed'],profile=profile,laps=laps,lights=6,weather=dict(w0=weather['w0'],w1=weather['w1'],span=laps*est_lap),wet=wet>.3,tyre_sets=sets,
                 fuel_rate=fuel_rate,fuel_k=fuel_k,wear_scale=round(wear_scale,5),max_time=round(laps*est_lap*2+900))
 
 
@@ -289,12 +422,22 @@ class Race:
         self.events=[];self.contact_damage={};self.rolled=set();self.flag='green';self.sc_ref=0;self.red_at=0;self.restart_p=0;self.tow_free_at=0;self.extra=0;self.red_flags=[]
         self.cars=[];self.laps_by={e['id']:[] for e in cfg['entries'] if e.get('mine')}
         self.length=cfg['profile']['length']
+        self.ers = bool(cfg.get('ers') and not cfg.get('kart'))
+        self.profile_top = max(cfg['profile']['speeds'])
+        self.ers_lines = cfg.get('ers_lines') if self.ers and cfg.get('ers_version') == 2 else None
         for e in cfg['entries']:
             self.cars.append(dict(e=e,parts=dict(e.get('parts') or {}),p=-8-e['grid']*7,v=0,lane=-1.4 if e['grid']%2==0 else 1.4,pass_id=None,pass_lane=0,blue_for=None,yield_lane=0,defend_id=None,defend_lane=0,compound=e['compound'],wear=e.get('wear0',0),request_set=None,request_tyres=True,request_wing=False,wing=e.get('front_wing_wear',0),wing_stops=[],
                                   fuel=e['fuel'],pit=False,box=None,stop_until=0,serviced=False,request=None,stops=0,used=[e['compound']],
                                   hold=None,clear_at=None,pen_due=0,stop_pen=0,stall_until=0,dnf=None,finish=None,penalty=0,lap_start=cfg['lights'],sector_start=cfg['lights'],sectors=[],lap_pit=False,laps=0))
         for c in self.cars:
             if c['e'].get('sets') is not None:c['sets']=dict(c['e']['sets']);c['set_id']=c['e'].get('set0')
+            if self.ers_lines:
+                fit_race_ers(c, c['e'].get('ers_design', {}))
+                c.update(ers_push=True, ers_overtake=False, ers_spent=0, ers_harvested=0, ers_budget=4.2,
+                         ers_kw=0, ers_state='idle', ers_detection=None, ers_last=None)
+            elif self.ers:
+                fit_ers(c, c['e'].get('ers_design', {}), .25)
+                c.update(ers_push=False, ers_overtake=False, ers_spent=0, ers_line=None)
         self.by_id={c['e']['id']:c for c in self.cars}
     def order(self):
         return sorted(self.cars,key=lambda c:(bool(c['dnf']),c['finish'] is None,(c['finish'] or 0)+c['penalty'] if c['finish'] else -c['p'],c['e']['id']))
@@ -347,8 +490,42 @@ class Race:
         wrong=(.02*min(1,water/1.5) if a['compound'] in 'SMH' and water>.3 else 0)+(.01*min(1,water/1.5) if d['compound'] in 'SMH' and water>.3 else 0)+(.005 if a['compound'] in 'IW' and water<.05 else 0)
         return .004+.03*(1-craft)*(.4+attack)+.02*(1-ska.get('composure',.5))+.012*(1-skd.get('reflexes',.5))+rain+wrong+.02*(1-ea.get('energy',100)/100)
 
+    def exit_clear(self,c,exit,L,join=False):
+        """The end of the pit lane is clear when no car on the track is within two seconds of it or just past it.
+        Traffic version 7 (join): seen from where the lane starts to join the track, the car needs a little longer to get there."""
+        for o in self.cars:
+            if o is c or o['pit'] or o['dnf'] or o['finish'] is not None:continue
+            d=(o['p']-exit+L/2)%L-L/2
+            if (-(o['v']*2.5+20)<d<15) if join else (-(o['v']*2+12)<d<10):return False
+        return True
+
     def check_contacts(self,t,L):
         if 'wear_rates' not in self.cfg or self.flag!='green':return
+        # a car joining from the pit lane that is still on top of another car touches it (no roll whether it happens)
+        for a in self.cars:
+            if not a.get('merging') or a['dnf'] or a['finish'] is not None or a['pit']:continue
+            for d in self.cars:
+                if d is a or d['dnf'] or d['finish'] is not None or d['pit']:continue
+                if abs((d['p']-a['p']+L/2)%L-L/2)>=4.5 or abs(d['lane']-a['lane'])>=1.8:continue
+                key=f"{a['e']['id']}>{d['e']['id']}:merge:{math.floor(a['p']/L)}"
+                if key in self.rolled:continue
+                self.rolled.add(key);a['merging']=False;self.contact(a,d,key,t,L)
+                if self.flag!='green':return
+                break
+        # traffic version 7: the same for a car in the pit lane where the lane runs on the track
+        if self.cfg.get('traffic_version',0)>=7 and t>self.cfg.get('pit_from',0)+.00001:
+            for a in self.cars:
+                if not a['pit'] or a['dnf'] or a['finish'] is not None:continue
+                side=pit_side(a,self.cfg['profile'],L)
+                if side is None:continue
+                for d in self.cars:
+                    if d is a or d['dnf'] or d['finish'] is not None or d['pit']:continue
+                    if abs((d['p']-a['p']+L/2)%L-L/2)>=4.5 or abs(d['lane']-side)>=1.8:continue
+                    key=f"{a['e']['id']}>{d['e']['id']}:pitlane:{math.floor(a['p']/L)}"
+                    if key in self.rolled:continue
+                    self.rolled.add(key);self.contact(a,d,key,t,L)
+                    if self.flag!='green':return
+                    break
         for a in self.cars:
             if a['dnf'] or a['finish'] is not None or a['pit'] or not a.get('pass_id'):continue
             d=self.by_id.get(a['pass_id'])
@@ -416,7 +593,7 @@ class Race:
         for c in self.cars:
             if c['dnf'] or c['finish'] is not None:continue
             c['hold']=box+L*math.ceil((c['p']+25-box)/L)           # the pit lane ahead of it, where it waits
-            c['pit']=False;c['box']=None;c['serviced']=False;c['stop_until']=0;c['lap_pit']=True
+            c['pit']=False;c['box']=None;c['serviced']=False;c['stop_until']=0;c['lap_pit']=True;c['released']=False
 
     def start_restart(self,L,lead):
         self.flag='restart';self.restart_p=(math.floor(lead/L)+1)*L
@@ -435,6 +612,11 @@ class Race:
                 player['request']=player['compound']
                 player['request_pass']=False
                 continue
+            if cmd.get('cancel') is True:
+                # a call to the box taken back before the car has turned into the pit lane
+                if not player['pit'] and not player.get('retire_requested'):
+                    player['request']=None;player['request_pass']=False;player['request_set']=None;player['request_tyres']=True;player['request_wing']=False;player['request_wing_unit']=None;player['request_service']={}
+                continue
             player['request']=cmd.get('compound') or player['compound'];player['request_pass']=cmd.get('pass') is True;player['request_set']=cmd.get('set');player['request_tyres']=bool(cmd.get('compound'));player['request_wing']=cmd.get('wing') is True;player['request_wing_unit']=cmd.get('wing_unit');player['request_service']=cmd.get('service') or {}
         for i,event in enumerate(self.cfg['incidents']):
             if i in self.triggered:continue
@@ -449,13 +631,32 @@ class Race:
         running=[x for x in self.cars if not x['dnf'] and x['finish'] is None]
         self.leader=max(running,key=lambda x:(round(x['p']*1e6),-x['e']['grid']))['e']['id'] if running else None
         modern=self.cfg.get('traffic_version',0)>=2 and t>self.cfg.get('traffic_from',0)+.00001
+        # traffic version 4: slipstream and closer racing, and a car already in the fast lane of the pit lane no longer waits
+        v4=self.cfg.get('traffic_version',0)>=4 and t>self.cfg.get('passing_from',0)+.00001
+        v5=self.cfg.get('traffic_version',0)>=5 and t>self.cfg.get('slow_from',0)+.00001
+        v6=self.cfg.get('traffic_version',0)>=6 and t>self.cfg.get('merge_from',0)+.00001
+        v7=self.cfg.get('traffic_version',0)>=7 and t>self.cfg.get('pit_from',0)+.00001
         neutral=t<self.sc_until or self.flag!='green'
         boxes=bool(self.cfg.get('pit_boxes'))
         ordered=sorted(self.cars,key=lambda c:(-round(c['p']*1e6),c['e']['grid']))
         snapshot={c['e']['id']:dict(id=c['e']['id'],blue_for=c['blue_for'],yield_lane=c['yield_lane'],p=c['p'],v=c['v'],kp=c.get('kp',1),lane=c['lane'],pit=c['pit'],dnf=c['dnf'],finish=c['finish']) for c in self.cars}
         peers = list(snapshot.values())
+        # traffic version 7: what the cars on the track see of a car where the pit lane runs on the track, at the place it is drawn
+        on_track=None
+        if v7:
+            on_track=[]
+            for a in peers:
+                side=pit_side(self.by_id[a['id']],P,L) if a['pit'] and not a['dnf'] and a['finish'] is None else None
+                on_track.append(a if side is None else dict(a,pit=False,lane=side))
+        ers_crossings = []
+        ers_activations = []
         for c in ordered:
             e=c['e'];old=c['p']
+            if self.ers_lines:
+                c['ers_kw']=0;c['ers_state']='idle'
+                if neutral or c['pit'] or c['dnf']:
+                    c['ers_overtake']=False;c['ers_detection']=None
+                elif t<c['stall_until']:c['ers_overtake']=False
             if c['dnf'] or c['finish'] is not None or t<self.cfg['lights']+e['reaction']:continue
             if t<c['stall_until']:c['v']=0;continue                  # spun and facing the wrong way for a few seconds
             lap=max(0,int(old/L));frac=(old%L)/L
@@ -464,12 +665,25 @@ class Race:
                 if plan:
                     if c['stops']<len(plan) and lap>=plan[c['stops']]['lap']:c['request']=plan[c['stops']]['tyre']
                 elif e['pit_lap'] and lap>=e['pit_lap'] and c['stops']==0:c['request']=e.get('pit_tyre','H')
-            if c['request'] and not c['pit'] and frac>=P['pitIn'] and frac<P['pitIn']+.025 and old>0:
+            # traffic version 6: two cars going in at the same time line up one behind the other before the pit entry
+            alongside=None
+            if v6 and c['request'] and not c['pit'] and P['pitIn']-.03<=frac<P['pitIn']+.025:
+                for o in self.cars:
+                    if o is c or o['dnf'] or o['finish'] is not None or not (o['pit'] or o['request']):continue
+                    d=(o['p']-old+L/2)%L-L/2
+                    if -1e-6<d<7 and abs(o['lane']-c['lane'])<2.4 and (o['pit'] or d>1e-6 or o['e']['grid']<e['grid']):alongside=o;break
+            # traffic version 7: nor does it turn in across a car going by on the pit side; it lifts and lets that car through
+            crossing=None
+            if v7 and not alongside and c['request'] and not c['pit'] and P['pitIn']-.03<=frac<P['pitIn']+.025:
+                for o in self.cars:
+                    if o is not c and not o['dnf'] and o['finish'] is None and not o['pit'] and o['lane']<c['lane']-1.5 and abs((o['p']-old+L/2)%L-L/2)<8:crossing=o;break
+            if c['request'] and not c['pit'] and frac>=P['pitIn'] and frac<P['pitIn']+.025 and old>0 and not alongside and not crossing:
                 c['pit']=True;c['box']=math.floor(old/L)*L+P['pitBox']*L+(e.get('box_off',0) if boxes else 0);c['serviced']=bool(c.get('request_pass'));c['pass_through']=bool(c.get('request_pass'));c['request_pass']=False;c['lap_pit']=True
                 if c['pass_through']:c['request']=None
                 if boxes:c['exit']=(math.floor(old/L)+1+P['pitOut'])*L;c['ready_at']=None
-            if c['pit'] and c['serviced'] and old>=(c['exit'] if c.get('exit') is not None else c['box']+(1-P['pitBox']+P['pitOut'])*L):
-                c['pit']=False;c['box']=None;c['serviced']=False;c['exit']=None;c['ready_at']=None;c['pass_through']=False
+            if c['pit'] and c['serviced'] and old>=(c['exit'] if c.get('exit') is not None else c['box']+(1-P['pitBox']+P['pitOut'])*L) and (not v6 or v7 or self.exit_clear(c,c['exit'] if c.get('exit') is not None else c['box']+(1-P['pitBox']+P['pitOut'])*L,L)):
+                c['pit']=False;c['box']=None;c['serviced']=False;c['exit']=None;c['ready_at']=None;c['pass_through']=False;c['released']=False
+                if v6:c['merging']=True
             grip,wear_rate=TYRES[c['compound']]
             base=profile_speed(P['speeds'], frac, self.cfg.get('interpolate_speed'))
             target=base*65/e['target']*grip*(1+.012*(1-math.exp(-t/540))*max(0,1-water_at(self.cfg,t)/.5))*water_factor(c['compound'],water_at(self.cfg,t))*(1-.08*c['wear']**2-.27*c['wear']**6)*(1-c['fuel']*self.cfg.get('fuel_k',.0007))
@@ -478,9 +692,26 @@ class Race:
             upcoming=profile_speed(P['speeds'], (frac+.012)%1, self.cfg.get('interpolate_speed'))
             target*=skill_speed(e,base,upcoming,water_at(self.cfg,t),t,old,L,fatigue)
             if neutral and (self.flag=='green' or c['e']['id']==self.leader):target=min(target,SC_SPEED)   # only the leader sets the pace; the others close up on the car ahead
+            if alongside:target=min(target,max(0,alongside['v']-3))
+            if crossing:target=min(target,max(0,crossing['v']-3))
             if self.flag=='red' and c['hold'] is not None:target=min(target,22.22,math.sqrt(2*9*max(0,c['hold']-old)))
+            if c['pit'] and v7:
+                in_end,out_start=pit_ramps(P)
+                if c['serviced']:
+                    # the car waits where its lane starts to join the track until nobody is about to come by there, then
+                    # leaves the speed limit behind and joins the track
+                    hold=(c['exit'] if c.get('exit') is not None else c['box']+(1-P['pitBox']+P['pitOut'])*L)-(P['pitOut']-out_start)*L
+                    if not c.get('released') and hold-old<60:
+                        if not self.exit_clear(c,hold,L,True):target=min(target,22.22,math.sqrt(2*9*max(0,hold-3-old)))
+                        elif old>=hold-3:c['released']=True
+                    if not c.get('released'):target=min(target,22.22)
+                # on the way in the car brakes down to the speed limit by where the pit lane leaves the track
+                else:target=min(target,math.sqrt(22.22**2+2*9*(in_end-frac)*L) if P['pitIn']<=frac<in_end else 22.22)
             if c['pit']:
-                target=min(target,22.22)
+                if not v7:target=min(target,22.22)
+                if v6 and not v7 and c['serviced']:
+                    ex=c['exit'] if c.get('exit') is not None else c['box']+(1-P['pitBox']+P['pitOut'])*L
+                    if ex-old<50 and not self.exit_clear(c,ex,L):target=min(target,math.sqrt(2*9*max(0,ex-3-old)))
                 busy=boxes and any(o is not c and o['pit'] and not o['dnf'] and o['finish'] is None and not o.get('pass_through') and o['box'] is not None and abs((o['box']-c['box']+L/2)%L-L/2)<1 and
                     (o['stop_until']>0 or o['serviced'] and o['p']<o['box']+12 or not o['serviced'] and (o['p']-o['box']>old-c['box']+.001 or abs(o['p']-o['box']-(old-c['box']))<.001 and o['e']['grid']<e['grid'])) for o in self.cars)
                 if busy and not c['serviced']:target=min(target,math.sqrt(2*9*max(0,c['box']-6-old)))
@@ -503,6 +734,11 @@ class Race:
                     if 'frontWing' in swapped:c['wing']=spares.get(swapped['frontWing'],0);c['wing_stops'].append(stop)
                     for part,unit in swapped.items():
                         if unit in spares:c['parts'][part]=spares[unit]
+                    battery = swapped.get('battery')
+                    if self.ers and battery in spares:
+                        design = self.cfg.get('ers_spares', {}).get(battery, {})
+                        if self.ers_lines:fit_race_ers(c, design)
+                        else:fit_ers(c, design, .25)
                     if swapped:c.setdefault('service_stops',[]).append(dict(p=stop,swap=swapped))
                     c['request_wing_unit']=None;c['request_service']={}
                     if c['stop_pen']:
@@ -512,7 +748,7 @@ class Race:
                 if boxes:
                     # Passing traffic has priority; a teammate queues in the
                     # working lane. Never force a release after a timeout.
-                    if c['serviced'] and not c.get('pass_through') and old<c['box']+12:
+                    if c['serviced'] and not c.get('pass_through') and old<c['box']+12 and not (v4 and c['lane']>-PIT_LANE+.2):
                         if c['ready_at'] is None:c['ready_at']=t
                         blocked=False
                         for o in self.cars:
@@ -522,12 +758,34 @@ class Race:
                             if o['serviced'] and not o.get('pass_through') and o['p']<o['box']+12 and abs(d)<24 and o['ready_at'] is not None and (o['ready_at']<c['ready_at'] or o['ready_at']==c['ready_at'] and o['e']['grid']<e['grid']):blocked=True;break
                         if blocked:c['v']=0;continue
                     c['pit_lane']=-PIT_LANE if not c['serviced'] and c['box']-old<(18 if busy else 12) else PIT_LANE
+            track_ers = self.ers and old >= 0 and not neutral and not c['pit']
+            before_ers = target
+            clip = 0
+            boost = 0
+            if track_ers:
+                if self.ers_lines:
+                    power = race_ers_request(c, c['v'], base, upcoming, self.profile_top)
+                    boost = max(0, power)
+                    clip = max(0, -power) if c['v'] <= before_ers else 0
+                    target *= 1 + .055 * boost / .350 - .028 * clip / .16
+                else:
+                    boost = ers_power(c, base, upcoming, self.profile_top)
+                    target *= 1 + .025 * boost / .12
             lane=0
             ahead=None;gap=1e9
             c['kp']=target/base if base>0 else 1   # how quick this car is compared with the speed plan of the place it is at
             if modern:
-                plan=traffic_plan(c,peers,L,target,base,neutral,t<self.cfg['lights']+5 or old<80,self.cfg.get('traffic_version',0)>=3 and t>self.cfg.get('character_from',0)+.00001,pass_room(P,frac,L),[-PIT_LANE,PIT_LANE] if c['pit'] else lane_limits(P,frac))
+                plan=traffic_plan(c,on_track if on_track is not None and not c['pit'] else peers,L,target,base,neutral,t<self.cfg['lights']+5 or old<80,self.cfg.get('traffic_version',0)>=3 and t>self.cfg.get('character_from',0)+.00001,pass_room(P,frac,L),[-PIT_LANE,PIT_LANE] if c['pit'] else lane_limits(P,frac),(P.get('_vmax') or max(P['speeds'])) if v4 else 0,v5,v6)
                 c['lane']=plan['lane'];ahead=plan['ahead'];gap=plan['gap'];target=plan['target']
+                # traffic version 7: a car in the pit lane where it runs on the track follows the cars on the track in front of it
+                if v7 and c['pit']:
+                    side=pit_side(c,P,L)
+                    if side is not None:
+                        for a in peers:
+                            if a['pit'] or a['dnf'] or a['finish'] is not None:continue
+                            d=(a['p']-old)%L
+                            if 1e-6<d<gap and abs(a['lane']-side)<2.2:ahead=dict(a,lane=c['lane']);gap=d;target=min(target,max(0,a['v']+(d-12)*.7))
+                if c.get('merging') and (abs(c['lane'])<.3 or c.get('pass_id')):c['merging']=False
             else:
                 for other in self.cars:
                     a=snapshot[other['e']['id']]
@@ -544,28 +802,83 @@ class Race:
             sk=e.get('driver_skills')
             if sk and ahead and gap<30 and not neutral and not c['pit']:
                 target*=1-.08*(1-sk['composure'])-.05*(1-sk['reflexes'])
-            acc=(7*(.7+.6*sk['traction']) if sk else 7) if target>c['v'] else (18*(.8+.4*sk['braking']) if sk else 18)
+            previous_v = c['v']
+            if target < max(previous_v - .18, before_ers - .35):
+                boost = 0
+            if target < before_ers * (1 - .028 * clip / .16) - .35:
+                clip = 0
+            acc=((7*(.7+.6*sk['traction']) if sk else 7) + .75 * boost / .12 - clip * 5) if target>c['v'] else (18*(.8+.4*sk['braking']) if sk else 18)
             c['v']+=max(-acc*DT,min(acc*DT,target-c['v']))
             move=max(0,c['v']*DT)
             if ahead and ((neutral and not c['pit']) or abs(c['lane']-ahead['lane'])<(2.2 if modern else 1.9)):
                 advance=max(0,self.by_id[ahead['id']]['p']-ahead['p']) if modern else 0
-                move=min(move,max(0,gap-(5.8 if modern else 6)+advance))
+                # traffic version 7: a car already alongside when the other one comes across in front of it does not stop dead,
+                # which looked like a jump back; it only gains no more ground and drops back with its brakes
+                move=min(move,max(0,advance)) if v7 and gap<5.8 else min(move,max(0,gap-(5.8 if modern else 6)+advance))
             if modern:c['v']=move/DT
+            if track_ers and self.ers_lines:
+                if boost and c['v'] >= previous_v - .18:
+                    used = min(c['ers_charge'], boost * DT)
+                    c['ers_charge'] -= used;c['ers_spent'] += used
+                    c['ers_state']='power';c['ers_kw']=1000 * used / DT
+                else:
+                    braking = previous_v > 20 and c['v'] < previous_v - .05 and before_ers < previous_v - .05
+                    craft = e.get('racecraft', .5)
+                    input_power = min(c['ers_power'], .00022 * (previous_v**2 - c['v']**2) * (.76 + .24 * craft) / DT) if braking else clip
+                    if input_power > 0:
+                        recovered = min(input_power * DT, c['ers_capacity']-c['ers_charge'],
+                                        8.5 + .5 * c['ers_overtake'] - c['ers_harvested'])
+                        if recovered > 0:
+                            c['ers_charge'] += recovered;c['ers_harvested'] += recovered
+                            c['ers_state']='brake' if braking else 'clip';c['ers_kw']=-1000 * recovered / DT
+            elif track_ers:
+                if boost and c['v'] >= previous_v - .18:
+                    c['ers_charge'] = max(0, c['ers_charge'] - boost * DT)
+                    c['ers_spent'] += boost * DT
+                elif previous_v > 20 and c['v'] < previous_v - .05:
+                    recovered = min(.30 * DT, .00018 * (previous_v**2 - c['v']**2))
+                    c['ers_charge'] = min(c['ers_capacity'], c['ers_charge'] + recovered)
             c['p']+=move;c['fuel']=max(0,c['fuel']-move*self.cfg.get('fuel_rate',.00055));c['wear']=min(1,c['wear']+move*wear_rate*self.cfg.get('wear_scale',1)*(1.3-.5*e['care']))
             if c['fuel']<=0:c['dnf']='fuel';c['v']=0
+            if track_ers and self.ers_lines and not c['dnf']:
+                gate = ers_gate(old, c['p'], L, self.ers_lines['detection'], t)
+                if gate:c['ers_detection'] = gate
+                gate = ers_gate(old, c['p'], L, self.ers_lines['activation'], t)
+                if gate:ers_activations.append((c, gate[0]))
             # Three sector boundaries per lap. A grid launch starts the first clock.
             for lap_index in range(math.floor(max(0,old)/L),math.floor(max(0,c['p'])/L)+1):
                 for sector_index,cut in enumerate(P['sectors']+[1]):
                     boundary=(lap_index+cut)*L
                     if not old<boundary<=c['p']:continue
-                    c['sectors'].append(round(t-c['sector_start'],3));c['sector_start']=t
+                    tc=t-DT*(c['p']-boundary)/(c['p']-old)   # the moment the car crossed the line within this step (mirrored in race.js)
+                    c['sectors'].append(round(tc-c['sector_start'],3));c['sector_start']=tc
                     if sector_index==2:
                         c['laps']=lap_index+1
-                        if e.get('mine'):self.laps_by[e['id']].append(dict(time=round(t-c['lap_start'],3),sectors=c['sectors'][-3:],valid=not c['lap_pit'],out=False,pit=c['lap_pit'],pen=0))
-                        c['lap_start']=t;c['lap_pit']=c['pit']
+                        if self.ers_lines:
+                            c['ers_last'] = (c['ers_spent'], c['ers_harvested'])
+                            charge = c['ers_charge'] / c['ers_capacity']
+                            craft = e.get('racecraft', .5)
+                            c['ers_push'] = charge >= (.22 if c['ers_push'] else .61) - .10 * craft
+                            # The previous lap's recovery informs the next energy budget.
+                            c['ers_budget'] = max(1.0, min(6.5, c['ers_harvested'] + c['ers_charge'] - .46*c['ers_capacity']))
+                            c['ers_spent']=0;c['ers_harvested']=0
+                        elif self.ers:
+                            c['ers_line'] = tc if track_ers and not c['dnf'] else None
+                            ers_crossings.append(c)
+                        if e.get('mine'):self.laps_by[e['id']].append(dict(time=round(tc-c['lap_start'],3),sectors=c['sectors'][-3:],valid=not c['lap_pit'],out=False,pit=c['lap_pit'],pen=0))
+                        c['lap_start']=tc;c['lap_pit']=c['pit']
             if c['p']>=self.cfg['laps']*L:
                 c['finish']=t-self.cfg['lights'];c['v']=0;c['penalty']+=c['pen_due'];c['pen_due']=0
                 if not self.cfg.get('kart') and not tyre_rule_met(c['used']):c['dnf']='dsq'
+        for c, index in ers_activations:
+            detection = c['ers_detection']
+            expected = index - (self.ers_lines['detection'] > self.ers_lines['activation'])
+            c['ers_overtake'] = bool(detection and detection[0] == expected and any(
+                other is not c and not other['pit'] and not other['dnf'] and other['finish'] is None
+                and other['ers_detection'] and other['ers_detection'][0] == expected
+                and 0 < detection[1] - other['ers_detection'][1] <= 1 + 1e-9 for other in self.cars))
+        for c in ers_crossings:
+            settle_ers_lap(c, self.cars)
         if all(c['dnf'] or c['finish'] is not None for c in self.cars) or t>self.cfg.get('max_time',3500)+self.extra:self.done=True
     def result(self):
         classification=[]

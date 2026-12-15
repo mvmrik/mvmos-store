@@ -68,12 +68,25 @@ def recharge_seconds(level, base_hours=4):
     return 1800 + 252000 / (20 + level)
 
 
+def hall_capacity_price(capacity):
+    """One more slot in the hall; the same price for every team, the computer's included."""
+    return 75_000 * (capacity - BASE_CAPACITY + 1) ** 2 if capacity < MAX_CAPACITY else None
+
+
+def hall_recovery_price(level):
+    return 120_000 * (level + 1) ** 3
+
+
+def hall_base_hours(level, stored):
+    """Keep the faster schedule for teams that already bought a speed upgrade."""
+    return (stored or 3) if level else 4
+
+
 def hall(conn, player_id, now, discount=0):
     row = conn.execute("SELECT * FROM training_hall_state WHERE player_id=?", (player_id,)).fetchone()
     capacity = row["capacity"] if row else BASE_CAPACITY
     level = row["recovery_level"] if row else 0
-    # Keep the faster schedule for teams that already bought a speed upgrade.
-    base_hours = (row["recovery_base_hours"] or 3) if level else 4
+    base_hours = hall_base_hours(level, row["recovery_base_hours"] if row else None)
     recoveries = []
     if row and row["recoveries"] is not None:
         recoveries = [entry for entry in json.loads(row["recoveries"]) if entry[0] > now]
@@ -87,9 +100,8 @@ def hall(conn, player_id, now, discount=0):
         recoveries = [[ready, LEGACY_STEP] for ready in deadlines if ready > now]
     step = recharge_seconds(level, base_hours)
     used = len(recoveries)
-    capacity_level = capacity - BASE_CAPACITY + 1
-    capacity_price = 75_000 * capacity_level ** 2 if capacity < MAX_CAPACITY else None
-    recovery_price = 120_000 * (level + 1) ** 3
+    capacity_price = hall_capacity_price(capacity)
+    recovery_price = hall_recovery_price(level)
     return dict(limit=capacity, max_capacity=MAX_CAPACITY, used=used, remaining=max(0, capacity-used),
                 recoveries=recoveries, step=step, server_time=now, recovery_level=level,
                 recovery_upgrade_at=row["recovery_upgrade_at"] if row else 0,

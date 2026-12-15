@@ -28,6 +28,22 @@ Your own circuit can host a round in every division. Build a home circuit at lea
 
 Private tests have their own start allowance. The test screen shows how many are available. One start returns every 24 hours.
 
+## Race day
+
+The hybrid system charges under braking and on chosen straights and deploys on others. The race screen shows the battery state, what the last lap used and recovered, and a map with the detection line in yellow and the activation line in green. A car that crosses the detection line within one second of the car ahead gets an overtake mode from the activation line, as long as its battery holds enough charge.
+
+Cars alongside each other can touch. How likely that is depends on the attacker's racecraft, nerve and boldness. A contact can end in a spin or a crash, and the driver who caused it receives a time penalty. It is served at the next stop, which then takes longer, or added to the finishing time. The timing tower shows a penalty still to serve.
+
+The race strategist plans the stops from the tyre wear measured in practice and reports on the race radio: how far the current set should run, when to box and, in the rain, whether to change compounds or stay out. If the remaining sets cannot reach the flag, or no plan covers the distance even with four stops, the strategist says so and suggests more practice laps on harder compounds.
+
+A pit call can be cancelled before the car reaches the pit lane. During a normal stop you can click a spare front wing from the warehouse to have it fitted quickly; a second click takes the choice back. Other parts are changed in a long service.
+
+Under parc fermé the race uses the setup locked in qualifying. Only the starting fuel and the tyres can be changed, and the team gives a fuel range for the race distance: the lower figure may fall short, the higher one always lasts.
+
+The timing tower can be widened to show every car's last lap. Clicking a rival in the classification makes the camera follow that car; the camera label returns it to your car.
+
+Computer teams run their teams by the same rules as the player. They research and produce parts in the lab, keep a warehouse, train in the hall, pay specialists and pit crews, sign sponsors and take bank loans, at the same prices and limits and with no free shortcuts. Older computer teams are converted once to this model, with what they had bought under the old rules settled at the player's prices.
+
 ## Bank loan
 
 Open **Finance** and then **Bank loan** to borrow from the bank. A team has one loan at a time. Choose an amount and a term from 7 days to a year, and calculate the loan to see the daily installment, interest, total repayment and the first and last installments. The bank limits the amount by the team's expected daily income, and a team with its own circuit can also borrow within the circuit value and the expected sponsor surplus. Installments are taken daily and appear in the finance history. You can refinance the loan, which pays off the existing principal and starts a new term, or repay it early.

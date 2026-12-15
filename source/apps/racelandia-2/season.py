@@ -134,6 +134,22 @@ def parc_ferme(state,key):
     return bool(key and state['slots'].get(key,{}).get('locked_setup'))
 
 
+def race_setup(slot):
+    """The parc fermé setup of a car, or None before qualifying. Only the starting fuel may still change before the race
+    (nothing is refuelled at the box), so the race fuel the team chose replaces the one locked in qualifying."""
+    if not slot.get('locked_setup'):return None
+    out=dict(slot['locked_setup'])
+    if slot.get('race_fuel') is not None:out['fuel']=slot['race_fuel']
+    return out
+
+
+def set_race_fuel(state,key,fuel):
+    """Store a car's starting fuel for the race; only once its setup is locked and the race is its next session."""
+    slot=state['slots'].get(key) if key else None
+    if not slot or not slot.get('locked_setup') or slot['stage']!=4:return False
+    slot['race_fuel']=fuel;return True
+
+
 def _latent(state):
     """The weekend's real weather: five sessions with a rain level at the start and at the end."""
     r=random.Random(f"weather:{state['seed']}:{state['round']}")
@@ -213,7 +229,7 @@ def public(conn,d,real=None,laps_of=None,mine=(),key=None):
     slots = [dict(**D['name_source'].public(entry), key=entry['key'], car_id=entry['car_id'],
                   number=entry['number'], pilot_id=entry['pilot_id'], name=entry['name'],
                   stage=car['stage'], phase=PHASES[car['stage']], locked_setup=bool(car['locked_setup']),
-                  times=car['times'], tyres=car['tyres'],
+                  times=car['times'], tyres=car['tyres'], tyre_notes=car.get('tyre_notes') or {},
                   # each driver's own energy and what their next session takes from it (fitter drivers use less)
                   energy=math.floor(entry['pilot']['energy'] * 10) / 10 if entry.get('pilot') else None,
                   energy_cost=round(D['training_rules'].driving_energy(ENERGY[car['stage']], entry['pilot']['skills']['fitness']), 1)
@@ -226,7 +242,7 @@ def public(conn,d,real=None,laps_of=None,mine=(),key=None):
     return dict(league=league, entered=s['entered'], raced=s.get('league_raced', False), round=s['round'],
                 stage=stage, team_stage=team_stage(s), phase=PHASES[stage], remaining=0,
                 slot=key, slots=slots, calendar=s['calendar'], roster=rivals, results=s['results'],
-                grid=s['grid'], locked_setup=slot['locked_setup'], race_laps=race_laps,
+                grid=s['grid'], locked_setup=race_setup(slot), race_laps=race_laps,
                 session_estimate=billed_lap_limit(stage, race_laps) * len(KEYS) * D['LAP_COST'],
                 energy=D['training_rules'].driving_energy(ENERGY[stage], d['skills']['fitness']),
                 tyres=slot['tyres'], tyre_notes=slot['tyre_notes'],
@@ -254,14 +270,16 @@ def prepare(conn,d,kind,setup,key,mine,set_ids=None,real=None,race_laps=None,oth
     race=stage==4
     if race and any(s['slots'][m['key']]['locked_pilot']!=m['pilot_id'] for m in mine):return None,'parc_ferme'
     tid=s['calendar'][s['round']-1].get('track','zandvoort')
-    setups={key:dict(slot['locked_setup'] or setup)}
+    # the open car's race fuel comes with the setup from the browser; the other car keeps the fuel saved for it
+    if race and isinstance(setup,dict) and setup.get('fuel') is not None:set_race_fuel(s,key,setup['fuel'])
+    setups={key:dict(race_setup(slot) or setup)}
     for m in mine:
-        if m['key']!=key:setups[m['key']]=dict(s['slots'][m['key']]['locked_setup'] or (other_setups or {}).get(m['key']) or setup)
+        if m['key']!=key:setups[m['key']]=dict(race_setup(s['slots'][m['key']]) or (other_setups or {}).get(m['key']) or setup)
     chosen={m['key']:_usable_set(s['slots'][m['key']],(set_ids or {}).get(m['key'])) for m in mine}
     if any(not v for v in chosen.values()):return None,'tyre_set'
     if stage==3:
         for m in mine:
-            s['slots'][m['key']]['locked_setup']=dict(setups[m['key']]);s['slots'][m['key']]['locked_pilot']=m['pilot_id']
+            s['slots'][m['key']]['locked_setup']=dict(setups[m['key']]);s['slots'][m['key']]['locked_pilot']=m['pilot_id'];s['slots'][m['key']]['race_fuel']=None
     save(conn,d['player_id'],s)
     fc,w=real_state(real,stage,stage) if real else weather_state(s,stage)
     meta=dict(forecast=fc,hour=w['hour'],weather=dict(w0=w['water0'],w1=w['water1'],rain0=w['rain0'],rain1=w['rain1']),tyre_set=chosen[key],tyres=slot['tyres'],track=tid,round=s['round'],phase=PHASES[stage],stage=stage,energy=ENERGY[stage],

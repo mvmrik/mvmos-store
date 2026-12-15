@@ -11,7 +11,7 @@ function makeRun(water, lazy = true) {
   return new S.Run({
     track, setup: { ...S.DEFAULT_SETUP }, skills, forecast: S.dryDay({ water }),
     startHour: 12, laps: 5, compound: water ? 'I' : 'M', seed: 290444083,
-    lazy, pitPlan: [0],
+    lazy, pitPlan: [0], ersVersion: 3,
   });
 }
 

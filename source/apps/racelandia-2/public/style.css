@@ -363,6 +363,8 @@
 .ap-forecast > div.done { opacity: .6; }
 .ap-forecast small { color: var(--fg2); font-size: 11px; } .ap-forecast span { font-size: 20px; } .ap-forecast b { font-size: 15px; } .ap-forecast em { font-style: normal; font-size: 10.5px; color: var(--fg2); }
 .ap-trust { display: block; width: 70%; height: 4px; border-radius: 3px; margin-top: 3px; background: linear-gradient(90deg, var(--accent) calc(var(--t) * 100%), var(--border) 0); }
+.ap-card h4 { margin: 10px 0 5px; font-size: 12px; font-weight: 600; color: var(--fg2); }
+.ap-race-laps { margin: 6px 0 10px; font-size: 15px; }
 .ap-tyre-notes { display: grid; gap: 4px; }
 .ap-tyre-notes > div { display: grid; grid-template-columns: 14px 1fr auto auto; gap: 8px; align-items: center; background: var(--surface2); border-radius: 8px; padding: 5px 10px; font-size: 13px; }
 .ap-tyre-notes small { grid-column: 2 / -1; color: var(--fg2); font-size: 11px; margin-top: -3px; }
@@ -405,6 +407,11 @@
 .ap-pedals > div { display: grid; gap: 4px; min-width: 0; }
 .ap-throttle-track i { background: #4fd18b; }
 .ap-brake-track i { background: #ff737a; }
+.ap-ers-reading { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; font-size: 11px; }
+.ap-ers-reading small { color: #c2cbdc; white-space: nowrap; }
+.ap-ers-reading[data-ers-state="power"] > span, .ap-ers-reading[data-ers-state="overtake"] > span { color: #ffd166; }
+.ap-ers-reading[data-ers-state="brake"] > span, .ap-ers-reading[data-ers-state="clip"] > span { color: #70e9c5; }
+[data-race-map][title] { pointer-events: auto; }
 .ap-view .ap-race-telemetry { width: 100%; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; }
 .ap-wheel-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; line-height: 1.3; }
 .ap-wheel-meta span { white-space: nowrap; }
@@ -418,6 +425,21 @@
 .ap-wheel-cell em { font-size: 10px; font-style: normal; line-height: 1.2; font-weight: 600; }
 .ap-wheel-footer { display: flex; flex-direction: column; gap: 2px; color: #c2cbdc; font-size: 10px; line-height: 1.3; margin-top: 4px; }
 .ap-wheel-footer span { white-space: nowrap; }
+.ap-rt-plan span:last-child { display: flex; flex-wrap: wrap; gap: 4px; }
+.ap-rt-plan b { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px; border: 1px solid transparent; color: #e8edf6; font-weight: 600; }
+.ap-rt-plan b.on { border-color: #e8edf6; font-weight: 800; }
+.ap-rt-plan b.box { border-color: #ffd166; color: #ffd166; }
+.ap-rt-plan { flex-direction: row; align-items: center; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+.ap-rt-plan span:last-child { flex-wrap: nowrap; }
+.ap-rt-plan b { padding: 0 3px; gap: 2px; }
+.ap-rt-plan span:last-child { gap: 2px; }
+/* the purple reaches past the digits with a shadow, so the number stays exactly where the others are */
+.ap-order-row.fastest > b, .ap-view .ap-ph-pos b.ap-fl, .ap-view .ap-ph-runners b.ap-fl { justify-self: start; background: #6920ad; box-shadow: 0 0 0 3px #6920ad; color: #fff; border-radius: 3px; }
+.ap-rt-plan.ap-rt-new b { box-shadow: 0 0 0 1px #ffd166; }
+.ap-rt-icon { font-size: 11px; }
+.ap-rt-plan.ap-rt-wrap, .ap-rt-plan.ap-rt-wrap span { white-space: normal; }
+.ap-rt-plan .ap-dot { width: 7px; height: 7px; border-width: 1px; }
+.ap-dot-S { background: #e5322d; } .ap-dot-M { background: #f2c230; } .ap-dot-H { background: #f1f1f1; } .ap-dot-I { background: #2fae4a; } .ap-dot-W { background: #2f7ee8; }
 /* fitHud() limits the timing tower to the room above the instruments. */
 .ap-view .ap-tower { max-height: none; min-height: 60px; overflow: hidden; }
 .ap-view .ap-tower #h-order, .ap-view .ap-tower [data-race-order] { overflow-y: auto; pointer-events: auto; overscroll-behavior: contain; overflow-anchor: none; }
@@ -489,13 +511,13 @@
 /* The race classification: rows slide to their new place */
 .ap-race-order { position: relative; }
 .ap-race-order .ap-order-row { position: absolute; left: 0; right: 0; top: calc(var(--i, 0) * var(--rh, 27px)); height: var(--rh, 27px); box-sizing: border-box; padding-top: 0; padding-bottom: 0;
-  grid-template-columns: 22px minmax(0,1fr) 20px 16px 58px; gap: 5px; transition: top .6s cubic-bezier(.3,.7,.2,1); }
+  grid-template-columns: 22px minmax(0,1fr) 20px var(--stopw,16px) 58px 10px; gap: 5px; transition: top .6s cubic-bezier(.3,.7,.2,1); }
 .ap-tyrebadge { display: inline-block; width: 17px; height: 17px; box-sizing: border-box; border: 2px solid var(--tc, #f2ce39); border-radius: 50%; color: #fff; font: 700 10px/13px sans-serif; text-align: center; font-style: normal; }
-.ap-stopn { font-style: normal; text-align: center; color: #c2cbdc; font-size: 11px; }
+.ap-stopn { font-style: normal; text-align: center; color: #c2cbdc; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ap-gap-toggle { background: transparent; border: 1px solid rgba(255,255,255,.28); color: inherit; border-radius: 6px; padding: 1px 7px; font: inherit; font-size: 11px; cursor: pointer; }
 .ap-gap-toggle:hover { background: rgba(255,255,255,.12); }
 @media(max-width:650px) { .ap-tyrebadge { width: 14px; height: 14px; font-size: 8px; line-height: 10px; } }
-@media(max-width:650px) { .ap-race-order .ap-order-row { grid-template-columns: 18px minmax(0,1fr) 16px 13px 46px; font-size: 10px; gap: 3px; } }
+@media(max-width:650px) { .ap-race-order .ap-order-row { grid-template-columns: 18px minmax(0,1fr) 16px var(--stopw,13px) 46px 9px; font-size: 10px; gap: 3px; } }
 .ap-race-order .ap-order-row strong { text-align: right; white-space: nowrap; }
 .ap-tyre-rule { font-size: 11px; margin-top: 3px; color: #9fe3b8; }
 .ap-tyre-rule.todo { color: #ffd23f; }
@@ -533,7 +555,8 @@
 .ap-session-order > .ap-order-row.gain { z-index: 2; background: rgba(60,170,110,.38); }
 .ap-session-order > .ap-order-row.mine.gain { background: rgba(70,150,160,.55); }
 
-.ap-session-order > .ap-order-pin { height: var(--rh, 44px); box-sizing: border-box; margin-top: calc(-1 * var(--rh, 44px)); padding-top: 0; padding-bottom: 0; }
+/* the pins stay in the flow after the spacer, so the list scrolls on past the last row by their height */
+.ap-session-order > .ap-order-pin { height: var(--rh, 44px); box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
 .ap-order-spacer { pointer-events: none; }
 
 /* Paddock interface. These rules deliberately exclude the live circuit and its HUD. */
@@ -1538,3 +1561,38 @@
 .ap-meter.ap-meter-reach i:first-child { border-radius: 6px 0 0 6px; }
 .ap-meter.ap-meter-reach i.ap-reach { opacity: .35; border-radius: 0 6px 6px 0; }
 .ap-reach-v { color: var(--fg2); font-weight: 400; }
+
+/* a penalty still to serve: a "!" after the time, which opens what it is for */
+.ap-race-order .ap-pen { grid-column: 6; width: 100%; height: 16px; padding: 0; border: 0; border-radius: 3px; background: #ffd23f; color: #1b1f2a; font: 800 11px/16px sans-serif; text-align: center; cursor: pointer; }
+.ap-race-order .ap-pen[hidden] { display: none; }
+.ap-pen-pop { position: fixed; z-index: 50; max-width: 260px; padding: 7px 10px; border-radius: 8px; background: #1b2230; border: 1px solid #ffd23f; color: #f1f4fa; font-size: 12px; line-height: 1.35; box-shadow: 0 6px 18px rgba(0,0,0,.5); pointer-events: auto; }
+.ap-pen-pop > div + div { margin-top: 4px; }
+/* The pit plan: what is on the car is shown, not chosen; spare front wings are chosen like tyre sets. */
+.ap-setchip.ap-oncar { cursor: default; border-style: dashed; background: transparent; }
+.ap-wingchip { min-width: 58px; gap: 1px; }
+.ap-wing-ico { width: 30px; height: 15px; color: var(--fg2); }
+.ap-wingchip.on .ap-wing-ico { color: var(--accent); }
+/* Following another car with the camera only: a chip on the track says whose car it is and takes the camera back. */
+.ap-cam-chip { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; border: 1px solid rgba(255,255,255,.25); background: rgba(8,12,20,.82); color: #f2f4f8; border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+.ap-cam-chip::after { content: ' ✕'; color: #aab3c5; }
+.ap-cam-chip[hidden] { display: none; }
+.ap-order-row.cam { box-shadow: inset 0 0 0 2px #f2ce39; }
+.ap-order-row { cursor: pointer; }
+/* Track record table: every column head orders the table */
+.ap-record-sortable thead button { all: unset; cursor: pointer; color: inherit; font: inherit; }
+@media (max-width: 640px) { .ap-record-sortable { font-size: 12px; } .ap-record-sortable th, .ap-record-sortable td { padding: 6px 4px; } }
+.ap-record-sortable thead button:hover, .ap-record-sortable thead button.on { color: var(--fg); }
+.ap-record-sortable thead button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ap-record-table .ap-lap-invalid { text-decoration: line-through; opacity: .7; }
+/* The classification widened by its arrow: the last lap of every car after the time and the penalty mark */
+.ap-tower-tools { display: inline-flex; gap: 4px; align-items: center; }
+.ap-tower-expand { padding: 1px 6px; min-width: 22px; }
+.ap-race-order .ap-lastlap { display: none; grid-column: 7; text-align: right; white-space: nowrap; color: #c9d3e6; font-size: inherit; font-variant-numeric: tabular-nums; }
+.ap-race-order .ap-lastlap.ap-lap-invalid { text-decoration: line-through; opacity: .7; }
+.ap-view .ap-race-tower.ap-tower-wide { width: 318px; }
+.ap-race-tower.ap-tower-wide .ap-race-order .ap-order-row { grid-template-columns: 22px minmax(0,1fr) 20px var(--stopw,16px) 58px 10px 58px; }
+.ap-race-tower.ap-tower-wide .ap-race-order .ap-lastlap { display: block; }
+@media (max-width: 650px) {
+  .ap-view .ap-race-tower.ap-tower-wide { width: calc(100% - 16px); max-width: 300px; }
+  .ap-race-tower.ap-tower-wide .ap-race-order .ap-order-row { grid-template-columns: 18px minmax(0,1fr) 16px var(--stopw,13px) 46px 9px 48px; }
+}
