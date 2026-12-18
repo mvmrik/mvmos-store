@@ -539,6 +539,8 @@ export class Run {
     // Outside a race a lap that cannot count is driven gently: the out lap, a lap that has been deleted, the lap
     // into the box. The out lap and a deleted lap are pushed again from the last corner, so the next lap starts at speed.
     this.lapKind = this.race ? 'race' : 'out'; this.lapOut = !this.race; this.easy = false; this.armLap = null; this.armAt = 0;
+    // the driver's manual mode (null = automatic), the choice waiting for the next timing point, and the point the sim holds for
+    this.modeActive = null; this.modePending = undefined; this.modeAuto = false; this.modeSeq = 0; this.modePoint = null; this.modeWait = false;
     {
       const starts = T.line.corners.map(c => c[0]).filter(a => a < T.N);
       this.attackIdx = starts.length ? Math.max(T.N / 2 + 1, Math.max(...starts) - 10) : T.N - Math.round(300 / T.ds);
@@ -900,7 +902,15 @@ export class Run {
       if (V > 12 && this.uSm > 1.12) this.feel = Math.max(0.75, this.feel - (this.uSm - 1.12) * 1.6 * gain * dt);
       else if (this.uSm < 1.12) this.feel = Math.min(1, this.feel + 0.1 * dt);
     }
-    const plannedSpeed = lerp(this.prof[ja], this.prof[(ja + 1) % N], mix);
+    let plannedSpeed = lerp(this.prof[ja], this.prof[(ja + 1) % N], mix);
+    // Electric deployment lifts the straight-line speed the driver aims for, as it does in a race (race.js: up to +5.5% at full
+    // power). It only counts while the battery is really deploying, so an empty battery or a braking zone drops it at once.
+    if (this.ersV2 && Math.abs(L.kap[ja]) < 1 / 1200) {
+      const dep = V > 24 ? Math.max(0, this._ersPower(V, 1)) : 0;
+      const want = .055 * Math.min(1, dep / 350e3);
+      this.ersLift = want < (this.ersLift || 0) ? want : (this.ersLift || 0) + (want - (this.ersLift || 0)) * Math.min(1, dt * 2.5);
+      plannedSpeed *= 1 + this.ersLift;
+    } else this.ersLift = 0;
     const gripConfidence = (1 - this.caution) * this.feel;
     const unrestrictedSpeed = plannedSpeed * (1 - this.caution) * this.feel;
     let vt = unrestrictedSpeed;
@@ -1010,6 +1020,8 @@ export class Run {
   }
 
   _ersCharging() {
+    // a manual push spends the battery even on an out or charging lap
+    if (this.modeActive === 'push') return false;
     return this.ersPreparing || this.conserveLaps && this.lapKind !== 'push';
   }
 
@@ -1396,6 +1408,7 @@ export class Run {
           this.events.push({ t: this.t, type: 'sector', lap: this.lap, sec: this.sectorMark, time: this.sectorT[this.sectorMark] });
           this.sectorStart = this.t;
           this.sectorMark = sec;
+          this._reachPoint(sec);
         }
       }
       if (wrapped) this._cross();
@@ -1454,6 +1467,7 @@ export class Run {
     this.cornerDev.fill(0);
     if (this.lap > this.pushLaps || this.sessionDuration && t >= this.lightsOut + this.sessionDuration) { this.state = 'done'; this.finishT = t; this.done = true; return; }
     this._newLapPlan(this.lap);
+    this._reachPoint(0);
     this._lapIntent(true);
     this._profile(this.condNow);
     this.events.push({ t, type: 'lap', lap: this.lap });
@@ -1495,19 +1509,48 @@ export class Run {
       if (armed && this.armLap !== this.lap) { this.armLap = this.lap; this.armAt = this.t; }
       else if (!armed && !this.pitState && this.armLap === this.lap) this.armLap = null;
     }
-    const kind = armed || this.lapPitted ? 'in' : this.lapOut ? 'out'
+    let kind = armed || this.lapPitted ? 'in' : this.lapOut ? 'out'
       : this.conserveLaps && this.ersPreparing ? 'charge' : !this.lapValid && this.lap >= 1 ? 'void' : 'push';
+    // the manual mode replaces the automatic choice, except on a lap that ends in the pit
+    if (this.pitState || kind === 'in') { this.modeActive = null; this.modePending = undefined; this.modeAuto = false; }
+    else if (this.modeActive) kind = this.modeActive === 'push' ? 'push' : this.modeActive === 'charge' && this.conserveLaps ? 'charge' : 'out';
     if (kind !== this.lapKind) { this.lapKind = kind; this.events.push({ t: this.t, type: 'lapkind', lap: this.lap, kind }); }
     // Build speed for the next timed lap once there is enough charge.
     if (this.sub) return;   // a spin or a recovery is handled first; the gentle pace follows once the car drives again
     const more = this.sessionDuration ? this.t < this.lightsOut + this.sessionDuration : this.lap < this.pushLaps;
     const nextPush = kind !== 'charge' || this.ers >= this.ersMax * (.63 - .12 * this.ersCraft);
     const late = more && nextPush && this.idx >= this.attackIdx;
-    const easy = kind === 'in' || kind !== 'push' && !late;
+    const easy = kind === 'in' || (this.modeActive ? this.modeActive !== 'push' : kind !== 'push' && !late);
     if (easy !== this.easy) { this.easy = easy; if (!noProfile) this._profile(this.condNow); }
   }
 
-  resolve() { this.decisionReady = true; if (this.waiting === 'decide') this.waiting = null; }
+  resolve() {
+    if (this.modeWait) { const sec = this.modePoint; this.modeWait = false; this.modePoint = null; if (this.waiting === 'decide') this.waiting = null; this._modeAt(sec); return; }
+    this.decisionReady = true; if (this.waiting === 'decide') this.waiting = null;
+  }
+
+  // The driver's manual mode: 'push', 'easy', 'charge' or 'auto'. It only becomes active at the next timing point
+  // (the two sector lines and the finish line); until then it is shown as pending. Entering the last sector sends an
+  // active mode back to automatic at the line unless it is chosen again, so a choice never outlives the lap by accident.
+  setMode(mode) {
+    if (this.race || this.done) return;
+    mode = mode === 'auto' || !mode ? null : mode;
+    if (this.lazy && !this.replay) this.inputs.push({ k: 'mode', n: this.modeSeq, mode });
+    this._pickMode(mode);
+  }
+  _pickMode(mode) { this.modeAuto = false; this.modePending = mode === this.modeActive ? undefined : mode; }
+  _reachPoint(sec) {
+    if (this.race) return;
+    if (this.lazy && !this.replay) { this.modePoint = sec; this.modeWait = true; this.waiting = 'decide'; }
+    else this._modeAt(sec);
+  }
+  _modeAt(sec) {
+    const R = this.replay; if (R?.modes) while (R.modes.length && R.modes[0].n <= this.modeSeq) this._pickMode(R.modes.shift().mode);
+    this.modeSeq++;
+    if (this.modePending !== undefined) { this.modeActive = this.modePending; this.modePending = undefined; }
+    this.modeAuto = false;
+    if (sec === 2 && this.modeActive !== null && this.modePending === undefined) { this.modePending = null; this.modeAuto = true; }
+  }
 
   // Out of a league qualifying at a cut: the session of this car ends where it is, as if it had stopped.
   knockOut(part) {
@@ -1763,9 +1806,9 @@ export class Run {
   // Run a stored session again, with the player's decisions, up to `until` seconds.
   // restoreStep() works for `ms` milliseconds at a time and returns true when it has caught up.
   restoreBegin(inputs, until, armed) {
-    const pit = {}, armAt = {}, svc = [];
-    for (const x of inputs || []) { if (x.k === 'pit') { pit[x.lap] = x.pass ? 'pass' : true; if (Number.isFinite(x.at)) armAt[x.lap] = x.at; } else if (x.k === 'svc') svc.push(x); }
-    this.replay = { pit, armAt }; this._rs = { svc, until, armed: armed === 'pass' ? 'pass' : !!armed, guard: 0 };
+    const pit = {}, armAt = {}, svc = [], modes = [];
+    for (const x of inputs || []) { if (x.k === 'mode') modes.push({ n: x.n, mode: x.mode }); else if (x.k === 'pit') { pit[x.lap] = x.pass ? 'pass' : true; if (Number.isFinite(x.at)) armAt[x.lap] = x.at; } else if (x.k === 'svc') svc.push(x); }
+    this.replay = { pit, armAt, modes }; this._rs = { svc, until, armed: armed === 'pass' ? 'pass' : !!armed, guard: 0 };
   }
   restoreStep(ms) {
     const R = this._rs; if (!R) return true;
@@ -1783,6 +1826,7 @@ export class Run {
       if (until != null && this.t >= until - 1e-9 && !R.svc.length) { finished = true; break; }
       for (let k = 0; k < 240 && !this.done && !this.waiting && !(until != null && this.t >= until - 1e-9 && !R.svc.length); k++) this.step();
     }
+    for (const m of this.replay?.modes || []) this._pickMode(m.mode);
     this.replay = null; this.pitRequest = R.armed; this._rs = null;
     return true;
   }

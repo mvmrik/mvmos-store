@@ -79,6 +79,7 @@ g=await get('/test/fixture');assert.ok(g.division.raced);assert.equal(g.division
 const raceResult=g.division.league.results[0];
 assert.ok(g.team.fan_club.fans>0,'Fan club grows as soon as the race is settled');
 assert.equal(raceResult.classification.filter(row=>row.fastest).length,1,'One driver wins fastest lap');
+assert.equal(raceResult.fastest_prize,raceResult.classification.some(row=>row.fastest&&row.owner==='human')?1_000_000:0);
 assert.equal(result.reward,raceResult.team_prize+raceResult.driver_prize+raceResult.fastest_prize);
 const finance=raceResult.finance;
 const raceLaps=raceResult.classification.filter(row=>row.owner==='human').reduce((sum,row)=>sum+row.laps,0);

@@ -31,7 +31,9 @@ FLOOR_RATIO, FAST_RATIO, SLOW_RATIO = 51.0 / 55.8167, 55.0 / 55.8167, 70.0 / 55.
 # A computer driver's practice/qualifying lap in calibration-circuit seconds, before a circuit's `pace`
 # (which already holds AI_SCALE). Measured with public/sim.js: default setup, fresh mediums, a stock car
 # (level 20) and every skill at 50 gives 1.10x the perfect lap, and each skill point is worth about 0.2%.
-AI_LAP_BASE, AI_LAP_PER_SKILL, AI_LAP_PER_CAR = 55.6, 0.107, 0.07
+# The battery makes the player's car about 0.5% quicker (mean best lap with/without ERS on 22 circuits, 4 seeds each:
+# ratio 0.9951, range 0.990-1.001), so the computer drivers get the same gain: 55.6 * 0.9951.
+AI_LAP_BASE, AI_LAP_PER_SKILL, AI_LAP_PER_CAR = 55.328, 0.107, 0.07
 
 
 def ai_lap(skill: float, car: float) -> float:

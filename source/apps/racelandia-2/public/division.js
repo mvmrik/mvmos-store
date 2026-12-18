@@ -7,9 +7,10 @@ export const isMine=id=>id==='player'||id==='player2';
 export function ersHudHtml(charge, state, power, lastLap, t) {
   const mode = state || 'idle';
   const kw = Math.round(power || 0);
-  const output = kw ? ` ${kw > 0 ? '+' : '−'}${Math.abs(kw)} kW` : '';
-  const totals = lastLap ? `<small title="${esc(t('ap_ers_lap'))}">−${lastLap[0].toFixed(1)} / +${lastLap[1].toFixed(1)} MJ</small>` : '';
-  return `<span class="ap-ers-reading" data-ers-state="${mode}"><b>${charge}%</b><span>${esc(t('ap_ers_' + mode))}${output}</span>${totals}</span>`;
+  const output = kw ? `${kw > 0 ? '+' : '−'}${Math.abs(kw)} kW` : '';
+  const totals = lastLap ? `<small title="${esc(t('ap_ers_lap'))}">−${(lastLap[0] || 0).toFixed(1)} / +${(lastLap[1] || 0).toFixed(1)} MJ</small>` : '';
+  const label = esc(t('ap_ers_' + mode));
+  return `<span class="ap-ers-reading" data-ers-state="${mode}"><i class="ap-ers-batt">🔋</i><b>${charge}%</b><span title="${label}" aria-label="${label}"><em>${output}</em></span>${totals}</span>`;
 }
 // Shared driving instruments for practice, qualifying and the race.
 export function bindSoundButton(button,options){
@@ -508,7 +509,7 @@ function kartResults(m, t, time, personName) {
   }).join('');
 }
 
-export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,confirmRetire,onFinish,onGarage,RaceModel,sound,saveProgress,recordDates,recordTrackName,personName=p=>p?.name||''}){
+export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sendRetire,confirmRetire,onFinish,onGarage,RaceModel,sound,saveProgress,recordDates,recordTrackName,personName=p=>p?.name||''}){
   const race=new RaceModel(payload.race_config,payload.race_commands||[]),L=race.length,kart=!!payload.race_config.kart;
   // a reloaded page runs the race again, with the stored pit calls, up to where it was
   const checkpointKey='racelandia-2:race:'+payload.session;
@@ -534,7 +535,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
     <div class="ap-hud-l"><div class="ap-speed"><b data-race-speed>0</b><small>km/h</small><span data-race-gear>N</span></div>${drivingMetersHtml(t)}<div class="ap-race-telemetry" data-race-tyres></div></div>
     <div class="ap-hud-r"><canvas data-race-map width="170" height="120"></canvas>${trackRecordButton(t,time,payload.track_records?.time)}<button class="ap-wxbox" data-race-wx title="${esc(t('ap_wx_tap'))}"></button></div><div class="ap-lights" data-race-lights></div><button class="ap-cam-chip" data-race-camchip hidden></button><div class="ap-radio shut" data-race-radio><button type="button" class="ap-radio-head" data-race-radio-head aria-expanded="false" aria-label="${esc(t('ap_race_radio'))}"><span><span class="ap-radio-ic">🎙️</span><span class="ap-radio-tt"> ${esc(t('ap_race_radio'))}</span></span><i aria-hidden="true">▾</i></button><div class="ap-radio-list" data-race-radio-list aria-live="polite"></div></div><div class="ap-fastest-banner" data-fastest-banner role="status" hidden></div>
     </div><div class="ap-ctl"><div class="ap-cams">${['chase','cockpit','tv','heli','nose','orbit'].map(c=>`<button data-race-cam="${c}">${esc(t('ap_cam_'+c))}</button>`).join('')}</div>
-    <div class="ap-race-pit">${ownIds.length>1?`<div class="ap-watch">${ownIds.map(id=>`<button data-race-watch="${id}" title="${esc(t('ap_watch_car'))}">${esc(personName(payload.entries?.[id])||id)}</button>`).join('')}</div>`:''}<button class="ap-boxbtn" data-race-box>${esc(t('ap_box'))}</button><button class="ap-boxbtn" data-race-through>${esc(t('ap_pit_through'))}</button></div>
+    <div class="ap-race-pit">${ownIds.length>1?`<div class="ap-watch">${ownIds.map(id=>`<button data-race-watch="${id}" title="${esc(t('ap_watch_car'))}">${esc(personName(payload.entries?.[id])||id)}</button>`).join('')}</div>`:''}<button class="ap-boxbtn" data-race-box>${esc(t('ap_box'))}</button>${race.ersLines&&!kart&&sendMode?`<div class="ap-modewrap"><button class="ap-boxbtn ap-modebtn" data-race-mode aria-haspopup="true" aria-expanded="false"></button><div class="ap-modemenu" data-race-modemenu hidden>${['auto','push','save'].map(k=>`<button type="button" data-race-setmode="${k}">${esc(t('ap_mode_'+k))}</button>`).join('')}</div></div>`:''}</div>
     <div class="ap-speeds"><button data-race-sound>${sound?.enabled===false?'🔇':'🔊'}</button></div></div></div>`;
   const FACT=[.92,1.10,.96,1.02];                       // a left-handed circuit works the right-hand tyres harder
   const asked=new Set();
@@ -594,7 +595,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
   let soundEnabled=sound?.enabled!==false,engine=null;
   const ensureSound=()=>{if(soundEnabled&&!engine){try{engine=sound?.factory({enabled:true,context:sound.context?.()});}catch(_){}}};ensureSound();
   const paintSound=bindSoundButton(q('[data-race-sound]'),{engine:()=>engine,enabled:()=>soundEnabled,t,set:value=>{soundEnabled=value;ensureSound();engine?.setEnabled(value);sound?.changed(value);}});
-  if(kart) for(const selector of ['[data-race-through]','[data-race-gear]']) q(selector).style.display='none';
+  if(kart) for(const selector of ['[data-race-gear]']) q(selector).style.display='none';
   let pitDialog=null;
   const closePitDialog=()=>{pitDialog?.remove();pitDialog=null;};
   const retireButton=()=>`<button class="ap-btn ap-ghost ap-pit-retire" data-plan-retire>${esc(t('ap_pit_retire'))}</button>`;
@@ -704,13 +705,26 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
     };
     confirm.focus();
   });
-  q('[data-race-through]').onclick=async()=>{
-    const c=ownCar();if(pending||pitDialog||race.done||c.pit||c.request||c.dnf||c.finish!==null||race.commands.some(x=>x.t>race.t))return;
-    pending=true;
-    const command={t:Math.round((race.t+.1)*10)/10,compound:null,set:null,pass:true,...(watched!=='player'?{car:watched}:{})};
-    try { if(await sendPit(command)){race.commands.push(command);checkpoint(true);} }
-    finally { pending=false; }
-  };
+  // The driver mode: it takes hold at once and holds until it is changed or the race ends it (a car close behind
+  // ends saving, a spent battery ends pushing). The button pulses for a few seconds whenever the race changed it.
+  const modeBtn=q('[data-race-mode]'),modeMenu=q('[data-race-modemenu]');
+  const modeSeen={},userMode={},modeFlash={},modeFrom={};
+  const modeName=m=>t('ap_mode_'+(m||'auto'));
+  if(modeBtn){
+    const closeMenu=()=>{modeMenu.hidden=true;modeBtn.setAttribute('aria-expanded','false');};
+    modeBtn.onclick=e=>{e.stopPropagation();const open=modeMenu.hidden;modeMenu.hidden=!open;modeBtn.setAttribute('aria-expanded',String(open));};
+    document.addEventListener('click',e=>{if(!modeMenu.hidden&&!e.target.closest('.ap-modewrap'))closeMenu();});
+    modeMenu.onclick=async e=>{
+      const b=e.target.closest('[data-race-setmode]');if(!b)return;e.stopPropagation();closeMenu();
+      const c=ownCar();if(pending||race.done||c.dnf||c.finish!==null)return;
+      const mode=b.dataset.raceSetmode;if((c.mode||'auto')===mode)return;
+      const last=race.commands.length?race.commands[race.commands.length-1].t:0;
+      const command={t:Math.max(Math.round((race.t+.1)*10)/10,last),mode,...(watched!=='player'?{car:watched}:{})};
+      pending=true;
+      try{if(await sendMode(command)){race.commands.push(command);userMode[watched]=race.t;checkpoint(true);}}
+      finally{pending=false;}
+    };
+  }
   host.querySelectorAll('[data-race-cam]').forEach(b=>b.onclick=()=>view.setCamera(b.dataset.raceCam));
   const wheelbase = kart ? 1.54 : 3.60;
   const pose=(c)=>{
@@ -891,7 +905,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
         const outputState = state === 'standby' ? 'idle'
           : own.ers_state === 'power' && own.ers_overtake ? 'overtake' : own.ers_state;
         ers = race.ersLines
-          ? `<div data-race-ers title="${esc(t('ap_hud_ers'))}">🔋 ${ersHudHtml(charge, outputState, state === 'standby' ? 0 : own.ers_kw, own.ers_last, t)}</div>`
+          ? `<div data-race-ers title="${esc(t('ap_hud_ers'))}">${ersHudHtml(charge, outputState, state === 'standby' ? 0 : own.ers_kw, [own.ers_spent, own.ers_harvested], t)}</div>`
           : `<div class="ap-wheel-meta" data-race-ers title="${esc(t('ap_hud_ers'))}"><span>🔋 ${charge}%</span><span>${esc(t('ap_ers_' + state))}</span></div>`;
       }
       const html=`<div class="ap-wheel-meta">${kart?'':`<span>⛽ ${own.fuel.toFixed(1)} kg</span>`}<span>${rain?'🌧️ '+water.toFixed(1)+' mm':'☀️'}</span></div>
@@ -902,7 +916,18 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendRetire,c
       if(race.t-weatherAt>3){weatherAt=race.t;{const hf=(payload.hour||12)+race.t/3600,w=q('[data-race-wx]'),h=weatherShort(M,payload.forecast,hf,t,10,payload.wx_half);if(w._h!==h){w.innerHTML=h;w._h=h;}}view.setConditions(M.SIM.condAt(payload.forecast,(payload.hour||12)+race.t/3600),(payload.hour||12)+race.t/3600);}
       q('[data-race-box]').disabled=race.commands.some(x=>x.t>race.t)||pending||!!own.retire_requested||(own.pit&&own.serviced)||!!own.dnf||own.finish!==null||race.done;
       q('[data-race-box]').textContent=own.pit?t('ap_pit_lane'):own.request?t('ap_box_armed'):t('ap_box');
-      q('[data-race-through]').disabled=q('[data-race-box]').disabled||!!own.request||own.pit||!!pitDialog;
+      if(modeBtn){
+        const now=own.mode||null,seen=modeSeen[watched];
+        // the race ended the mode (not the driver, who has just asked for it): let the button show it
+        if(seen&&!now&&!(userMode[watched]!=null&&race.t-userMode[watched]<1.5)){modeFlash[watched]=race.t+5;modeFrom[watched]=seen;}
+        modeSeen[watched]=now;
+        const flashing=(modeFlash[watched]||0)>race.t;
+        const text='⚙ '+modeName(now)+(flashing?' ← '+modeName(modeFrom[watched]):'');
+        if(modeBtn.textContent!==text)modeBtn.textContent=text;
+        modeBtn.classList.toggle('pending',flashing);
+        modeBtn.disabled=race.done||!!own.dnf||own.finish!==null;
+        modeMenu.querySelectorAll('[data-race-setmode]').forEach(o=>o.classList.toggle('on',o.dataset.raceSetmode===(now||'auto')));
+      }
       const canvas=q('[data-race-map]'),g=canvas.getContext('2d'),scale=Math.min(150/(bounds.maxX-bounds.minX),100/(bounds.maxY-bounds.minY)),xy=p=>[10+(p.x-bounds.minX)*scale,110-(p.y-bounds.minY)*scale];
       g.clearRect(0,0,170,120);g.strokeStyle='#c2cad7';g.lineWidth=2;g.beginPath();for(let i=0;i<track.N;i+=4){const [x,y]=xy({x:track.x[i],y:track.y[i]});i?g.lineTo(x,y):g.moveTo(x,y);}g.closePath();g.stroke();for(const c of race.cars){if(c===own)continue;const [x,y]=xy(pose(c));g.fillStyle=c.dnf?'#888':c.e.mine?'#ffd166':c.pit?'rgba(111,168,255,.55)':'#6fa8ff';g.beginPath();g.arc(x,y,3.6,0,7);g.fill();g.strokeStyle='rgba(8,12,20,.9)';g.lineWidth=1.2;g.stroke();}{const [x,y]=xy(pose(own));g.fillStyle='rgba(255,76,84,.28)';g.beginPath();g.arc(x,y,9+2*Math.sin(performance.now()/260),0,7);g.fill();g.fillStyle='#ff3b3b';g.beginPath();g.arc(x,y,5.2,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=2;g.stroke();}
       if (race.ersLines) {

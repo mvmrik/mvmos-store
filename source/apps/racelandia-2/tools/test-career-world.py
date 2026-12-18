@@ -17,6 +17,19 @@ spec.loader.exec_module(d)
 d.name_source.country_for_language=catalogue.country_for_language
 d.weather_of = lambda *_: dict(now=12, forecast=d.qualifying_forecast())
 economy = d.economy
+market = d.career_world
+for level, partial_tier in ((1, 2), (2, 3), (3, 3)):
+    world = {'teams': {str(i): {'division': level if i < 9 else None} for i in range(10)}}
+    assert market.prize_level(world, level) == partial_tier
+    world['teams']['9']['division'] = level
+    assert market.prize_level(world, level) == level
+    rows = [dict(id='winner', owner='team', position=1, points=25, best_lap=90)]
+    for tier in (level, partial_tier):
+        awards = economy.race_awards(rows, tier)
+        assert awards['teams']['team'] == 10_000_000 // tier
+        assert awards['drivers']['winner'] == 5_000_000 // tier
+        assert awards['fastest_prize'] == 1_000_000
+assert economy.race_awards([], 3)['fastest_prize'] == 0
 assert economy.demand(1000, 35, {'air': 0, 'rain': 0}) == 150
 assert economy.demand(1000, 35, {'air': 0, 'rain': .001}) == 140
 assert economy.demand(1000, 35, {'air': 20, 'rain': 0}, 5000) == 175
@@ -32,7 +45,6 @@ assert sales['income'] == sum(row['income'] for row in sales['seats'].values())
 
 with tempfile.TemporaryDirectory() as tmp:
     d._DB=tmp+'/test.db'
-    market = d.career_world
     own = dict(d.tracks.official()['silverstone'], id=d.tracks.OWN, grandstands=[], stands=[], cost=0, seats_cost=0)
     assert not d.tracks.hosting_income_eligible(own)
     driver = d.get_driver('simulation', 'Manager', 'bg', 'Europe/Sofia')
@@ -204,11 +216,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 level = 3
                 rows = market._scores(preview, weekend, level, 'race')
                 weekend['fields'][str(level)]['race'] = rows
-                awards = economy.race_awards(rows, market.prize_level(n, level))
+                awards = economy.race_awards(rows, market.prize_level(preview, level))
                 owner = next(owner for owner in awards['teams'] if owner != market.HUMAN)
                 entries = [row for row in rows if row['owner'] == owner]
                 expected = awards['teams'][owner] + sum(awards['drivers'].get(row['id'], 0) for row in entries)
-                expected += economy.FASTEST_PRIZE if awards['fastest']['owner'] == owner else 0
+                expected += awards['fastest_prize'] if awards['fastest']['owner'] == owner else 0
                 expected -= (sum(row['laps'] for row in entries) * d.LAP_COST
                              + weekend['lap_expenses'][owner] + 2 * d.season.TYRE_FEE)
                 bot = preview['teams'][owner]
@@ -233,6 +245,9 @@ with tempfile.TemporaryDirectory() as tmp:
             market.advance(c, h, w, finish)
             sizes=[len(d.career_world._members(w,i)) for i in d.career_world.LEVELS]
             assert sizes==[10,min(10,n*2),max(0,(n-5)*2)]
+            assert [market.prize_level(w, level) for level in market.LEVELS] == [
+                3, 3 if n < 5 else 2, 2 if n < 10 else 1,
+            ]
             if n == home_round:
                 assert all(field['race'] for field in home_weekend['fields'].values())
                 assert not market.public_league(h, w)['home_circuit_locked']

@@ -37,7 +37,8 @@ def race_awards(rows, level):
     teams = {owner: ranked_prize(place, level) for place, owner in enumerate(order, 1)}
     drivers = {row['id']: ranked_prize(row['position'], level, individual=True)
                for row in rows if not row.get('dnf')}
-    return dict(teams=teams, drivers=drivers, fastest=fastest)
+    return dict(teams=teams, drivers=drivers, fastest=fastest,
+                fastest_prize=FASTEST_PRIZE if fastest else 0)
 
 
 def fan_growth(team_round, driver_round, team_season, driver_season):

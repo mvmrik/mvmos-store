@@ -1,0 +1,28 @@
+{
+  "id": "weather",
+  "name": "Weather",
+  "name_i18n": {
+    "bg": "Времето",
+    "de": "Wetter",
+    "en": "Weather",
+    "es": "Tiempo",
+    "fr": "Météo",
+    "ja": "天気",
+    "pt-BR": "Clima",
+    "ru": "Погода",
+    "zh-CN": "天气"
+  },
+  "icon": "🌦️",
+  "category": "Utilities",
+  "tags": [
+    "weather",
+    "forecast"
+  ],
+  "version": "1.0.0",
+  "min_core_version": "1.40.0",
+  "description": "Follow a road through the animated weather forecast, save places to your Apps Hub profile, and put it on your desktop as a widget or live wallpaper.",
+  "entry": "main.js",
+  "public_url": "/pub/weather/",
+  "public_directory": true,
+  "requires_apphub": true
+}

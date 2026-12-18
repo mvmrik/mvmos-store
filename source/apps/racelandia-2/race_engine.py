@@ -43,7 +43,14 @@ def fit_ers(car, design, charge_fraction):
     car['ers_charge'] = car['ers_capacity'] * charge_fraction
 
 
+# manual driver modes of the race: saving is slower, wears the tyres less and keeps off the battery
+SAVE_PACE, SAVE_WEAR, MODE_PUSH_EMPTY, MODE_THREAT_SECONDS = .975, .7, .06, 1
+PUSH_POWER, PUSH_BUDGET = .86, 1
+
+
 def ers_power(car, base, upcoming, top):
+    if car.get('mode') == 'save':
+        return 0
     # Braking zones and slow corners leave little room for extra traction.
     if car['v'] < 24 or base < top * .55 or upcoming < base - .8:
         return 0
@@ -92,7 +99,10 @@ def fit_race_ers(car, design):
 
 def race_ers_request(car, speed, base, upcoming, top):
     craft = car['e'].get('racecraft', .5)
-    attack = car['ers_overtake'] and car['ers_charge'] > .12 * car['ers_capacity']
+    saving = car.get('mode') == 'save'
+    pushing = car.get('mode') == 'push'
+    # full power is the overtaking mode only: within a second of the car ahead at the detection line, whatever the driver mode is
+    attack = not saving and car['ers_overtake'] and car['ers_charge'] > .12 * car['ers_capacity']
     if speed < 24 or base < top * .56:
         return 0
     if upcoming < base - 1.0 and base > top * .78:
@@ -100,15 +110,18 @@ def race_ers_request(car, speed, base, upcoming, top):
             return -max(0, min(.16 * (.65 + .35 * craft), (car['ers_capacity']-car['ers_charge']) / DT,
                                (8.5 - car['ers_harvested']) / DT))
         return 0
-    if upcoming < base - .65 or not (car['ers_push'] or attack):
+    if saving or upcoming < base - .65 or not (car['ers_push'] or attack or pushing):
         return 0
     kph = speed * 3.6
-    taper = 7.1 - .020 * kph if attack else min(1.8 - .005 * kph, 6.9 - .020 * kph)
-    power = car['ers_power'] * (.74 + .26 * craft) * (1 if attack else .72)
-    if not attack:
+    normal = min(1.8 - .005 * kph, 6.9 - .020 * kph)
+    full = 7.1 - .020 * kph
+    # pushing leans on the battery harder than automatic (more power, a bigger lap budget, no reserve held back) and stays below full power
+    taper = full if attack else (normal + full) / 2 if pushing else normal
+    power = car['ers_power'] * (.74 + .26 * craft) * (1 if attack else PUSH_POWER if pushing else .72)
+    if not attack and not pushing:
         # Meter the final reserve so the pilot can respond to traffic.
         power *= min(1, car['ers_charge'] / (car['ers_capacity'] * (.49 - .22 * craft)))
-    available = car['ers_budget'] + (1.4 if attack else 0) - car['ers_spent']
+    available = car['ers_budget'] + (1.4 if attack else PUSH_BUDGET if pushing else 0) - car['ers_spent']
     return max(0, min(power, taper, car['ers_charge'] / DT, available / DT))
 
 
@@ -428,7 +441,7 @@ class Race:
         for e in cfg['entries']:
             self.cars.append(dict(e=e,parts=dict(e.get('parts') or {}),p=-8-e['grid']*7,v=0,lane=-1.4 if e['grid']%2==0 else 1.4,pass_id=None,pass_lane=0,blue_for=None,yield_lane=0,defend_id=None,defend_lane=0,compound=e['compound'],wear=e.get('wear0',0),request_set=None,request_tyres=True,request_wing=False,wing=e.get('front_wing_wear',0),wing_stops=[],
                                   fuel=e['fuel'],pit=False,box=None,stop_until=0,serviced=False,request=None,stops=0,used=[e['compound']],
-                                  hold=None,clear_at=None,pen_due=0,stop_pen=0,stall_until=0,dnf=None,finish=None,penalty=0,lap_start=cfg['lights'],sector_start=cfg['lights'],sectors=[],lap_pit=False,laps=0))
+                                  hold=None,clear_at=None,pen_due=0,stop_pen=0,stall_until=0,dnf=None,finish=None,penalty=0,lap_start=cfg['lights'],sector_start=cfg['lights'],sectors=[],lap_pit=False,mode=None,laps=0))
         for c in self.cars:
             if c['e'].get('sets') is not None:c['sets']=dict(c['e']['sets']);c['set_id']=c['e'].get('set0')
             if self.ers_lines:
@@ -600,6 +613,19 @@ class Race:
         if self.restart_p<lead+20:self.restart_p+=L
         for c in self.cars:c['hold']=None
 
+    def update_mode(self,c,snapshot,old,L,neutral):
+        """Pushing ends when the battery is spent, saving when a car is close behind (under a second). Both depend on the
+        race state only, so the browser's copy (race.js updateMode) ends them at the same step."""
+        if c['mode']=='push':
+            if c['ers_charge']<MODE_PUSH_EMPTY*c['ers_capacity']:c['mode']=None
+            return
+        if c['mode']!='save' or neutral or c['pit']:return
+        for a in snapshot.values():
+            if a['id']==c['e']['id'] or a['dnf'] or a['finish'] is not None or a['pit']:continue
+            d=(old-a['p'])%L
+            if 0<d<max(c['v'],15)*MODE_THREAT_SECONDS:
+                c['mode']=None;return
+
     def step(self):
         if self.done:return
         self.t=round(self.t+DT,4);t=self.t;L=self.length;P=self.cfg['profile']
@@ -607,6 +633,10 @@ class Race:
             cmd=self.commands[self.command_index];self.command_index+=1
             player=self.by_id.get(cmd.get('car') or 'player')
             if not player or not player['e'].get('mine'):continue
+            # the driver's manual mode (push / save / auto): takes hold at once, see update_mode
+            if 'mode' in cmd:
+                if self.ers_lines and not player['dnf'] and player['finish'] is None:player['mode']=cmd['mode'] if cmd['mode'] in ('push','save') else None
+                continue
             if cmd.get('retire') is True:
                 player['retire_requested']=True
                 player['request']=player['compound']
@@ -684,6 +714,7 @@ class Race:
             if c['pit'] and c['serviced'] and old>=(c['exit'] if c.get('exit') is not None else c['box']+(1-P['pitBox']+P['pitOut'])*L) and (not v6 or v7 or self.exit_clear(c,c['exit'] if c.get('exit') is not None else c['box']+(1-P['pitBox']+P['pitOut'])*L,L)):
                 c['pit']=False;c['box']=None;c['serviced']=False;c['exit']=None;c['ready_at']=None;c['pass_through']=False;c['released']=False
                 if v6:c['merging']=True
+            if c.get('mode'):self.update_mode(c,snapshot,old,L,neutral)
             grip,wear_rate=TYRES[c['compound']]
             base=profile_speed(P['speeds'], frac, self.cfg.get('interpolate_speed'))
             target=base*65/e['target']*grip*(1+.012*(1-math.exp(-t/540))*max(0,1-water_at(self.cfg,t)/.5))*water_factor(c['compound'],water_at(self.cfg,t))*(1-.08*c['wear']**2-.27*c['wear']**6)*(1-c['fuel']*self.cfg.get('fuel_k',.0007))
@@ -691,6 +722,7 @@ class Race:
             target*=(1-.08*fatigue)*(1+.08*(e.get('front_wing_wear',0)-c['wing']))
             upcoming=profile_speed(P['speeds'], (frac+.012)%1, self.cfg.get('interpolate_speed'))
             target*=skill_speed(e,base,upcoming,water_at(self.cfg,t),t,old,L,fatigue)
+            if c.get('mode')=='save':target*=SAVE_PACE
             if neutral and (self.flag=='green' or c['e']['id']==self.leader):target=min(target,SC_SPEED)   # only the leader sets the pace; the others close up on the car ahead
             if alongside:target=min(target,max(0,alongside['v']-3))
             if crossing:target=min(target,max(0,crossing['v']-3))
@@ -838,7 +870,7 @@ class Race:
                 elif previous_v > 20 and c['v'] < previous_v - .05:
                     recovered = min(.30 * DT, .00018 * (previous_v**2 - c['v']**2))
                     c['ers_charge'] = min(c['ers_capacity'], c['ers_charge'] + recovered)
-            c['p']+=move;c['fuel']=max(0,c['fuel']-move*self.cfg.get('fuel_rate',.00055));c['wear']=min(1,c['wear']+move*wear_rate*self.cfg.get('wear_scale',1)*(1.3-.5*e['care']))
+            c['p']+=move;c['fuel']=max(0,c['fuel']-move*self.cfg.get('fuel_rate',.00055));c['wear']=min(1,c['wear']+move*wear_rate*(SAVE_WEAR if c.get('mode')=='save' else 1)*self.cfg.get('wear_scale',1)*(1.3-.5*e['care']))
             if c['fuel']<=0:c['dnf']='fuel';c['v']=0
             if track_ers and self.ers_lines and not c['dnf']:
                 gate = ers_gate(old, c['p'], L, self.ers_lines['detection'], t)

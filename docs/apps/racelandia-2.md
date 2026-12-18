@@ -30,6 +30,8 @@ Private tests have their own start allowance. The test screen shows how many are
 
 ## Race day
 
+During a race the driver mode button sets how the driver drives. Auto leaves it to the race, Push spends the battery harder and Save drives a little slower, wears the tyres less and keeps off the battery. A mode takes hold at once and costs nothing. The race can end it by itself: saving stops when a car comes close behind and pushing stops when the battery is spent, and the button then pulses for a few seconds to show the change. Each car of a two-car team has its own mode. In practice and qualifying the same button also offers Calm and Charge. It replaces the separate drive-through pit lane button.
+
 The hybrid system charges under braking and on chosen straights and deploys on others. The race screen shows the battery state, what the last lap used and recovered, and a map with the detection line in yellow and the activation line in green. A car that crosses the detection line within one second of the car ahead gets an overtake mode from the activation line, as long as its battery holds enough charge.
 
 Cars alongside each other can touch. How likely that is depends on the attacker's racecraft, nerve and boldness. A contact can end in a spin or a crash, and the driver who caused it receives a time penalty. It is served at the next stop, which then takes longer, or added to the finishing time. The timing tower shows a penalty still to serve.

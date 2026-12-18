@@ -40,6 +40,7 @@ Documentation for individual Store applications lives in this repository. Update
 - [Tasks](apps/tasks.md)
 - [Tesla](apps/tesla.md)
 - [Tower Defense](apps/towerdefense.md)
+- [Weather](apps/weather.md)
 
 ## Integrations
 

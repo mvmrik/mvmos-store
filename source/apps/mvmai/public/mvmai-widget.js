@@ -2164,8 +2164,8 @@
       if (me.is_admin) {
         providerPoll = setInterval(function () {
           if (!root.isConnected) { clearInterval(providerPoll); return; }
-          refreshProviderMetadata();
-        }, 1000);
+          if (!document.hidden) refreshProviderMetadata();
+        }, 30000);
       }
 
       if (me.is_admin) {
@@ -2552,7 +2552,7 @@
       projectPoll = setInterval(function () {
         if (!root.isConnected) { clearInterval(projectPoll); return; }
         if (!document.hidden && activeProject && !gitPending) renderInlineFileTree(true);
-      }, 5000);
+      }, 20000);
 
       function renderInlineFileTree(quiet) {
         if (!sidebarFiletreeEl) return;
@@ -5098,7 +5098,13 @@
         }
         paintBrowserStatus({});
         refreshBrowser();
-        browserPoll = setInterval(refreshBrowser, 1000);
+        var browserTick = 0;
+        browserPoll = setInterval(function () {
+          if (!root.isConnected) { clearInterval(browserPoll); return; }
+          if (document.hidden) return;
+          // Fast only while the browser dialog is open; otherwise a slow background check.
+          if (browserDialog.open || ++browserTick % 10 === 0) refreshBrowser();
+        }, 2000);
       }
 
       function saveChatContext() {

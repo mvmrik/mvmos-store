@@ -2697,7 +2697,7 @@ def settle_session(player_id: str, token: str, msg: dict):
         if d["pilot_id"]!=session["pilot_id"] or (run.get("car_id") and d["car_id"]!=run["car_id"]):return None
         if run.get('weekend',{}).get('phase')=='race':
             commands=msg.get('race_commands') if isinstance(msg.get('race_commands'),list) else []
-            commands=commands[:30]
+            commands=commands[:RACE_COMMAND_LIMIT+RACE_MODE_LIMIT]
             # Only paid tyre choices acknowledged by the server are replayed.
             paid=run.get('race_commands',[])
             if commands!=paid:return None
@@ -2709,7 +2709,7 @@ def settle_session(player_id: str, token: str, msg: dict):
             season.apply_race_tyres(conn,d,run,result)
             if run['weekend'].get('league_week'):
                 level = world['teams'][career_world.HUMAN]['division']
-                run['weekend']['prize_level'] = career_world.prize_level(active['week'], level)
+                run['weekend']['prize_level'] = career_world.prize_level(world, level)
                 if run.get('tickets') is None:
                     run['tickets'] = career_world.league_tickets(d, world, level, run['forecast'][run['hour']])
             weekend_result=season.settle(conn,d,run,[],None,False,specialists.regen(conn,player_id))
@@ -3304,6 +3304,48 @@ def _spare_units(warehouse: dict, wanted: dict, taken: set):
     return True
 
 
+RACE_COMMAND_LIMIT=30      # pit calls, cancels and retirements of one race
+RACE_MODE_LIMIT=80         # the driver's mode changes of one race
+SESSION_INPUT_LIMIT=240    # decisions (pit calls, service, driver modes) kept for resuming a practice or qualifying
+
+
+def _pit_commands(commands):
+    return sum(1 for c in commands if 'mode' not in c)
+
+
+def race_mode_command(player_id,token,at,mode,car='player'):
+    """The driver mode of one of the team's cars in a race: 'push', 'save' or 'auto'. It takes hold at once and holds until it is
+    changed or the race ends it (saving when a car comes close behind, pushing when the battery is spent); the race decides that
+    itself from its state, so only the change is stored. Costs nothing."""
+    if mode not in ('push','save','auto') or car not in season.KEYS:return False
+    try:stamp=float(at)
+    except (TypeError,ValueError,OverflowError):return False
+    if not math.isfinite(stamp) or not 0<=stamp<=RACE_MAX_TIME:return False
+    stamp=round(stamp,1)
+    conn=_connect()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute('SELECT payload FROM career_session WHERE id=? AND player_id=? AND status=0',(token,player_id)).fetchone()
+        if not row:return False
+        payload=json.loads(row[0])
+        if payload.get('kind')!='d5_race' or car not in (payload.get('entries') or {}):return False
+        if not (payload.get('race_config') or {}).get('ers_lines'):return False
+        commands=payload.setdefault('race_commands',[])
+        if any(c.get('retire') and (c.get('car') or 'player')==car for c in commands):return False
+        command=dict(t=stamp,mode=mode)
+        if car!='player':command['car']=car
+        if commands and command==commands[-1]:return True
+        # the race plays its commands in the order they are stored
+        if sum(1 for c in commands if 'mode' in c)>=RACE_MODE_LIMIT or (commands and stamp<commands[-1]['t']) or stamp+.2<payload.get('progress',{}).get('t',0):return False
+        commands.append(command)
+        checkpoint=max(stamp,payload.get('progress',{}).get('t',0))
+        payload['progress']=dict(t=checkpoint,pbt=checkpoint,armed=False,inputs=[])
+        conn.execute('UPDATE career_session SET payload=? WHERE id=?',(json.dumps(payload),token))
+        conn.commit()
+        return True
+    finally:conn.close()
+
+
 def race_pit_command(player_id,token,at,compound,set_id=None,wing=False,car='player',wing_unit=None,service=None,pass_through=False,cancel=False):
     """A call to the pit made for one of the team's two cars. Each car has its own sets, its own calls and its own crew.
     `wing` is the quick stop with a spare front wing (`wing_unit`) next to the tyres; `service` is a long stop that swaps any parts
@@ -3329,10 +3371,10 @@ def race_pit_command(player_id,token,at,compound,set_id=None,wing=False,car='pla
         entry=(payload.get('entries') or {}).get(car)
         if not entry:return False
         commands=payload.setdefault('race_commands',[])
-        mine=[c for c in commands if (c.get('car') or 'player')==car]
+        mine=[c for c in commands if (c.get('car') or 'player')==car and 'mode' not in c]
         if cancel:
             # only a call that is still standing can be taken back
-            if not mine or mine[-1].get('retire') or mine[-1].get('cancel') or stamp<mine[-1]['t'] or stamp+.2<payload.get('progress',{}).get('t',0) or len(commands)>=30:return False
+            if not mine or mine[-1].get('retire') or mine[-1].get('cancel') or stamp<mine[-1]['t'] or stamp+.2<payload.get('progress',{}).get('t',0) or _pit_commands(commands)>=RACE_COMMAND_LIMIT:return False
             command=dict(t=stamp,cancel=True)
             if car!='player':command['car']=car
             commands.append(command)
@@ -3356,7 +3398,7 @@ def race_pit_command(player_id,token,at,compound,set_id=None,wing=False,car='pla
             current=next((c['set'] for c in reversed(standing_mine) if c.get('set')),entry['tyre_set']['id'])
             if not tyre or tyre['compound']!=compound or max(tyre['wear'])>=.98 or set_id==current:return False
         calls=[c for c in mine if not c.get('cancel')]
-        if len(commands)>=30 or calls and stamp<calls[-1]['t']+20:return False
+        if _pit_commands(commands)>=RACE_COMMAND_LIMIT or calls and stamp<calls[-1]['t']+20:return False
         cost=0
         driver=conn.execute('SELECT budget,pilot_id FROM driver WHERE player_id=?',(player_id,)).fetchone()
         if not driver or driver['pilot_id']!=payload['pilot_id'] or driver['budget']<cost:return False
@@ -3402,7 +3444,7 @@ def race_retire_command(player_id, token, at, car):
         if prior:
             return prior == command
         checkpoint = payload.get('progress', {}).get('t', 0)
-        if len(commands) >= 30 or stamp + .2 < checkpoint or (commands and stamp < commands[-1]['t']):
+        if _pit_commands(commands) >= RACE_COMMAND_LIMIT or stamp + .2 < checkpoint or (commands and stamp < commands[-1]['t']):
             return False
         commands.append(command)
         if payload['kind'] == 'd5_race':
@@ -3419,10 +3461,10 @@ def save_progress(player_id,token,progress):
     """Remember how far a running session got and what the player decided, so a reload can continue it."""
     if not isinstance(progress,dict):return False
     inputs=progress.get('inputs')
-    if not isinstance(inputs,list) or len(inputs)>80:return False
+    if not isinstance(inputs,list) or len(inputs)>SESSION_INPUT_LIMIT:return False
     clean=[]
     for x in inputs:
-        if not isinstance(x,dict) or x.get('k') not in ('pit','svc'):return False
+        if not isinstance(x,dict) or x.get('k') not in ('pit','svc','mode'):return False
         clean.append(x)
     try:t=float(progress.get('t'));pbt=float(progress.get('pbt'))
     except (TypeError,ValueError):return False
@@ -3433,7 +3475,7 @@ def save_progress(player_id,token,progress):
     if isinstance(cars,dict):
         saved={}
         for ck,cv in list(cars.items())[:2]:
-            if not isinstance(cv,dict) or not isinstance(cv.get('inputs'),list) or len(cv['inputs'])>80 or any(not isinstance(x,dict) or x.get('k') not in ('pit','svc') for x in cv['inputs']):return False
+            if not isinstance(cv,dict) or not isinstance(cv.get('inputs'),list) or len(cv['inputs'])>SESSION_INPUT_LIMIT or any(not isinstance(x,dict) or x.get('k') not in ('pit','svc','mode') for x in cv['inputs']):return False
             try:ct=float(cv.get('t'))
             except (TypeError,ValueError):return False
             if not 0<=ct<=20000:return False

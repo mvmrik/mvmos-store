@@ -964,7 +964,7 @@ def credit_forecast(conn, d, now):
         return None
     event = world['event']
     week = event // 4 + 1
-    prize_division = prize_level(week, division)
+    prize_division = prize_level(world, division)
     members = _members(world, division)
     field = sorted(_roster(conn, d, world, members),
                    key=lambda p: _base_pace(p) + (.4 if p['owner'] == HUMAN else 0))
@@ -1004,7 +1004,7 @@ def credit_forecast(conn, d, now):
             standings[other]['points'] * (1 + remaining / max(1, round_of(week) - 1)) >= projected
             for other in members if other != HUMAN
         )
-        season_prize = economy.ranked_prize(rank, division)
+        season_prize = economy.ranked_prize(rank, prize_division)
         season_end = _event_at(world, (week + remaining - 2) * 4 + 3)
 
     latest = world.get('weekend')
@@ -1113,8 +1113,11 @@ def _settle_weekend_costs(conn, d, world, rows):
     return human_expenses
 
 
-def prize_level(week, level):
-    return 3 if week <= FORMATION else level
+def prize_level(world, level):
+    """Use the next lower division's prizes until the grid is full."""
+    if len(_members(world, level)) >= GRID:
+        return level
+    return min(level + 1, LEVELS[0])
 
 
 def _driver_rank(pilot):
@@ -1161,10 +1164,11 @@ def _grow_fans(world, rows, level):
 
 
 def _season_prizes(conn, d, world, level):
+    tier = prize_level(world, level)
     for place, owner in enumerate(_order(world, _members(world, level)), 1):
-        _money(conn, d, world, owner, D['economy'].ranked_prize(place, level), 'championship_prize')
+        _money(conn, d, world, owner, D['economy'].ranked_prize(place, tier), 'championship_prize')
     for place, pilot in enumerate(driver_order(world, level), 1):
-        award = D['economy'].ranked_prize(place, level, individual=True)
+        award = D['economy'].ranked_prize(place, tier, individual=True)
         _money(conn, d, world, pilot['owner'], award, 'championship_prize', pilot['name'])
 
 
@@ -1238,7 +1242,7 @@ def _settle_league_race(conn, d, world, level, sponsor_bonus=0):
             # reputation and the sponsors' bonuses by the player's rules
             bonus = D['bot_manager'].race_result(team, dict(row, position=position + 1), _event_at(world, world['event'] - 1) or 0)
             _money(conn, d, world, row['owner'], bonus, 'sponsor_bonus')
-    awards = D['economy'].race_awards(rows, prize_level(week, level))
+    awards = D['economy'].race_awards(rows, prize_level(world, level))
     driven = level == human_level and bool(weekend.get('human_race'))
     for row in rows:
         owner = row['owner']
@@ -1252,7 +1256,7 @@ def _settle_league_race(conn, d, world, level, sponsor_bonus=0):
         fastest['fastest'] = True
         owner = fastest['owner']
         if owner != HUMAN or not driven:
-            _money(conn, d, world, owner, D['economy'].FASTEST_PRIZE, 'fastest_prize', fastest['name'])
+            _money(conn, d, world, owner, awards['fastest_prize'], 'fastest_prize', fastest['name'])
     ticket_sales = weekend.get('driven_tickets') if driven else weekend.get('tickets', {}).get(str(level))
     if not driven:
         pay_tickets(conn, d, world, ticket_sales)
@@ -1267,7 +1271,7 @@ def _settle_league_race(conn, d, world, level, sponsor_bonus=0):
             week=week, track=weekend['track'], classification=rows, simulated=not driven,
             tickets=ticket_sales, team_prize=awards['teams'].get(HUMAN, 0),
             driver_prize=sum(awards['drivers'].get(row['id'], 0) for row in rows if row['owner'] == HUMAN),
-            fastest_prize=D['economy'].FASTEST_PRIZE if fastest and fastest['owner'] == HUMAN else 0,
+            fastest_prize=awards['fastest_prize'] if fastest and fastest['owner'] == HUMAN else 0,
         )
         timed_income = weekend.get('timed_income', {})
         tickets = ticket_sales or {}
@@ -1514,10 +1518,16 @@ def session_state(conn, d, world, cached):
     old_phase = state.get('league_phase')
     calendar_changed = state.get('calendar') != calendar
     state['calendar'] = calendar
-    if new or old_phase != phase:
-        state.update(league_phase=phase, entered=bool(level and weekend),
-                     roster=[row for row in weekend['rosters'][str(level)] if row['owner'] != HUMAN]
-                     if level and weekend else [])
+    # Between weekends there is no weekend roster, so the rivals are the other members of the division itself.
+    unfilled = bool(level and not weekend and not state.get('roster'))
+    if new or old_phase != phase or unfilled:
+        if level and weekend:
+            rivals = [row for row in weekend['rosters'][str(level)] if row['owner'] != HUMAN]
+        elif level:
+            rivals = _roster(conn, d, world, [t for t in _members(world, level) if t != HUMAN])
+        else:
+            rivals = []
+        state.update(league_phase=phase, entered=bool(level and weekend), roster=rivals)
         season._round_slots(state)
         if level and weekend:
             entries = D['_entries'](conn, d)
@@ -1535,7 +1545,7 @@ def session_state(conn, d, world, cached):
             if phase == 2:
                 field = weekend['fields'][str(level)]['qualifying']
                 state['grid'] = [dict(row, id=aliases.get(row['id'], row['id'])) for row in field]
-    if new or old_phase != phase or calendar_changed:
+    if new or old_phase != phase or calendar_changed or (unfilled and state['roster']):
         season.save(conn, d['player_id'], state)
     return state
 

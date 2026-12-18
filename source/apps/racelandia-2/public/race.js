@@ -26,7 +26,12 @@ function fitErs(car, design, chargeFraction) {
   car.ers_charge = car.ers_capacity * chargeFraction;
 }
 
+// manual driver modes of the race: saving is slower, wears the tyres less and keeps off the battery
+const SAVE_PACE = .975, SAVE_WEAR = .7, MODE_PUSH_EMPTY = .06, MODE_THREAT_SECONDS = 1;
+const PUSH_POWER = .86, PUSH_BUDGET = 1;
+
 function ersPower(car, base, upcoming, top) {
+  if (car.mode === 'save') return 0;
   if (car.v < 24 || base < top * .55 || upcoming < base - .8) return 0;
   const overtake = car.ers_overtake;
   if (!car.ers_push && (!overtake || car.ers_charge < .25 * car.ers_capacity)) return 0;
@@ -55,8 +60,9 @@ function fitRaceErs(car, design) {
 }
 
 function raceErsRequest(car, speed, base, upcoming, top) {
-  const craft = car.e.racecraft ?? .5;
-  const attack = car.ers_overtake && car.ers_charge > .12 * car.ers_capacity;
+  const craft = car.e.racecraft ?? .5, saving = car.mode === 'save', pushing = car.mode === 'push';
+  // full power is the overtaking mode only: within a second of the car ahead at the detection line, whatever the driver mode is
+  const attack = !saving && car.ers_overtake && car.ers_charge > .12 * car.ers_capacity;
   if (speed < 24 || base < top * .56) return 0;
   if (upcoming < base - 1.0 && base > top * .78) {
     if (!attack && car.ers_charge < car.ers_capacity * .90) {
@@ -65,12 +71,14 @@ function raceErsRequest(car, speed, base, upcoming, top) {
     }
     return 0;
   }
-  if (upcoming < base - .65 || !(car.ers_push || attack)) return 0;
+  if (saving || upcoming < base - .65 || !(car.ers_push || attack || pushing)) return 0;
   const kph = speed * 3.6;
-  const taper = attack ? 7.1 - .020 * kph : Math.min(1.8 - .005 * kph, 6.9 - .020 * kph);
-  let power = car.ers_power * (.74 + .26 * craft) * (attack ? 1 : .72);
-  if (!attack) power *= Math.min(1, car.ers_charge / (car.ers_capacity * (.49 - .22 * craft)));
-  const available = car.ers_budget + (attack ? 1.4 : 0) - car.ers_spent;
+  const normal = Math.min(1.8 - .005 * kph, 6.9 - .020 * kph), full = 7.1 - .020 * kph;
+  // pushing leans on the battery harder than automatic (more power, a bigger lap budget, no reserve held back) and stays below full power
+  const taper = attack ? full : pushing ? (normal + full) / 2 : normal;
+  let power = car.ers_power * (.74 + .26 * craft) * (attack ? 1 : pushing ? PUSH_POWER : .72);
+  if (!attack && !pushing) power *= Math.min(1, car.ers_charge / (car.ers_capacity * (.49 - .22 * craft)));
+  const available = car.ers_budget + (attack ? 1.4 : pushing ? PUSH_BUDGET : 0) - car.ers_spent;
   return Math.max(0, Math.min(power, taper, car.ers_charge / DT, available / DT));
 }
 
@@ -267,7 +275,7 @@ export class Race {
     this.profileTop = cfg.profile.speeds.reduce((top, speed) => Math.max(top, speed), 0);
     this.ers = !!cfg.ers && !cfg.kart;
     this.ersLines = this.ers && cfg.ers_version === 2 ? cfg.ers_lines : null;
-    this.cars=cfg.entries.map(e=>({e,parts:{...(e.parts||{})},hold:null,clear_at:null,pen_due:0,stop_pen:0,stall_until:0,p:-8-e.grid*7,v:0,lane:e.grid%2===0?-1.4:1.4,pass_id:null,pass_lane:0,blue_for:null,yield_lane:0,defend_id:null,defend_lane:0,compound:e.compound,wear:e.wear0||0,request_set:null,request_tyres:true,request_wing:false,wing:e.front_wing_wear||0,wing_stops:[],fuel:e.fuel,pit:false,box:null,stop_until:0,serviced:false,request:null,stops:0,used:[e.compound],dnf:null,finish:null,penalty:0,lap_start:cfg.lights,sector_start:cfg.lights,sectors:[],lap_pit:false,laps:0}));
+    this.cars=cfg.entries.map(e=>({e,parts:{...(e.parts||{})},hold:null,clear_at:null,pen_due:0,stop_pen:0,stall_until:0,p:-8-e.grid*7,v:0,lane:e.grid%2===0?-1.4:1.4,pass_id:null,pass_lane:0,blue_for:null,yield_lane:0,defend_id:null,defend_lane:0,compound:e.compound,wear:e.wear0||0,request_set:null,request_tyres:true,request_wing:false,wing:e.front_wing_wear||0,wing_stops:[],fuel:e.fuel,pit:false,box:null,stop_until:0,serviced:false,request:null,stops:0,used:[e.compound],dnf:null,finish:null,penalty:0,lap_start:cfg.lights,sector_start:cfg.lights,sectors:[],lap_pit:false,mode:null,laps:0}));
     // each car keeps its own sets: one taken off goes back on with the wear it came off with
     for(const c of this.cars)if(c.e.sets){c.sets={...c.e.sets};c.set_id=c.e.set0??null;}
     if (this.ers) for (const car of this.cars) {
@@ -425,10 +433,23 @@ export class Race {
     if(this.restart_p<lead+20)this.restart_p+=L;
     for(const c of this.cars)c.hold=null;
   }
+  // Saving ends the moment a car is close behind (under a second), pushing when the battery is spent. Both are
+  // functions of the race state only, so the server's copy (race_engine.py) ends them at the same step.
+  updateMode(c,snapshot,old,L,neutral){
+    if(c.mode==='push'){if(c.ers_charge<MODE_PUSH_EMPTY*c.ers_capacity)c.mode=null;return;}
+    if(c.mode!=='save'||neutral||c.pit)return;
+    for(const a of snapshot.values()){
+      if(a.id===c.e.id||a.dnf||a.finish!==null||a.pit)continue;
+      const d=mod(old-a.p,L);
+      if(d>0&&d<Math.max(c.v,15)*MODE_THREAT_SECONDS){c.mode=null;return;}
+    }
+  }
   step(){
     if(this.done)return;
     this.t=round(this.t+DT);const t=this.t,L=this.length,P=this.cfg.profile;
     while(this.command_index<this.commands.length&&this.commands[this.command_index].t<=t+.00001){const cmd=this.commands[this.command_index];this.command_index++;const player=this.by_id[cmd.car||'player'];if(!player||!player.e.mine)continue;
+      // the driver's manual mode (v: push / save / auto): takes hold at once and lasts until it is changed or the situation ends it (updateMode)
+      if(cmd.mode!==undefined){if(this.ersLines&&!player.dnf&&player.finish===null)player.mode=cmd.mode==='push'||cmd.mode==='save'?cmd.mode:null;continue;}
       if(cmd.retire===true){player.retire_requested=true;player.request=player.compound;player.request_pass=false;continue;}
       // a call to the box taken back before the car has turned into the pit lane
       if(cmd.cancel===true){if(!player.pit&&!player.retire_requested){player.request=null;player.request_pass=false;player.request_set=null;player.request_tyres=true;player.request_wing=false;player.request_wing_unit=null;player.request_service={};}continue;}
@@ -469,12 +490,14 @@ export class Race {
       const crossing=v7&&!alongside&&c.request&&!c.pit&&frac>=P.pitIn-.03&&frac<P.pitIn+.025?this.cars.find(o=>o!==c&&!o.dnf&&o.finish===null&&!o.pit&&o.lane<c.lane-1.5&&Math.abs(mod(o.p-old+L/2,L)-L/2)<8):null;
       if(c.request&&!c.pit&&frac>=P.pitIn&&frac<P.pitIn+.025&&old>0&&!alongside&&!crossing){c.pit=true;c.pit_in_lap=lap+1;c.box=Math.floor(old/L)*L+P.pitBox*L+(boxes?(e.box_off||0):0);c.serviced=!!c.request_pass;c.pass_through=!!c.request_pass;c.request_pass=false;if(c.pass_through)c.request=null;c.lap_pit=true;if(boxes){c.exit=(Math.floor(old/L)+1+P.pitOut)*L;c.ready_at=null;}}
       if(c.pit&&c.serviced&&old>=(c.exit!=null?c.exit:c.box+(1-P.pitBox+P.pitOut)*L)&&(!v6||v7||this.exitClear(c,c.exit!=null?c.exit:c.box+(1-P.pitBox+P.pitOut)*L,L))){c.pit=false;c.box=null;c.serviced=false;c.exit=null;c.ready_at=null;c.pass_through=false;c.released=false;if(v6)c.merging=true;}
+      if(c.mode)this.updateMode(c,snapshot,old,L,neutral);
       const [grip,wear_rate]=TYRES[c.compound],base=profileSpeed(P.speeds,frac,this.cfg.interpolate_speed);
       let target=base*65/e.target*grip*(1+.012*(1-Math.exp(-t/540))*Math.max(0,1-waterAt(this.cfg,t)/.5))*waterFactor(c.compound,waterAt(this.cfg,t))*(1-.08*c.wear**2-.27*c.wear**6)*(1-c.fuel*(this.cfg.fuel_k??.0007));
       const fatigue=1-Math.max(0,(e.energy??100)-(e.energy_cost??0)*Math.min(1,Math.max(0,old)/(this.cfg.laps*L)))/100;
       target*=(1+.08*((e.front_wing_wear||0)-c.wing));
       const upcoming=profileSpeed(P.speeds,mod(frac+.012,1),this.cfg.interpolate_speed);
       target*=skillSpeed(e,base,upcoming,waterAt(this.cfg,t),t,old,L,fatigue);
+      if(c.mode==='save')target*=SAVE_PACE;
       const freeTarget=target;
       if(neutral&&(this.flag==='green'||c.e.id===this.leader))target=Math.min(target,SC_SPEED);
       if(alongside)target=Math.min(target,Math.max(0,alongside.v-3));
@@ -600,7 +623,7 @@ export class Race {
           c.ers_charge = Math.min(c.ers_capacity, c.ers_charge + recovered);
         }
       }
-      c.p+=move;c.fuel=Math.max(0,c.fuel-move*(this.cfg.fuel_rate??.00055));c.wear=Math.min(1,c.wear+move*wear_rate*(this.cfg.wear_scale??1)*(1.3-.5*e.care));if(c.fuel<=0){c.dnf='fuel';c.v=0;}
+      c.p+=move;c.fuel=Math.max(0,c.fuel-move*(this.cfg.fuel_rate??.00055));c.wear=Math.min(1,c.wear+move*wear_rate*(c.mode==='save'?SAVE_WEAR:1)*(this.cfg.wear_scale??1)*(1.3-.5*e.care));if(c.fuel<=0){c.dnf='fuel';c.v=0;}
       if (trackErs && this.ersLines && !c.dnf) {
         const detection = ersGate(old, c.p, L, this.ersLines.detection, t);
         if (detection) c.ers_detection = detection;

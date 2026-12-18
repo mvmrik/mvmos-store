@@ -538,7 +538,9 @@
   function wxNowHtml(SIM, forecast, hf, cn) {
     const o = wxOutlook(SIM, forecast, hf, 10), half = wxH();
     const state = o.now ? _t('ap_wx_raining') + ' · ' + _t('ap_wx_intensity', { n: ((cn.rain || 0) * 2.5).toFixed(1) }) : _t('ap_wx_not_raining') + (half == null ? '' : ' · ' + _t('ap_wx_chance', { n: FX.wxText(rainPct(cn), 'n' + Math.floor(hf * 6), half).replace('%', '') }));
-    return `<b>${sky(cn)} ${esc(state)}</b><br>${esc(_t('ap_air'))} ${Math.round(cn.air)}° · ${esc(_t('ap_asphalt'))} ${Math.round(cn.track)}°<br><small>${esc(wxAheadText(SIM, forecast, hf, o, 10))}</small>${FX.wxShortOn(half) ? `<br><small class="ap-hint">${esc(_t('ap_wx_tap'))}</small>` : ''}`;
+    // phone: only the rain figure on the row, the whole text opens on a tap (see #h-wx click)
+    const brief = o.now ? _t('ap_wx_raining') + ' · ' + _t('ap_wx_intensity', { n: ((cn.rain || 0) * 2.5).toFixed(1) }) : _t('ap_wx_not_raining') + (half == null ? '' : ' · ' + FX.wxText(rainPct(cn), 'n' + Math.floor(hf * 6), half).replace('%', '') + '%');
+    return `<b><span class="ap-wx-c">${sky(cn)} ${esc(brief)}</span><span class="ap-wx-f">${sky(cn)} ${esc(state)}</span></b><br><span class="ap-wx-a">${esc(_t('ap_air'))} ${Math.round(cn.air)}° · ${esc(_t('ap_asphalt'))} ${Math.round(cn.track)}°</span><br><small>${esc(wxAheadText(SIM, forecast, hf, o, 10))}</small>${FX.wxShortOn(half) ? `<br><small class="ap-hint">${esc(_t('ap_wx_tap'))}</small>` : ''}`;
   }
   const recommend = c => (c.water > 1.2 ? 'W' : c.water > 0.08 || c.rain > 0.2 ? 'I' : c.track < 22 ? 'S' : c.track > 44 ? 'H' : 'M');
   const tinfo = () => G.tracks.find(t => t.id === curTrack) || G.tracks[0];
@@ -2549,6 +2551,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
         divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist')),tyre_notes:kart?{}:Object.fromEntries((G.division?.slots||[]).map(x=>[x.key,x.tyre_notes||{}])),tyre_cliff:CLIFF},t:_t,money,time:lapStr,personName,recordDates,recordTrackName:trackName(msg.track),RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,enabled:sndOn,changed:value=>{sndOn=value;}},
           confirmRetire:()=>confirmGame(_t('ap_pit_retire_confirm')),
           sendRetire:async command=>(await api('/race/retire',{session:msg.session, ...command})).ok,
+          sendMode:command=>new Promise(resolve=>{modeAck=resolve;send({type:'ap_mode',mode:command.mode,at:command.t,car:command.car||'player'});}),
           sendPit:command=>new Promise(resolve=>{pitAck=resolve;send({type:'ap_pit',compound:command.compound,set:command.set,at:command.t,wing:command.wing===true,wing_unit:command.wing_unit,service:command.service,pass:command.pass===true,cancel:command.cancel===true,car:command.car||'player'});}),
           saveProgress:kart?null:value=>send({type:'ap_progress',session:msg.session,progress:{t:value,pbt:value,armed:false,inputs:[]}}),
           onFinish:async report=>{
@@ -2712,7 +2715,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
             <div class="ap-sectors" id="h-secs"><div id="hs0"><small>S1</small><b>–</b><em></em></div><div id="hs1"><small>S2</small><b>–</b><em></em></div><div id="hs2"><small>S3</small><b>–</b><em></em></div></div>
             ${isPracticeSession(pb.msg) ? '' : '<div id="h-last" class="ap-hint"></div>'}</div>
           <div class="ap-hud-r"><canvas id="h-map" width="170" height="120"></canvas>${M.DIVISION.trackRecordButton(_t, lapStr, pb.msg.track_records?.time)}
-            <div class="ap-gauges"><div title="${esc(_t('ap_hud_fuel'))}">⛽ <b id="h-fuel"></b></div><div title="${esc(_t('ap_hud_ers'))}">🔋 <b id="h-ers"></b></div><div id="h-wx"></div></div></div>
+            <div class="ap-gauges"><div title="${esc(_t('ap_hud_fuel'))}">⛽ <b id="h-fuel"></b></div><div title="${esc(_t('ap_hud_ers'))}"><b id="h-ers"></b></div><div id="h-wx"></div></div></div>
           <div class="ap-lights" id="h-lights" hidden></div>
           <div class="ap-banner" id="h-banner" hidden></div>
           <div id="h-active-rivals" class="ap-active-rivals"></div><div id="h-names"></div>
@@ -2721,7 +2724,8 @@ ${league.divisions.map(div=>`<div class="ap-card">
         <div class="ap-ctl">
           <div class="ap-cams" id="h-cams">${['chase', 'cockpit', 'tv', 'heli', 'nose', 'orbit'].map(c => `<button data-cam="${c}">${esc(_t('ap_cam_' + c))}</button>`).join('')}</div>
           ${cars.length > 1 ? `<div class="ap-watch" id="h-cars">${cars.map((c, i) => `<button data-car="${i}" data-team-car="${esc(c.key)}" title="${esc(_t('ap_watch_car'))}">${esc(personName(c))}</button>`).join('')}</div>` : ''}
-          <button class="ap-boxbtn" id="h-box"></button><button class="ap-boxbtn" id="h-through">${esc(_t('ap_pit_through'))}</button>
+          <button class="ap-boxbtn" id="h-box"></button>
+          <div class="ap-modewrap"><button class="ap-boxbtn ap-modebtn" id="h-mode" aria-haspopup="true" aria-expanded="false"></button><div class="ap-modemenu" id="h-modemenu" hidden>${['auto', 'push', 'easy', 'charge'].map(k => `<button type="button" data-mode="${k}">${esc(_t('ap_mode_' + k))}</button>`).join('')}</div></div>
           <div class="ap-speeds" id="h-speeds"><button id="h-snd">${sndOn ? '🔊' : '🔇'}</button></div>
         </div>
       </div>`;
@@ -2741,7 +2745,16 @@ ${league.divisions.map(div=>`<div class="ap-card">
       if (b.dataset.sp === 'skip') { if (!pitModal) pb.skip = true; } else { pb.speed = +b.dataset.sp; pb.skip = false; }
       markSpeed();
     }));
-    $('#h-wx').onclick = () => {
+    const phoneWx = window.matchMedia('(max-width: 640px)');
+    let wxCloseTimer = null;
+    $('#h-wx').onclick = ev => {
+      const box = ev.currentTarget;
+      if (phoneWx.matches && !box.classList.contains('open')) {
+        box.classList.add('open'); clearTimeout(wxCloseTimer);
+        wxCloseTimer = setTimeout(() => box.classList.remove('open'), 7000);
+        return;
+      }
+      box.classList.remove('open'); clearTimeout(wxCloseTimer);
       const w = pb.wxLast; if (!w || !M.FX.wxShortOn(wxH())) return;
       const lapSec = w.lap > 0 ? w.t / w.lap : 95;
       M.DIVISION.openWeatherLaps($('#ap-track .ap-view'), M.DIVISION.weatherLapsHtml(M, pb.msg.forecast, w.hr, lapSec, Math.min(w.laps, w.lap + 1), w.laps, _t, wxH()));
@@ -2752,7 +2765,15 @@ ${league.divisions.map(div=>`<div class="ap-card">
     $('#h-order').addEventListener('click', e => { if (e.target.closest('.ap-order-row.teammate')) switchCar(1 - carIdx); });
     markCars();
     $('#h-box').addEventListener('click', () => { if (run && !run.done && !run.pitState) { run.pitRequest = run.pitRequest === true ? false : true; paintBox(); } });
-    $('#h-through').addEventListener('click', () => { if (run && !run.done && !run.pitState) { run.pitRequest = run.pitRequest === 'pass' ? false : 'pass'; paintBox(); } });
+    const modeMenu = $('#h-modemenu'), modeBtn = $('#h-mode');
+    const closeModeMenu = () => { modeMenu.hidden = true; modeBtn.setAttribute('aria-expanded', 'false'); };
+    modeBtn.addEventListener('click', e => { e.stopPropagation(); const open = modeMenu.hidden; modeMenu.hidden = !open; modeBtn.setAttribute('aria-expanded', String(open)); paintMode(); });
+    modeMenu.addEventListener('click', e => {
+      const b = e.target.closest('[data-mode]'); if (!b) return;
+      e.stopPropagation(); if (run && !run.done && !run.pitState) run.setMode(b.dataset.mode);
+      closeModeMenu(); paintMode();
+    });
+    document.addEventListener('click', e => { if (!modeMenu.hidden && !e.target.closest('.ap-modewrap')) closeModeMenu(); });
     drawMapBase(); markCam(); markSpeed(); paintBox();
     radio = mods.RADIO.createRadio(); radioMsgs = []; if (pb.t > 1) radio.reset(true);
     // after a reload the cuts already passed are not said again
@@ -2765,15 +2786,31 @@ ${league.divisions.map(div=>`<div class="ap-card">
   const markCam = () => root.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('on', b.dataset.cam === view.camera));
   const markSpeed = () => root.querySelectorAll('[data-sp]').forEach(b => b.classList.toggle('on', +b.dataset.sp === pb.speed && !pb.skip));
 
+  // The driver mode button: what is in force now, and with a soft pulse what it changes to at the next timing point.
+  function paintMode() {
+    const b = $('#h-mode'); if (!b || !run) return;
+    const name = k => _t('ap_mode_' + (k || 'auto'));
+    const pending = run.modePending !== undefined && run.modePending !== run.modeActive;
+    const text = '⚙ ' + name(run.modeActive) + (pending ? ' → ' + name(run.modePending) : '');
+    if (b.textContent !== text) b.textContent = text;
+    b.classList.toggle('pending', pending);
+    b.classList.toggle('reverting', pending && !!run.modeAuto);
+    b.disabled = !!run.done || !!run.pitState || !!run.pitRequest;
+    if (b.disabled) { const mm = $('#h-modemenu'); if (mm) mm.hidden = true; }
+    $('#h-modemenu')?.querySelectorAll('[data-mode]').forEach(o => {
+      const k = o.dataset.mode === 'auto' ? null : o.dataset.mode;
+      o.classList.toggle('on', k === run.modeActive);
+      o.classList.toggle('next', pending && k === run.modePending);
+    });
+  }
   function paintBox() {
+    paintMode();
     const b = $('#h-box'); if (!b || !run) return;
     const S = view ? view.S : { lap: 0 };
     const can = !run.done && !run.pitState && !pitModal && S.lap < run.pushLaps;
     b.disabled = !can && !run.pitRequest;
     b.classList.toggle('armed', run.pitRequest === true);
     b.textContent = run.pitState ? '🅿 ' + _t('ap_pit_lane') : run.pitRequest === true ? '🅿 ' + _t('ap_box_armed') : '🅿 ' + _t('ap_box');
-    const through = $('#h-through');
-    if (through) { through.disabled = !can; through.classList.toggle('armed', run.pitRequest === 'pass'); }
   }
 
   // minimap with the sector marks
@@ -3097,12 +3134,12 @@ ${league.divisions.map(div=>`<div class="ap-card">
     if (run.ersFrames && mods.DIVISION.ersHudHtml) {
       const sample = Math.floor(fr / run.FRAME) * 4;
       const power = run.ersFrames[sample], state = run.ersFrames[sample + 1];
-      const last = completed.at(-1);
-      const total = last?.ersSpent == null ? null : [last.ersSpent, last.ersRecovered];
+      // live totals of the lap in progress (they restart at the line)
+      const total = [run.ersFrames[sample + 2], run.ersFrames[sample + 3]];
       const html = mods.DIVISION.ersHudHtml(charge, state, power, total, _t);
       if (ers._html !== html) { ers.innerHTML = html; ers._html = html; }
     } else {
-      ers.textContent = charge + '%';
+      ers.textContent = '🔋 ' + charge + '%';
     }
     const nowMs0 = performance.now();
     const hr = (pb.msg.hour_frac ?? pb.msg.hour) + S.t / 3600;
@@ -3493,6 +3530,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
     });
   }
   let pitAck = null;
+  let modeAck = null;
 
   // ── engine sound (optional, off with the speaker button) ──
   function sndStart() {
@@ -3681,6 +3719,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
   });
   mp.on('ap_go',async m => { await namesReady; receiveGo(displayNames(m)); });
   mp.on('ap_err', async m => { clearTimeout(resumeTimer);resumeBusy=false;busy = false; notifyGame(careerError(m.code)); await load2();if(screen==='division')paintDivision();if(screen==='team')paintTeam();if(screen==='setup')paintSetup();if(screen==='garage')paintGarage(); });
+  mp.on('ap_mode_ok', m => { if (modeAck) { modeAck(!!m.ok); modeAck = null; } });
   mp.on('ap_pit_ok', m => { if (m.budget != null && G) { G.driver.budget = m.budget; paintStatus(); } if (pitAck) { pb.lastAck = m; pitAck(!!m.ok); pitAck = null; } });
   mp.on('ap_summary', m => { if (root) onSummary(displayNames(m)); });
   mp.on('ap_pos', m => {

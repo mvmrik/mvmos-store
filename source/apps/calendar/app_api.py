@@ -18,6 +18,8 @@ import re
 import sys
 from datetime import datetime
 
+INTERNAL_ONLY = {"get_live_icon"}
+
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -251,3 +253,22 @@ def delete_event(user_id: str, event_id: str, scope: str = "this"):
             cur = conn.execute("DELETE FROM events WHERE id=? AND user_id=?", (event_id, user_id))
         conn.commit()
     return {"ok": True, "deleted": cur.rowcount}
+
+
+def get_live_icon(user_id: str):
+    """Apps Hub icon: how many of today's events are still ahead, e.g.
+    {"symbol": "📅", "text": "3"}. An all-day event counts until it is
+    completed; a timed one until its end (a reminder, until its time).
+    Nothing left today gives None, so the static icon stays. Reads only this
+    profile's rows for today — the same server clock the reminders use."""
+    now = datetime.now()
+    today, clock = now.strftime("%Y-%m-%d"), now.strftime("%H:%M")
+    with _pub()._db() as conn:
+        rows = conn.execute(
+            "SELECT start_time, end_time FROM events "
+            "WHERE user_id=? AND date=? AND completed=0",
+            (user_id, today),
+        ).fetchall()
+    ahead = sum(1 for start, end in ((r[0], r[1]) for r in rows)
+                if not start or (end or start) > clock)
+    return {"symbol": "📅", "text": str(min(ahead, 99))} if ahead else None

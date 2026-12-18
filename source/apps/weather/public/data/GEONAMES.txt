@@ -1,0 +1,10 @@
+Location data from GeoNames (https://www.geonames.org/), CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+
+Derived from cities15000.zip, BG.zip and alternatenames/BG.zip at https://download.geonames.org/export/dump/
+on 2026-12-17. Populated places only, with additional Bulgarian settlements
+(population of at least 250 or an administrative seat). Coordinates are rounded
+to four decimal places, and alternate place names are normalized for search.
+
+Tab-separated columns: GeoNames ID, name, local name, ISO country code, latitude,
+longitude, population, and pipe-separated search aliases.

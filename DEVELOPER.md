@@ -702,6 +702,29 @@ refresh(container, size);
 
 Reset `container._built = false` at the top of `init()` — `init` is called again on size change with the same container.
 
+### Widget and live wallpaper from an installed app
+
+An installed app can offer a desktop widget and a live wallpaper without any separate widget package. The app's `main.js` registers them; mvmOS lists them by itself (App Store → mvmOS Widgets → Apps, and Settings → Wallpaper → Live theme) and nothing is downloaded. Requires a core that has `mvmOS.registerSurface` (set `min_core_version` accordingly).
+
+```js
+mvmOS.registerSurface('my-app', {
+  widget: {            // optional
+    sizes: ['s', 'm', 'l'], defaultSize: 'm', aspect: 1.1,   // height = width / aspect
+    mount(container, { mode: 'widget', size }) { /* draw into container */ return { destroy() {} }; },
+  },
+  wallpaper: {         // optional
+    mount(container, { mode: 'wallpaper', reducedMotion }) { return { destroy() {}, pause() {}, resume() {} }; },
+  },
+});
+```
+
+- `mount` may be `async` and must return a handle with `destroy()`; `pause()`/`resume()` are optional (called when the browser tab is hidden).
+- The container fills the widget, or the whole desktop behind icons and windows. A wallpaper never receives the mouse; the widget header carries the app's name, and clicking the name (or the context-menu item “Open app”) opens the app, so the surface itself needs no click handling. If an element inside the widget should open the app, call `mvmOS.openApp('my-app')` from it.
+- The surface draws the same data as the app for the current Apps Hub profile (`AppHub.getToken()`); redraw on `apphub_login` / `apphub_logout`, and draw nothing useful for a signed-out profile.
+- Never ask for permissions (such as location) from a surface: it is mounted at every desktop start.
+- Colours follow the theme tokens; where the surface paints its own scene, define its text colours explicitly and check contrast.
+- Adding a widget to the desktop is stored like any desktop widget (position and size included); a widget is placed with `mvmOS.addAppWidget(appId)` and removed with `mvmOS.removeAppWidget(appId)`.
+
 ### Installing a widget from inside an app
 
 Add a button in the app UI that calls `/api/widgets/install`:
@@ -1580,6 +1603,43 @@ def get_live_activity(user_id: str):
     return [{"id": "t1", "title": "Write report", "state": "running", "elapsed_seconds": 754,
              "actions": [{"type": "pause", "function": "pause_timer", "args": {"task_id": "t1"}}]}]
 ```
+
+**A live icon on the Apps Hub shelf.** An app can offer `get_live_icon(user_id)` in `app_api.py` (core 1.40.0 and later; set `min_core_version` accordingly) so its tile on the Apps Hub page shows a small live value instead of the static icon, for example today's weather or the number of events still ahead. Apps Hub only asks the function and draws the answer; what to show, where the data comes from and when it is out of date are the app's decisions. Core calls only apps that offer the function, are on the profile's shelf, are public with access for that profile, and only when a signed-in profile has Apps Hub open. The rest of the app is not loaded for this. Name the function in `INTERNAL_ONLY` so Automations, the External API and mvmAI do not list it as an action.
+
+It returns `None` for the ordinary icon, or a dict:
+
+- `symbol` (required): a short text or emoji of up to 8 characters, drawn instead of the tile icon. An image or SVG is not accepted.
+- `text`: an optional small line of up to 8 characters under it.
+- `quantity`: an optional measured value `{"kind": "temperature" | "speed" | "pressure", "value": <number>}` in the base unit (°C, m/s, hPa). Apps Hub shows it in the unit the profile chose (see `mvmOS.units` below), so send the number and leave `text` empty for it.
+- `stale`: `True` while the value is still being brought up to date. The tile is dimmed with a small spinner and the page asks again every 2 seconds (at most 15 times; the usual 30 second refresh continues). An app with nothing to show yet may return only `{"stale": True}`.
+
+The function may be plain or `async def`; an async one runs on the server's event loop, so it can start a refresh and return at once with `stale`, or wait a moment for fresh data. All icons share a budget of about 2 seconds per request, and a slow app keeps its static icon, so read stored data and never do slow work in the function. The red badge on a tile is separate and comes from notifications. The page asks only for the icons at `/live/icons`, which does not compute the activity strip.
+
+```python
+INTERNAL_ONLY = {"get_live_icon"}
+
+def get_live_icon(user_id: str):
+    ahead = count_events_still_ahead_today(user_id)
+    return {"symbol": "📅", "text": str(min(ahead, 99))} if ahead else None
+```
+
+### Shared units (`mvmOS.units`)
+
+Measured values are kept in one base unit and shown through `mvmOS.units`, so the unit chosen in the Units section of Settings (or by the signed-in Apps Hub profile, which takes priority on its own pages) applies everywhere. Available from core 1.40.0, in the desktop and on public pages; set `min_core_version`.
+
+Kinds and base units: `temperature` (°C; shown as °C or °F), `speed` (m/s; km/h, m/s, mph or knots) and `pressure` (hPa; hPa, mmHg or inHg).
+
+```js
+await mvmOS.units.ready();                                  // loads the system and profile choice once
+mvmOS.units.format('temperature', 7.2);                     // "7 °C" or "45 °F"
+mvmOS.units.format('temperature', 7.2, {short: true});      // "7°"
+mvmOS.units.format('speed', 5);                             // "18 km/h", "5 m/s", "11 mph" ...
+mvmOS.units.format('pressure', 1013);                       // "1,013 hPa" or "760 mmHg"
+mvmOS.units.convert('temperature', 10, {delta: true});      // a difference has no offset
+mvmOS.units.symbol('speed'); mvmOS.units.choices('speed');  // unit symbol and the list for a selector
+```
+
+`format(kind, value, {unit, lang, digits, short, delta})` returns `—` for a missing number. Never store or send the converted number; keep the canonical value and convert only for display. The helper listens to `settings-changed`, so redraw when the setting changes. A page that edits the signed-in profile passes the result to `mvmOS.units.adopt(me)`.
 
 ### Window footer
 

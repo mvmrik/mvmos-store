@@ -121,6 +121,31 @@
         "ru": "Тесла",
         "zh-CN": "特斯拉"
       }
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "icon": "🌦️",
+      "category": "Utilities",
+      "version": "1.0.0",
+      "description": "Follow a road through the animated weather forecast, save places to your Apps Hub profile, and put it on your desktop as a widget or live wallpaper.",
+      "tags": [
+        "weather",
+        "forecast"
+      ],
+      "min_core_version": "1.40.0",
+      "zip_url": "https://raw.githubusercontent.com/mvmrik/mvmos-store/main/apps/utilities/weather-1.0.0.zip",
+      "name_i18n": {
+        "bg": "Времето",
+        "de": "Wetter",
+        "en": "Weather",
+        "es": "Tiempo",
+        "fr": "Météo",
+        "ja": "天気",
+        "pt-BR": "Clima",
+        "ru": "Погода",
+        "zh-CN": "天气"
+      }
     }
   ]
 }

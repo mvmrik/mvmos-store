@@ -41,7 +41,7 @@ QUALIFY_CUTS = (900, 1800)
 
 
 def knockout_rule(cars):
-    drop = (cars - 10) // 2
+    drop = cars // 4
     return dict(cuts=list(QUALIFY_CUTS), drop=[drop, drop]) if drop > 0 else None
 
 
@@ -411,7 +411,7 @@ def settle(conn,d,run,rows,dnf,cheat,energy_regen,clock=None):
                 prize = 0 if cheat else awards['drivers'].get(r['id'], 0)
                 cars[r['id']] = dict(position=r['position'], points=r['points'], prize=prize, dnf=r['dnf'], time=r['time'])
         team_prize = 0 if cheat else awards['teams'].get('human', 0)
-        fastest_prize = economy.FASTEST_PRIZE if not cheat and fastest and fastest['owner'] == 'human' else 0
+        fastest_prize = awards['fastest_prize'] if not cheat and fastest and fastest['owner'] == 'human' else 0
         out.update(classification=classification, points=sum(c['points'] for c in cars.values()),
                    prize=team_prize + fastest_prize + sum(c['prize'] for c in cars.values()),
                    team_prize=team_prize, fastest_prize=fastest_prize, cars=cars,

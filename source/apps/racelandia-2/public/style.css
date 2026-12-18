@@ -177,6 +177,16 @@
 .ap-boxbtn { background: rgba(38,48,70,.9); color: #e8ecf4; border: 2px solid #5aa9ff; border-radius: 10px; padding: 6px 18px; font-weight: 800; font-size: 14px; cursor: pointer; letter-spacing: .04em; }
 .ap-boxbtn.armed { background: #1f8a4c; border-color: #4fd18b; animation: apPulse 1s infinite; }
 .ap-boxbtn:disabled { opacity: .45; cursor: default; }
+@keyframes apModePulse { 50% { box-shadow: 0 0 0 5px rgba(90,169,255,.35); opacity: .72; } }
+.ap-modewrap { position: relative; display: inline-flex; }
+.ap-modebtn { white-space: nowrap; }
+.ap-modebtn.pending { animation: apModePulse 1.1s ease-in-out infinite; }
+.ap-modebtn.reverting { border-color: #ffd166; }
+.ap-modemenu { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; display: grid; gap: 6px; padding: 8px; min-width: 170px; background: rgba(8,12,20,.96); border: 1px solid #384560; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.ap-modemenu[hidden] { display: none; }
+.ap-modemenu button { min-height: 40px; text-align: left; font: inherit; font-size: 14px; padding: 8px 12px; cursor: pointer; background: rgba(38,48,70,.9); color: #f5f7fc; border: 1px solid #384560; border-radius: 8px; }
+.ap-modemenu button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.ap-modemenu button.next { border: 2px solid #5aa9ff; animation: apModePulse 1.1s ease-in-out infinite; }
 @keyframes apPulse { 50% { box-shadow: 0 0 0 6px rgba(79,209,139,.25); } }
 .ap-pitpanel { position: absolute; inset: 0; background: rgba(6,9,15,.72); display: flex; align-items: center; justify-content: center; padding: 10px; overflow: auto; z-index: 6; }
 .ap-pit-in { --bg: #171e2b; --surface1: #1e2838; --surface2: #263247; --fg: #edf1f8; --fg2: #c2cbdc; --border: #384560; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; width: min(760px, 100%); max-height: 100%; overflow: auto; }
@@ -407,8 +417,13 @@
 .ap-pedals > div { display: grid; gap: 4px; min-width: 0; }
 .ap-throttle-track i { background: #4fd18b; }
 .ap-brake-track i { background: #ff737a; }
-.ap-ers-reading { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; font-size: 11px; }
-.ap-ers-reading small { color: #c2cbdc; white-space: nowrap; }
+.ap-ers-reading { display: flex; align-items: baseline; gap: 2px 6px; font-size: 11px; font-variant-numeric: tabular-nums; width: 100%; }
+.ap-ers-batt { font-style: normal; }
+.ap-ers-reading > b { min-width: 3.2ch; text-align: right; }
+.ap-ers-reading > span { display: inline-flex; gap: 4px; }
+.ap-ers-reading > span > em { font-style: normal; display: inline-block; min-width: 8ch; text-align: right; }
+.ap-ers-reading small { color: #c2cbdc; white-space: nowrap; margin-left: auto; min-width: 13ch; text-align: right; }
+@media (max-width: 650px) { .ap-ers-reading small { display: none; } }
 .ap-ers-reading[data-ers-state="power"] > span, .ap-ers-reading[data-ers-state="overtake"] > span { color: #ffd166; }
 .ap-ers-reading[data-ers-state="brake"] > span, .ap-ers-reading[data-ers-state="clip"] > span { color: #70e9c5; }
 [data-race-map][title] { pointer-events: auto; }
@@ -999,6 +1014,7 @@
 .ap-wxsteps small, .ap-wxsteps em { font-size: 11px; color: var(--fg2); font-style: normal; }
 .ap-wxsteps span { font-size: 17px; } .ap-wxsteps b { font-size: 12px; }
 #h-wx { line-height: 1.35; font-size: 12px; text-align: left; }
+#h-wx .ap-wx-c { display: none; }
 
 .ap-range { position: relative; }
 .ap-range .ap-advice { position: absolute; pointer-events: none; }
@@ -1116,6 +1132,15 @@
   .ap-view .ap-gauges #h-wx { min-width: 0; flex: 1; pointer-events: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.3; }
   .ap-view .ap-gauges #h-wx br, .ap-view .ap-gauges #h-wx small { display: none; }
   .ap-view .ap-gauges #h-wx b { margin-right: 6px; }
+  .ap-view .ap-gauges #h-wx .ap-wx-f { display: none; }
+  .ap-view .ap-gauges #h-wx .ap-wx-a { display: none; }
+  .ap-view .ap-gauges #h-wx.open .ap-wx-a { display: inline; }
+  .ap-view .ap-gauges #h-wx .ap-wx-c { display: inline; }
+  .ap-view .ap-gauges #h-wx.open { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 6px; flex: none; white-space: normal; overflow: visible; background: rgba(8,12,20,.94); border-radius: 10px; padding: 8px 12px; font-size: 13px; line-height: 1.45; z-index: 5; }
+  .ap-view .ap-gauges #h-wx.open .ap-wx-c { display: none; }
+  .ap-view .ap-gauges #h-wx.open .ap-wx-f { display: inline; }
+  .ap-view .ap-gauges #h-wx.open br, .ap-view .ap-gauges #h-wx.open small { display: inline; }
+  .ap-view .ap-gauges #h-wx.open small { display: block; }
   /* the strip: speed, pedals, tyres */
   .ap-view .ap-hud-l { left: 8px; right: 8px; width: auto; flex-direction: row; align-items: stretch; gap: 5px; }
   .ap-view .ap-speed { flex: 0 0 auto; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding: 4px 9px; position: relative; }
@@ -1141,7 +1166,8 @@
   .ap-view .ap-ctl button, .ap-view .ap-race-pit button { padding: 5px 10px; font-size: 12px; }
   .ap-view .ap-race-pit { flex: 1 1 auto; flex-wrap: nowrap; gap: 6px; }
   .ap-view .ap-boxbtn { flex: 0 0 auto; }
-  .ap-view #h-through, .ap-view [data-race-through] { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ap-view .ap-modewrap { flex: 1 1 0; min-width: 0; }
+  .ap-view .ap-modebtn { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* Keep the compact timers tappable while the selected driver's details span the track view below them. */
   .ap-view .ap-active-rivals { top: 56px; bottom: auto !important; left: 8px; right: 8px; transform: none; flex-direction: column; align-items: flex-start; gap: 5px; max-width: none; pointer-events: none; }
   .ap-view .ap-rival-card { width: auto; padding: 0; background: none; }
