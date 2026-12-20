@@ -20,7 +20,8 @@
     "Custom circuit design, facilities, grandstands, team finances and sponsorship.",
     "Saved careers, session resumption, lap and sector records, setup history and nine interface languages.",
     "Drivers, crew, specialists and international rival teams use the shared Game Hub name catalogue. Country flags and native or Latin spellings follow the viewer’s language, while identities survive hiring, saves and career restoration.",
-    "Three-part league qualifying with cuts, plus a team bank loan with installments, refinancing and early repayment."
+    "Three-part league qualifying with cuts, plus a team bank loan with installments, refinancing and early repayment.",
+    "Race replays after incidents, a TV director that follows the action, team logos in the standings, and a more determined chase in races and karting, where the weakest kart starts from the front."
   ],
   "requirements": [
     "A browser with WebGL enabled for the 3D view.",
@@ -60,7 +61,8 @@
         "Diseño de circuitos personalizados, instalaciones, gradas, finanzas del equipo y patrocinios.",
         "Trayectorias guardadas, reanudación de sesiones, récords de vuelta y sector, historial de reglajes y nueve idiomas de interfaz.",
         "Los pilotos, los mecánicos, los especialistas y los equipos rivales internacionales utilizan el catálogo de nombres compartido de Game Hub. Las banderas de los países y las grafías originales o latinas se adaptan al idioma de quien los ve, mientras que las identidades se mantienen tras las contrataciones, al guardar y al restaurar la trayectoria.",
-        "Clasificación de liga en tres fases con eliminaciones, además de un préstamo bancario para el equipo con pago a plazos, refinanciación y amortización anticipada."
+        "Clasificación de liga en tres fases con eliminaciones, además de un préstamo bancario para el equipo con pago a plazos, refinanciación y amortización anticipada.",
+        "Repeticiones tras los incidentes, un director de TV que sigue la acción, logotipos de equipo en la clasificación y una persecución más decidida en carreras y karting, donde el kart más débil sale desde delante."
       ],
       "requirements": [
         "Un navegador con WebGL activado para la vista 3D.",
@@ -96,7 +98,8 @@
         "自定义赛道设计、设施、看台、车队财务与赞助管理。",
         "生涯存档、场次续玩、单圈与分段纪录、调校历史，以及九种界面语言。",
         "车手、技师、专家和国际对手车队均使用 Game Hub 共享姓名库。国旗以及本族语或拉丁字母拼写会随查看者的语言显示，而身份信息会在雇用、存档和生涯恢复后保持一致。",
-        "采用逐轮淘汰制的三阶段联赛排位赛，以及支持分期偿还、再融资和提前还款的车队银行贷款。"
+        "采用逐轮淘汰制的三阶段联赛排位赛，以及支持分期偿还、再融资和提前还款的车队银行贷款。",
+        "事故后的回放、跟随赛况的电视导播、积分榜中的车队标志，以及比赛和卡丁车中更紧逼的追赶；在卡丁车中，最弱的车手从最前面发车。"
       ],
       "requirements": [
         "浏览器需启用 WebGL，以显示 3D 画面。",
@@ -132,7 +135,8 @@
         "Conception de circuits personnalisés, installations, tribunes, finances de l’écurie et sponsors.",
         "Sauvegarde des carrières, reprise des séances, records du tour et par secteur, historique des réglages et interface en neuf langues.",
         "Les pilotes, les mécaniciens, les spécialistes et les écuries rivales internationales utilisent le catalogue de noms commun de Game Hub. Les drapeaux nationaux et les graphies d’origine ou latines s’adaptent à la langue de la personne qui les consulte, tandis que les identités sont conservées lors des recrutements, des sauvegardes et de la restauration de carrière.",
-        "Qualifications du championnat en trois phases avec éliminations, et prêt bancaire pour l’écurie avec remboursement par échéances, refinancement et remboursement anticipé."
+        "Qualifications du championnat en trois phases avec éliminations, et prêt bancaire pour l’écurie avec remboursement par échéances, refinancement et remboursement anticipé.",
+        "Rediffusions après les incidents, un réalisateur TV qui suit l'action, des logos d'équipe dans le classement et une poursuite plus déterminée en course et en karting, où le kart le plus faible part en tête."
       ],
       "requirements": [
         "Un navigateur avec WebGL activé pour la vue 3D.",
@@ -168,7 +172,8 @@
         "Criação de circuitos personalizados, instalações, arquibancadas, finanças da equipe e patrocínios.",
         "Carreiras salvas, retomada de sessões, recordes de volta e de setor, histórico de configurações e nove idiomas de interface.",
         "Pilotos, integrantes da equipe, especialistas e equipes rivais internacionais usam o catálogo compartilhado de nomes do Game Hub. As bandeiras dos países e as grafias nativas ou em alfabeto latino seguem o idioma de quem está visualizando, enquanto as identidades são preservadas nas contratações, nos jogos salvos e na restauração da carreira.",
-        "Classificação da liga em três partes com eliminações, além de um empréstimo bancário para a equipe com parcelamento, refinanciamento e quitação antecipada."
+        "Classificação da liga em três partes com eliminações, além de um empréstimo bancário para a equipe com parcelamento, refinanciamento e quitação antecipada.",
+        "Replays após incidentes, um diretor de TV que acompanha a ação, logotipos de equipe na classificação e uma perseguição mais decidida em corridas e no kart, onde o kart mais fraco larga na frente."
       ],
       "requirements": [
         "Um navegador com WebGL ativado para a visualização 3D.",
@@ -204,7 +209,8 @@
         "Individuelle Streckengestaltung, Einrichtungen, Tribünen, Teamfinanzen und Sponsoring.",
         "Gespeicherte Karrieren, Fortsetzung von Sessions, Runden- und Sektorrekorde, Setup-Verlauf und neun Sprachen für die Benutzeroberfläche.",
         "Fahrer, Crewmitglieder, Spezialisten und internationale Gegnerteams nutzen den gemeinsamen Namenskatalog von Game Hub. Länderflaggen sowie Schreibweisen in der jeweiligen Landesschrift oder in lateinischer Schrift richten sich nach der Sprache des Betrachters. Die Identitäten bleiben bei Einstellungen, beim Speichern und beim Wiederherstellen einer Karriere erhalten.",
-        "Dreiteiliges Liga-Qualifying mit Ausscheidungsrunden sowie ein Bankkredit für das Team mit Ratenzahlung, Umschuldung und vorzeitiger Tilgung."
+        "Dreiteiliges Liga-Qualifying mit Ausscheidungsrunden sowie ein Bankkredit für das Team mit Ratenzahlung, Umschuldung und vorzeitiger Tilgung.",
+        "Wiederholungen nach Zwischenfällen, ein TV-Regisseur, der dem Geschehen folgt, Teamlogos in der Wertung und eine entschlossenere Verfolgung in Rennen und Kart, wo das schwächste Kart von vorn startet."
       ],
       "requirements": [
         "Ein Browser mit aktiviertem WebGL für die 3D-Ansicht.",
@@ -240,7 +246,8 @@
         "Проектирование собственной трассы, инфраструктура, трибуны, финансы команды и спонсорство.",
         "Сохранение карьер, возобновление сессий, рекорды кругов и секторов, история настроек и девять языков интерфейса.",
         "Гонщики, члены бригад, специалисты и международные команды соперников используют общий каталог имён Game Hub. Флаги стран и написание имён на родном языке или латиницей зависят от языка пользователя, а личности сохраняются при найме, сохранении игры и восстановлении карьеры.",
-        "Квалификация в лиге из трёх частей с выбыванием, а также банковский кредит для команды с погашением частями, рефинансированием и досрочной выплатой."
+        "Квалификация в лиге из трёх частей с выбыванием, а также банковский кредит для команды с погашением частями, рефинансированием и досрочной выплатой.",
+        "Повторы после инцидентов, ТВ-режиссёр, следующий за действием, логотипы команд в таблице и более настойчивая погоня в гонках и картинге, где самый слабый карт стартует первым."
       ],
       "requirements": [
         "Браузер с включённым WebGL для просмотра в 3D.",
@@ -276,7 +283,8 @@
         "Проектиране на собствена писта, съоръжения, трибуни, финанси на отбора и спонсорство.",
         "Запазени кариери, подновяване на сесии, рекорди за обиколки и сектори, история на настройките и девет езика на интерфейса.",
         "Пилотите, екипите в бокса, специалистите и международните съпернически отбори използват общия каталог с имена на Game Hub. Националните знамена и изписването на имената на родния език или на латиница се съобразяват с езика на потребителя, а самоличностите се запазват при наемане, записване и възстановяване на кариерата.",
-        "Квалификации в лигата в три части с отпадане, както и банков заем за отбора с изплащане на вноски, рефинансиране и предсрочно погасяване."
+        "Квалификации в лигата в три части с отпадане, както и банков заем за отбора с изплащане на вноски, рефинансиране и предсрочно погасяване.",
+        "Повторения след инциденти, ТВ режисьор, който следва действието, лога на отбори в класирането и по-упорито гонене в състезанията и картинга, където най-слабият карт започва отпред."
       ],
       "requirements": [
         "Браузър с активиран WebGL за 3D изгледа.",
@@ -312,7 +320,8 @@
         "自由なサーキット設計、施設、観客席、チームの財務管理、スポンサー契約。",
         "キャリアの保存、セッションの再開、ラップとセクターの記録、セッティング履歴、9言語のインターフェース。",
         "ドライバー、クルー、専門スタッフ、世界各国のライバルチームには、Game Hub共通の名前カタログが使われます。国旗の表示や現地文字・ラテン文字による名前の表記は閲覧者の言語に合わせて切り替わり、雇用、保存、キャリアの復元を経ても同じ人物として引き継がれます。",
-        "各段階で下位が脱落する3段階のリーグ予選。チーム向け銀行融資は分割返済、借り換え、繰り上げ返済に対応。"
+        "各段階で下位が脱落する3段階のリーグ予選。チーム向け銀行融資は分割返済、借り換え、繰り上げ返済に対応。",
+        "アクシデント後のリプレイ、展開を追うTVディレクター、順位表のチームロゴ、そしてレースやカートでのより粘り強い追走を追加しました。カートでは最も弱いドライバーが先頭からスタートします。"
       ],
       "requirements": [
         "3D表示には、WebGLが有効なブラウザーが必要です。",

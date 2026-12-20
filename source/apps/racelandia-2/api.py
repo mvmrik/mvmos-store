@@ -60,6 +60,7 @@ def garage(user) -> dict:
         "name_display_rules": data.name_source.display_rules(),
         "driver": data.public_driver(d),
         "team": data.public_team(d),
+        "team_logos": data.public_logos(d),
         "practice": data.public_practice(d),
         "transfers": data.public_transfers(d),
         "activity_unread": d["activity_unread"],
@@ -499,6 +500,16 @@ async def team_name(request: Request):
     if not user:return JSONResponse({"error":"signin"},status_code=401)
     body=await _body(request)
     data.set_team_name(user["id"],str(body.get("name","")))
+    return JSONResponse(garage(user))
+
+
+@router.post("/team/logo")
+async def team_logo(request: Request):
+    user=_user(request)
+    if not user:return JSONResponse({"error":"signin"},status_code=401)
+    body=await _body(request)
+    r=data.set_team_logo(user["id"],str(body.get("logo","")))
+    if not r["ok"]:return JSONResponse({"error":r["error"]},status_code=400)
     return JSONResponse(garage(user))
 
 

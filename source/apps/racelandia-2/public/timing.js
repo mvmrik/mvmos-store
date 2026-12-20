@@ -2,16 +2,17 @@
 // Sector colours are always relative to the bests that exist right now: purple belongs to
 // the single fastest sector of the whole session (the player and the field), green to the
 // driver's own best sector, and a faster time later takes the colour away from the older one.
-function overallBests(field, ownMarks, time, offset = 0, mateMarks = []) {
+function overallBests(field, ownMarks, time, offset = 0, mateMarks = [], from = -Infinity) {
   const out = [null, null, null];
   const consider = (i, value, at, who, key) => {
     if (!(value > 0) || at > time + 1e-6) return;
     const b = out[i];
     if (!b || value < b.time - 1e-9 || (Math.abs(value - b.time) <= 1e-9 && at < b.at)) out[i] = { time: value, at, who, key };
   };
-  for (const m of ownMarks) if (m.valid) consider(m.sec, m.time, m.t, 'player', m.lap);
+  // a part of the qualifying starts from nothing: only the laps begun in it (`from`) make the records of the part
+  for (const m of ownMarks) if (m.valid && !(m.lapStart < from - 1e-6)) consider(m.sec, m.time, m.t, 'player', m.lap);
   // the team's other car in the same session counts as well: its fastest sector can be the purple one
-  for (const m of mateMarks) if (m.valid) consider(m.sec, m.time, m.t, 'mate', m.lap);
+  for (const m of mateMarks) if (m.valid && !(m.lapStart < from - 1e-6)) consider(m.sec, m.time, m.t, 'mate', m.lap);
   for (const r of field || []) for (const l of r.laps) if (l.valid && Array.isArray(l.sectors)) {
     let at = (l.start ?? l.at - l.time) + offset;
     l.sectors.forEach((v, i) => { at += v; consider(i, v, at, r.id, l.at); });
@@ -66,19 +67,21 @@ export function sessionBestLap(field, time, offset, ...teamLaps) {
 export function qualifyingTiming(run, time, lap, baseline = {}) {
   const events = run.events.filter(e => e.t <= time + 1e-6);
   const completed = run.laps.filter(l => l.t0 + l.time <= time + 1e-6);
+  const from = baseline.from ?? -Infinity;
+  const lapStarts = new Map(events.filter(e => e.type === 'lap').map(e => [e.lap, e.t]));
   const clean = l => l.valid && !l.out && !l.pit && !l.pen;
   const invalidTypes = ['limits', 'crash', 'pit-in', 'recovering', 'recovery', 'fuel', 'outlap', 'charge-lap'];
   const invalidAt = (n, at) => (!run.race && n === 0) || events.some(e => e.lap === n && e.t <= at && invalidTypes.includes(e.type));
-  const bestLapData = completed.filter(clean).reduce(fasterLap, null);
+  const bestLapData = completed.filter(l => clean(l) && !(l.t0 < from - 1e-6)).reduce(fasterLap, null);
   const marks = [];
   for (const e of events.filter(e => e.type === 'sector')) {
     const finished = completed.find(l => l.n === e.lap);
     const valid = !invalidAt(e.lap, time) && !(finished && !clean(finished));
-    marks.push({ ...e, valid });
+    marks.push({ ...e, valid, lapStart: lapStarts.get(e.lap) ?? finished?.t0 ?? e.t - e.time });
   }
   const own = baseline.own || null;
-  const overall = withOwn(overallBests(baseline.field, marks, time, baseline.offset || 0, (baseline.mates || []).flat()), own);
-  const personal = [0, 1, 2].map(i => marks.filter(m => m.valid && m.sec === i).reduce((b, m) => !b || m.time < b.time - 1e-9 || (Math.abs(m.time - b.time) <= 1e-9 && m.t < b.t) ? m : b, null));
+  const overall = withOwn(overallBests(baseline.field, marks, time, baseline.offset || 0, (baseline.mates || []).flat(), from), own);
+  const personal = [0, 1, 2].map(i => marks.filter(m => m.valid && m.sec === i && !(m.lapStart < from - 1e-6)).reduce((b, m) => !b || m.time < b.time - 1e-9 || (Math.abs(m.time - b.time) <= 1e-9 && m.t < b.t) ? m : b, null));
   const colors = {};
   for (const m of marks) {
     let color = 'grey';
@@ -92,7 +95,7 @@ export function qualifyingTiming(run, time, lap, baseline = {}) {
     const o = overall[m.sec];
     // the distance to the best sector that stood when this one was set, never to itself
     const others = [o && !(o.who === 'player' && o.key === m.lap) ? o.time : null,
-      ...marks.filter(x => x.valid && x.sec === m.sec && x.lap !== m.lap && x.t <= m.t).map(x => x.time)].filter(x => Number.isFinite(x));
+      ...marks.filter(x => x.valid && x.sec === m.sec && x.lap !== m.lap && x.t <= m.t && !(x.lapStart < from - 1e-6)).map(x => x.time)].filter(x => Number.isFinite(x));
     m.delta = others.length ? m.time - Math.min(...others) : null;
   }
   const finished = completed.find(l => l.n === lap);
@@ -102,19 +105,29 @@ export function qualifyingTiming(run, time, lap, baseline = {}) {
     latest: marks.findLast(e => e.lap === lap) || null, marks };
 }
 
-// Display elapsed lap time at each timing line. Colours still describe individual sectors.
+// Like the timing lines in Formula 1: S1 is the time of the first sector, S2 the total time from the start to the end
+// of the second sector, both against the best sectors of the session added up the same way. The finish line shows the
+// lap time against the best lap that stands right now. Colours still describe individual sectors.
 export function lapSplits(cells, reference, lapTime) {
+  const s = reference?.sectors || [];
+  const ok = v => Number.isFinite(v) && v > 0;
   return [0, 1, 2].map(i => {
     const mark = cells[i];
-    const actual = mark?.valid ? (i === 2 ? lapTime : i === 1
-      ? (cells[0]?.valid ? cells[0].time + mark.time : null) : mark.time) : null;
-    const sectors = reference?.sectors;
-    const best = (i === 2 ? reference?.time : i === 1
-      ? (Number.isFinite(sectors?.[0]) && Number.isFinite(sectors?.[1]) ? sectors[0] + sectors[1] : null)
-      : sectors?.[0]) ?? null;
-    const delta = actual != null && best != null ? actual - best : null;
-    return { best, actual, delta, color: mark?.color || '' };
+    const actual = !mark?.valid ? null : i === 0 ? mark.time
+      : i === 1 ? (cells[0]?.valid ? cells[0].time + mark.time : null) : lapTime ?? null;
+    const best = i === 0 ? s[0] : i === 1 ? (ok(s[0]) && ok(s[1]) ? s[0] + s[1] : null) : reference?.lap;
+    const ref = ok(best) ? best : null;
+    const delta = actual != null && ref != null ? actual - ref : null;
+    return { best: ref, actual, delta, color: mark?.color || '' };
   });
+}
+
+// The reference for the lap splits: the best time of each sector that stands right now (a faster sector set by anyone
+// replaces the older one at once), not the sectors of the best lap. Everyone, the holder included, is compared
+// with the same best. `overall` are the current session bests, `cells` the sectors shown for the lap.
+export function bestSectorReference(cells, overall, bestLap = null) {
+  const sectors = [0, 1, 2].map(i => Number.isFinite(overall?.[i]) && overall[i] > 0 ? overall[i] : null);
+  return { sectors, lap: Number.isFinite(bestLap) && bestLap > 0 ? bestLap : null };
 }
 
 // The colours of finished laps (summary, statistics) with every time already known.
@@ -184,6 +197,18 @@ export function rivalTiming(driver,field,time,own=[]){
 export function rivalPosition(driver, time, sectorCuts = [0.34, 0.68]) {
   const seg = (driver.segments || []).find(x => x.start <= time && time < x.end);
   if (!seg || seg.kind === 'pit') return null;
+  // a driver whose session was simulated has a trace of where the car really was: [seconds, fraction of the lap | null]
+  if (Array.isArray(driver.trace) && driver.trace.length > 1) {
+    const tr = driver.trace;
+    let lo = 0, hi = tr.length - 1;
+    if (time < tr[0][0] || time > tr[hi][0]) return null;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (tr[mid][0] <= time) lo = mid; else hi = mid; }
+    const a = tr[lo], b = tr[hi];
+    if (a[1] == null) return null;
+    let frac = a[1];
+    if (b[1] != null && b[0] > a[0]) { let d = b[1] - a[1]; if (d < -0.5) d += 1; if (d > 0.5) d -= 1; frac = a[1] + d * Math.min(1, (time - a[0]) / (b[0] - a[0])); }
+    return { frac: ((frac % 1) + 1) % 1, kind: seg.kind };
+  }
   const u = (time - seg.start) / Math.max(0.001, seg.end - seg.start);
   let frac = seg.kind === 'out' ? 0.03 + 0.97 * u : seg.kind === 'in' ? 0.9 * u : u;
   if (seg.kind === 'void') {
@@ -284,6 +309,11 @@ export function knockoutStep(K, entries) {
   if (!K || K.decided.length >= K.ko.cuts.length) return null;
   const live = entries.filter(e => !e.run.done); if (!live.length) return null;
   const t = Math.max(...live.map(e => e.run.t)) - K.zero, k = K.decided.length, cut = K.ko.cuts[k];
+  // like in Formula 1: when the time of the part is up, a car that is not on a timed lap goes back to the box at once
+  if (t >= cut) for (const e of live) {
+    const r = e.run;
+    if (r.waiting !== 'service' && !r.pitState && r.pitRequest !== true && !r.timedLapBefore(K.zero + cut)) r.pitRequest = true;
+  }
   if (t < cut || live.some(e => e.run.timedLapBefore(K.zero + cut))) return null;
   const gone = new Set(K.decided.flatMap(d => d.out));
   if (K.field.some(b => !gone.has(b.id) && b.laps.some(l => l.valid && (l.start ?? l.at - l.time) < cut && l.at > t))) return null;
@@ -296,4 +326,13 @@ export function knockoutStep(K, entries) {
   K.decided.push(decision);
   for (const e of entries) if (out.includes(e.key)) e.run.knockOut(k + 1);
   return decision;
+}
+
+// Between two parts the cars stand in their boxes and the clock does not run: it starts again when the first car is
+// released. True from the moment a cut is decided until a car of the team is serviced (released) after it.
+export function partBreak(K, entries) {
+  if (!K || !K.decided.length) return false;
+  const d = K.decided.at(-1), live = entries.filter(e => !e.run.done);
+  if (!live.length || !live.every(e => e.run.waiting === 'service')) return false;
+  return !entries.some(e => e.run.pits.some(p => p.t > K.zero + d.at + 1e-6));
 }

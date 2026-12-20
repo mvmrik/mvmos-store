@@ -196,12 +196,13 @@ function measureFlyingLap(ers, skill, design) {
     ersVersion: 2, mods: design,
   });
   if (!ers) run.pErs = 0;
-  let minimum = 1, peak = 0, brake = false, clip = false;
+  let minimum = 1, peak = 0, brake = false, clip = false, runUp = false;
   while (!run.done && run.lap < 2 && run.t < 400) {
     run.step();
     assert.ok(run.ers >= 0 && run.ers <= run.ersMax + 1e-8);
     if (run.lap === 0) {
-      assert.equal(run.ersDep, 0);
+      // the out lap only deploys in the run-up to the line (the attack zone), never earlier
+      if (run.ersState === 'power') { assert.ok(run.idx >= run.attackIdx, 'out lap deploys only in the run-up'); runUp = true; }
       if (run.ersState === 'clip') clip = true;
     }
     if (run.lap === 1) {
@@ -211,7 +212,7 @@ function measureFlyingLap(ers, skill, design) {
     }
   }
   assert.equal(run.ersFrames.length, run.frames.length / run.FRAME * 4);
-  return { lap: run.laps[1], minimum, peak, brake, clip };
+  return { lap: run.laps[1], minimum, peak, brake, clip, runUp };
 }
 const elite = measureFlyingLap(true, 100, designed);
 const weak = measureFlyingLap(true, 45, designed);
@@ -219,7 +220,7 @@ const stock = measureFlyingLap(true, 100, {});
 const engineOnly = measureFlyingLap(false, 100, designed);
 assert.ok(elite.peak > weak.peak && elite.peak > stock.peak);
 assert.ok(elite.lap.time < stock.lap.time, `Developed battery lap ${elite.lap.time}, stock battery lap ${stock.lap.time}`);
-assert.ok(elite.minimum < .30 && elite.brake && elite.clip);
+assert.ok(elite.minimum < .30 && elite.brake && elite.clip && elite.runUp, "the out lap deploys in the run-up");
 assert.ok(elite.lap.ersSpent > 5 && elite.lap.ersRecovered > 2);
 assert.ok(elite.lap.time < engineOnly.lap.time - .5, `ERS lap ${elite.lap.time}, engine-only lap ${engineOnly.lap.time}`);
 console.log(`PASS: developed battery on Monza saves ${(engineOnly.lap.time - elite.lap.time).toFixed(2)} s vs engine only and ${(stock.lap.time - elite.lap.time).toFixed(2)} s vs stock; peak ${elite.peak.toFixed(0)} kW, minimum ${(elite.minimum * 100).toFixed(0)}%, used ${elite.lap.ersSpent.toFixed(2)} MJ, recovered ${elite.lap.ersRecovered.toFixed(2)} MJ`);

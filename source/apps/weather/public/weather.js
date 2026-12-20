@@ -182,16 +182,23 @@
       return lang === 'bg' && city.country === 'BG' ? city.local : city.name;
     }
 
+    let signSavedButton = null;
     function updateSave() {
       const marked = saved.some(city => city.id === place.id);
-      savedButton.textContent = marked ? '★' : '☆';
-      savedButton.title = t(marked ? 'remove' : 'save');
-      savedButton.setAttribute('aria-label', savedButton.title);
-      savedButton.setAttribute('aria-pressed', marked);
-      savedButton.disabled = !savedReady || saving;
+      for (const button of [savedButton, signSavedButton]) {
+        if (!button) continue;
+        button.textContent = marked ? '★' : '☆';
+        button.title = t(marked ? 'remove' : 'save');
+        button.setAttribute('aria-label', button.title);
+        button.setAttribute('aria-pressed', marked);
+        button.disabled = !savedReady || saving;
+      }
     }
 
+    let statusTimer = 0;
+    status.onclick = event => { if (!event.target.closest('button')) status.hidden = true; };
     function showStatus(key, retry) {
+      clearTimeout(statusTimer);
       // The scene shows a default clear sky until the forecast arrives, so it
       // stays blurred with a spinner for as long as the real weather is awaited.
       stage.classList.toggle('wx-loading', key === 'loading' || key === 'locating');
@@ -203,6 +210,8 @@
         button.onclick = retry;
         status.append(button);
       }
+      // A plain notice fades away by itself so it never hides the weather for long.
+      if (key && !retry && key !== 'loading' && key !== 'locating') statusTimer = setTimeout(() => { status.hidden = true; }, 6000);
     }
 
     function describe(point) {
@@ -277,14 +286,25 @@
         block.append(element('dt', '', t(key)), result);
         return block;
       }));
+      const wind = typeof point.wind === 'number';
+      const gust = typeof point.gust === 'number';
+      const bearing = point.direction == null ? null : point.direction;
       scene.setDetails({
-        icon: WeatherScene.icon(point),
-        temperature: tempShort(point.temperature),
-        condition: describe(point),
-        range: day ? `↓ ${tempShort(day.min)}  ↑ ${tempShort(day.max)}` : '',
-        cells: metrics.filter(([, value]) => typeof value === 'number').map(([key, value, format, direction, glyph]) => ({
-          glyph, label: t(key), value: format(value), bearing: direction ? point.direction : null, degrees: direction || ''
-        }))
+        pair: [
+          {
+            glyph: WeatherScene.icon(point),
+            head: tempShort(point.temperature),
+            sub: {text: day ? `↓ ${tempShort(day.min)}  ↑ ${tempShort(day.max)}` : '', bearing: null, degrees: ''},
+            cell: {glyph: 'thermometer', value: typeof point.feels === 'number' ? tempShort(point.feels) : '—'}
+          },
+          {
+            glyph: 'wind',
+            head: wind ? speed(point.wind) : '—',
+            sub: {text: gust ? speed(point.gust) : '', bearing, degrees: windDirection},
+            cell: {glyph: 'umbrella', value: typeof point.precipitation === 'number' ? `${decimal.format(point.precipitation)} mm` : '—'}
+          }
+        ],
+        icon: WeatherScene.icon(point), temperature: tempShort(point.temperature), condition: '', range: '', cells: []
       });
       if (heldMode) applyHeld();
     }
@@ -581,6 +601,117 @@
       if (scene.flagAt(event.clientX, event.clientY)) startHold('wind', event, 0);
       else if (scene.skyAt(event.clientX, event.clientY)) startHold('air', event, 380);
     }, {signal: lifetime.signal});
+    // The town sign opens its own place search on the scene, as if asking the way to another town.
+    let signPanel = null;
+    function closeSignSearch() {
+      signPanel?.remove();
+      signPanel = signSavedButton = null;
+    }
+    function openSignSearch() {
+      if (signPanel) return signPanel.querySelector('input').focus();
+      signPanel = element('div', 'wx-sign-search');
+      const form = element('form', 'wx-search');
+      form.setAttribute('role', 'search');
+      const field = element('input');
+      field.type = 'search';
+      field.maxLength = 80;
+      field.autocomplete = 'off';
+      field.placeholder = placeName(place);
+      field.setAttribute('aria-label', t('search'));
+      form.append(element('span', '', '⌕'), field);
+      const list = element('div', 'wx-sign-results');
+      signSavedButton = element('button', 'wx-saved');
+      signSavedButton.type = 'button';
+      const bar = element('div', 'wx-sign-bar');
+      bar.append(form, signSavedButton);
+      signPanel.append(bar, list);
+      stage.append(signPanel);
+      updateSave();
+      const gear = element('button', 'wx-saved wx-sign-settings', '⚙');
+      gear.type = 'button';
+      gear.title = t('settings');
+      gear.setAttribute('aria-label', t('settings'));
+      gear.onclick = () => { closeSignSearch(); settingsButton.click(); };
+      bar.append(gear);
+      signSavedButton.onclick = async () => {
+        await toggleSaved();
+        if (signPanel && !field.value.trim()) field.dispatchEvent(new Event('input'));
+        field.focus();
+      };
+      let timer = 0, request = null;
+      const show = (cities, key) => {
+        list.replaceChildren();
+        if (key) list.append(element('div', 'wx-result-message', t(key)));
+        if (!key && !field.value.trim()) {
+          // Automatic goes first: the place of this device, as in the settings.
+          const auto = element('button', 'wx-result wx-result-auto');
+          auto.type = 'button';
+          auto.append(element('strong', '', t('providerAuto')));
+          auto.onclick = async () => {
+            auto.disabled = true;
+            try {
+              const found = await locate();
+              closeSignSearch();
+              remember('auto');
+              openPlace(found);
+            } catch (error) {
+              if (error.name === 'AbortError' || !signPanel) return;
+              show(savedByRecent(), 'locationUnavailable');
+            }
+          };
+          list.append(auto);
+        }
+        for (const city of cities) {
+          const button = element('button', 'wx-result');
+          button.type = 'button';
+          button.append(element('strong', '', placeName(city)), element('span', '', regionNames.of(city.country)));
+          button.onclick = () => { closeSignSearch(); remember(city); openPlace(city); };
+          list.append(button);
+        }
+      };
+      const run = () => {
+        clearTimeout(timer);
+        request?.abort();
+        const value = field.value.trim();
+        if (!value) return show(savedByRecent());
+        if (value.length < 2) return show([]);
+        const mine = request = new AbortController();
+        show([], 'searching');
+        timer = setTimeout(async () => {
+          try {
+            const cities = await api('/locations?q=' + encodeURIComponent(value), {signal: mine.signal});
+            if (!mine.signal.aborted) show(cities, cities.length ? null : 'noResults');
+          } catch (error) {
+            if (error.name !== 'AbortError') show([], 'searchError');
+          }
+        }, 240);
+      };
+      field.oninput = run;
+      form.onsubmit = event => { event.preventDefault(); (list.querySelector('.wx-result:not(.wx-result-auto)') || list.querySelector('button'))?.click(); };
+      signPanel.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { event.stopPropagation(); closeSignSearch(); }
+        else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const items = [...list.querySelectorAll('button')], at = items.indexOf(document.activeElement);
+          if (event.key === 'ArrowDown') (items[at + 1] || items[0])?.focus();
+          else if (at > 0) items[at - 1].focus();
+          else field.focus();
+        }
+      });
+      run();
+      field.focus();
+    }
+    if (!surface) {
+      stageCanvas.addEventListener('click', event => {
+        if (scene.signAt(event.clientX, event.clientY)) openSignSearch();
+      }, {signal: lifetime.signal});
+      stageCanvas.addEventListener('pointermove', event => {
+        stageCanvas.style.cursor = scene.signAt(event.clientX, event.clientY) ? 'pointer' : '';
+      }, {signal: lifetime.signal});
+      document.addEventListener('pointerdown', event => {
+        if (signPanel && !signPanel.contains(event.target)) closeSignSearch();
+      }, {signal: lifetime.signal});
+    }
     skyTime.addEventListener('pointerdown', event => startHold('body', event, 380), {signal: lifetime.signal});
     stage.addEventListener('contextmenu', event => { if (hold) event.preventDefault(); }, {signal: lifetime.signal});
     lifetime.signal.addEventListener('abort', endHold);
@@ -622,10 +753,46 @@
     let loadedAt = 0;
     const REFRESH_MS = 30 * 60 * 1000;
 
+    // The place the person chose last is kept in this browser and opened again after a reload.
+    // The desktop widget and wallpaper keep following the default place from the settings.
+    function remember(choice) {
+      if (surface) return;
+      try {
+        localStorage.setItem('weather.last', JSON.stringify(choice));
+        if (choice !== 'auto') {
+          const recent = [choice.id, ...recentIds().filter(id => id !== choice.id)].slice(0, 50);
+          localStorage.setItem('weather.recent', JSON.stringify(recent));
+        }
+      } catch (error) { /* storage blocked */ }
+    }
+    function recentIds() {
+      try {
+        const ids = JSON.parse(localStorage.getItem('weather.recent'));
+        return Array.isArray(ids) ? ids : [];
+      } catch (error) { return []; }
+    }
+    // Saved places with the one opened most recently first (the rest keep their saved order).
+    function savedByRecent() {
+      const recent = recentIds();
+      const rank = city => { const at = recent.indexOf(city.id); return at < 0 ? recent.length : at; };
+      return saved.map((city, index) => ({city, index})).sort((a, b) => rank(a.city) - rank(b.city) || a.index - b.index).map(item => item.city);
+    }
+    function remembered() {
+      if (surface) return null;
+      try {
+        const choice = JSON.parse(localStorage.getItem('weather.last'));
+        if (choice === 'auto') return choice;
+        const valid = choice && Number.isInteger(choice.id) && typeof choice.name === 'string' && typeof choice.local === 'string'
+          && typeof choice.country === 'string' && Number.isFinite(choice.lat) && Number.isFinite(choice.lon);
+        return valid ? choice : null;
+      } catch (error) { return null; }
+    }
+
     async function openPlace(city) {
       forecastRequest?.abort();
       const request = forecastRequest = new AbortController();
       place = city;
+      scene.setPlace(placeName(city), lang === 'bg' && city.country === 'BG' && city.local !== city.name ? city.name : '');
       data = null;
       days = [];
       timeline = [];
@@ -843,6 +1010,8 @@
       settings = {...settings, default: value};
       try {
         await api('/settings/default?value=' + (value ?? 'none'), {method: 'PUT'});
+        // A new default place takes over from the place remembered after the last search.
+        try { localStorage.removeItem('weather.last'); } catch (error) { /* storage blocked */ }
         if (data && !data.stale) showStatus(null);
       } catch (error) {
         if (error.name === 'AbortError') return;
@@ -930,7 +1099,7 @@
       }).then(({coords}) => api(`/nearest?lat=${coords.latitude.toFixed(4)}&lon=${coords.longitude.toFixed(4)}`));
     }
 
-    savedButton.onclick = async () => {
+    const toggleSaved = async () => {
       const city = place;
       const marked = saved.some(item => item.id === city.id);
       saving = true;
@@ -948,6 +1117,7 @@
         updateSave();
       }
     };
+    savedButton.onclick = toggleSaved;
 
     previous.onclick = () => selectDay(dayIndex - 1);
     today.onclick = () => selectDay(0, 0);
@@ -1001,7 +1171,7 @@
       const top = publicPage
         ? stage.getBoundingClientRect().top + window.scrollY
         : stage.getBoundingClientRect().top - frame.getBoundingClientRect().top + frame.scrollTop;
-      stage.style.height = `${Math.max(405, Math.round(area - top - (publicPage ? 10 : 8)))}px`;
+      stage.style.height = `${Math.max(405, Math.round(area - top - 0))}px`;
     }
     window.addEventListener('resize', fitStage, {signal: lifetime.signal});
     const frameObserver = window.ResizeObserver ? new ResizeObserver(fitStage) : null;
@@ -1028,9 +1198,10 @@
       }
       if (settingsResult.status === 'fulfilled') settings = {primary: 'auto', secondary: 'auto', ...settingsResult.value};
       else if (settingsResult.reason?.name === 'AbortError') return;
-      let first = saved.find(city => city.id === settings.default) || saved[0] || sofia;
+      const last = remembered();
+      let first = last && last !== 'auto' ? last : saved.find(city => city.id === settings.default) || saved[0] || sofia;
       let failed = false;
-      if (settings.default === 'auto') {
+      if (last ? last === 'auto' : settings.default === 'auto') {
         showStatus('locating');
         try {
           // The desktop draws this at every start, so it never asks for the location itself.

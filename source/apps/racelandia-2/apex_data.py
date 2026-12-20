@@ -26,6 +26,7 @@ season = _local_module('season')
 race_engine = _local_module('race_engine')
 parts_lab = _local_module('parts_lab')
 tracks = _local_module('tracks')
+session_field = _local_module('session_field')
 grandstands = _local_module('grandstands')
 weather = _local_module('weather')
 team = _local_module('team')
@@ -262,7 +263,7 @@ def _connect():
         "last_recruit_at": "REAL NOT NULL DEFAULT 0", "qualifications": "INTEGER NOT NULL DEFAULT 0",
         "silver_sessions": "INTEGER NOT NULL DEFAULT 0", "license_unlocked": "INTEGER NOT NULL DEFAULT 0",
         "warehouse": "TEXT NOT NULL DEFAULT '{}'", "lab": "TEXT NOT NULL DEFAULT '{}'", "fitted": "TEXT NOT NULL DEFAULT '{}'",
-        "team_name": "TEXT NOT NULL DEFAULT ''", "own": "TEXT NOT NULL DEFAULT ''", "licences": "TEXT NOT NULL DEFAULT '[]'", "maint_at": "REAL NOT NULL DEFAULT 0",
+        "team_name": "TEXT NOT NULL DEFAULT ''", "team_logo": "TEXT NOT NULL DEFAULT '🦅'", "own": "TEXT NOT NULL DEFAULT ''", "licences": "TEXT NOT NULL DEFAULT '[]'", "maint_at": "REAL NOT NULL DEFAULT 0",
         "car_level": "INTEGER NOT NULL DEFAULT 20", "sponsor_tier": "INTEGER NOT NULL DEFAULT 0", "sponsor_bonus_at": "REAL NOT NULL DEFAULT 0",
     }
     for key, definition in career_cols.items():
@@ -476,6 +477,38 @@ def public_driver(d: dict) -> dict:
         "overall": round(sum(sk.values()) / len(SKILLS), 1),
         "parts": {k: round(v, 3) for k, v in d["parts"].items()} if d["has_car"] else {},
     }
+
+
+def set_team_logo(player_id: str, logo: str):
+    """The emoji that is the logo of the player's team, shown next to the team name everywhere."""
+    logo = (logo or '').strip()
+    if not career_world.valid_logo(logo):
+        return {"ok": False, "error": "logo"}
+    get_driver(player_id)
+    conn = _connect()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        conn.execute("UPDATE driver SET team_logo=? WHERE player_id=?", (logo, player_id))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True}
+
+
+def public_logos(d) -> dict:
+    """Team name -> logo, for the player's team and every team of the world."""
+    out = {}
+    conn = _connect()
+    try:
+        world = career_world.load(conn, d['player_id'])
+    finally:
+        conn.close()
+    for team_id, t in ((world or {}).get('teams') or {}).items():
+        if team_id != career_world.HUMAN and t.get('name'):
+            out[t['name']] = career_world.team_logo(team_id)
+    if d.get('team_name'):
+        out[d['team_name']] = d.get('team_logo') or career_world.DEFAULT_LOGO
+    return out
 
 
 def set_team_name(player_id: str, name: str):
@@ -2217,6 +2250,8 @@ def public_transfers(d):
             return None
         now = time.time()
         market = dict(career_world.public_market(conn, d, world, now), server_time=now)
+        seated = {r[0] for r in conn.execute('SELECT pilot_id FROM team_car WHERE player_id=? AND pilot_id IS NOT NULL', (d['player_id'],))}
+        market['owned'] = [p for p in market['owned'] if p['id'] not in seated]
         row = conn.execute('SELECT roster FROM academy WHERE player_id=?', (d['player_id'],)).fetchone()
         if row and world['initial_done']:
             market['owned'].extend(dict(id=p['id'], name=p['name'], name_identity=p['name_identity'])
@@ -2254,7 +2289,9 @@ def transfer_action(pid, action, ident, amount):
             error = career_world.bid(conn, d, world, career_world.HUMAN,
                                      world['auctions'].get(ident), amount, now)
         else:
-            error = team.locked(conn, d) or career_world.list_human(conn, d, world, ident, amount, now)
+            # only a driver without a car may be listed; parc fermé does not matter for a reserve
+            seated = conn.execute('SELECT 1 FROM team_car WHERE player_id=? AND pilot_id=?', (pid, ident)).fetchone()
+            error = 'driver_seated' if seated else 'busy' if _busy(conn, pid) else career_world.list_human(conn, d, world, ident, amount, now)
         if not error:
             career_world.save(conn, pid, world)
         conn.commit()
@@ -2417,6 +2454,20 @@ def public_crew(d):
     finally:conn.close()
 
 
+def session_view(player_id: str, payload: dict) -> dict:
+    """The driver as the session shows him: the open one, or the driver lent to the car for a private practice."""
+    d=get_driver(player_id)
+    if not payload.get('titular') or payload.get('pilot_id')==d['pilot_id']:return d
+    conn=_connect()
+    try:
+        lent,error=team.substitute(conn,d,payload['pilot_id'])
+    finally:
+        conn.close()
+    if error:return d
+    view=dict(d);view.update(lent);view.update(pilot_id=payload['pilot_id'],has_driver=1)
+    return view
+
+
 def abandon_session(player_id: str):
     conn=_connect()
     try:
@@ -2443,8 +2494,12 @@ def _entries(conn, d):
     return out
 
 
-def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps: int, hour: int, tyre_set=None, track=None, tyre_set2=None, both=False, setup2=None, *, private_practice=True):
+def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps: int, hour: int, tyre_set=None, track=None, tyre_set2=None, both=False, setup2=None, *, private_practice=True, driver=None, driver2=None):
     d=get_driver(player_id)
+    # a private practice may be driven by other drivers of the team than the ones in the cars (only for this session)
+    driver=driver if isinstance(driver,str) and driver else None
+    driver2=driver2 if isinstance(driver2,str) and driver2 else None
+    if (driver or driver2) and not (kind=="practice" and private_practice):return None,"driver"
     competition=kind in tuple("d5_"+p for p in season.PHASES)
     if kind not in KINDS and not competition:return None,"future"
     track=track if valid_track(track) else TRACK
@@ -2469,8 +2524,9 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
         current=_row(conn.execute("SELECT * FROM driver WHERE player_id=?",(player_id,)).fetchone())
         if not current["has_car"]:return None,"car"
         if not current["has_driver"]:return None,"driver"
-        error=team.race_driver(conn,current)
-        if error:return None,error
+        if not driver:
+            error=team.race_driver(conn,current)
+            if error:return None,error
         if conn.execute("SELECT 1 FROM career_session WHERE player_id=? AND status=0",(player_id,)).fetchone():return None,"busy"
         meta=None
         weekend_state=season.ensure(conn,current)
@@ -2506,11 +2562,24 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
             meta['pace']=circuit['ref']['pace'];meta['profile']=circuit['profile']
             meta['time_factor']=grip_factor((meta['weather']['w0']+meta['weather']['w1'])/2)*meta['pace']
             cost = 0
+        opened=current;titular=None
+        if driver:
+            # the open car goes out with another driver of the team; the team itself is not changed
+            lent,error=team.substitute(conn,opened,driver)
+            if error:return None,error
+            titular=opened["pilot_id"]
+            current=dict(opened);current.update(lent);current.update(pilot_id=driver,has_driver=1)
+        if driver2 and both is not True:return None,"driver"
         pair=None
         if both is True and kind=="practice":
             # a private practice with both cars of the team: the second one has its own tyres and its own setup
             pair=next((m for m in mine if m["key"]!=key),None)
-            if not pair or not pair["pilot_id"] or not pair["pilot"]:return None,"second_car"
+            if not pair:return None,"second_car"
+            if driver2:
+                lent2,error=team.substitute(conn,opened,driver2,taken=(driver,))
+                if error:return None,error
+                pair=dict(pair,pilot_id=driver2,pilot=lent2,name=lent2['name'],**name_source.public(lent2))
+            elif not pair["pilot_id"] or not pair["pilot"]:return None,"second_car"
             if season.parc_ferme(weekend_state,pair["key"]):return None,'parc_ferme'
             chosen2=next((t for t in current["warehouse"]["tyres"] if t["id"]==tyre_set2),None)
             if not chosen2 or tyre_set2==tyre_set or max(chosen2["wear"])>=TYRE_DEAD:return None,"tyre_set"
@@ -2537,6 +2606,7 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
                  "crash":crash,"fail":fail,"track":track,"ref":(track_of(current,track) or {}).get("ref"),"pit_cost":0,"duration":QUALIFY_SECONDS if kind=="qualifying" else None,
                  "character":dict(current["character"]),"car_id":current["car_id"],"pilot_id":current["pilot_id"],"start_energy":current["energy"],"wing_cost":0,
                  "ers_version":2 if kind == "d5_race" else 3}
+        if titular:payload["titular"]=titular   # the driver of the open car who gave it up for this session
         if meta:
             payload.update(deferred_cost=True,weekend={k:v for k,v in meta.items() if k not in ('forecast','tyres','profile','entries')},locked_setup=meta['phase'] in ('qualifying','race'),duration=meta['duration'],tyre_set=meta['tyre_set'],tyres=meta['tyres'],mounted=[])
             if meta['phase']=='race':
@@ -2584,8 +2654,8 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
         if cost:
             team.note(conn,player_id,"session",{"name":current["name"],"track":track,"kind":kind,"car":current["car_id"]})
         conn.execute("UPDATE driver SET budget=budget-?,runs=runs+1 WHERE player_id=?",(cost,player_id))
-        team.spend_energy(conn,current,current["pilot_id"],energy)
-        if pair:team.spend_energy(conn,current,pair["pilot_id"],payload['other']['energy'])
+        team.spend_energy(conn,opened,current["pilot_id"],energy)
+        if pair:team.spend_energy(conn,opened,pair["pilot_id"],payload['other']['energy'])
         if meta:
             for m in mine:
                 if m["pilot_id"] and m["pilot_id"]!=current["pilot_id"]:team.spend_energy(conn,current,m["pilot_id"],training_rules.driving_energy(meta['energy_base'],m['pilot']['skills']['fitness']))
@@ -2617,8 +2687,9 @@ def charge_session_pit(player_id: str, token: str, compound=None, fuel=0, set_id
         conn.execute("BEGIN IMMEDIATE")
         row=conn.execute("SELECT payload,pilot_id,kind FROM career_session WHERE id=? AND player_id=? AND status=0",(token,player_id)).fetchone()
         d=conn.execute("SELECT budget,pilot_id FROM driver WHERE player_id=?",(player_id,)).fetchone()
-        if not row or not d or row['kind']=='d5_race' or row['pilot_id']!=d['pilot_id'] or (cost and d['budget']<cost):return False
+        if not row or not d or row['kind']=='d5_race' or (cost and d['budget']<cost):return False
         payload=json.loads(row['payload'])
+        if row['pilot_id']!=d['pilot_id'] and payload.get('titular')!=d['pilot_id']:return False
         # the two cars of a weekend session have their own tyres and parts: `car` names the one that is being served
         other=bool(car and payload.get('other') and car==payload['other']['key'])
         target=payload['other'] if other else payload
@@ -2694,6 +2765,11 @@ def settle_session(player_id: str, token: str, msg: dict):
             active = world and world['weekend']
             if not active or active['week'] != run['weekend']['league_week']:
                 return None
+        titular=run.get('titular')
+        if titular and d["pilot_id"]==titular and session["pilot_id"]!=titular:
+            # a driver lent to the open car for this practice: he is the open one while the session is settled
+            if team.switch(conn,d,d["car_id"],session["pilot_id"]):return None
+            d=_row(conn.execute("SELECT * FROM driver WHERE player_id=?",(player_id,)).fetchone())
         if d["pilot_id"]!=session["pilot_id"] or (run.get("car_id") and d["car_id"]!=run["car_id"]):return None
         if run.get('weekend',{}).get('phase')=='race':
             commands=msg.get('race_commands') if isinstance(msg.get('race_commands'),list) else []
@@ -2745,6 +2821,10 @@ def settle_session(player_id: str, token: str, msg: dict):
             career_world.record_timed_session(conn, d, run, out)
         phase = 'practice' if kind.startswith('d5_fp') else kind.removeprefix('d5_')
         career_world.human_activity(conn, player_id, time.time(), 'session', phase=phase, track=run['track'])
+        if titular and d["pilot_id"]!=titular:
+            # the driver of the car is back as it was
+            now_open=_row(conn.execute("SELECT * FROM driver WHERE player_id=?",(player_id,)).fetchone())
+            if team.switch(conn,now_open,now_open["car_id"],titular):return None
         conn.execute("UPDATE career_session SET status=1 WHERE id=?",(token,));conn.commit()
         return out
     finally:
@@ -3511,7 +3591,7 @@ def pending_session_payload(player_id):
         row=conn.execute('SELECT id,payload FROM career_session WHERE player_id=? AND status=0',(player_id,)).fetchone()
         if not row:return None
         payload=json.loads(row['payload'])
-        if payload.get('pilot_id')!=d['pilot_id']:return None
+        if payload.get('pilot_id')!=d['pilot_id'] and payload.get('titular')!=d['pilot_id']:return None
         if payload['kind']=='d5_race' and payload['race_config'].get('traffic_version',0)<2:
             # Reconstruct the saved position with the original rules, then use
             # the revised traffic logic without changing the race before it.

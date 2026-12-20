@@ -47,10 +47,10 @@ def consume(conn, pid, now, *, practice=False):
 
 
 def configuration(data, roster, profile, circuit, seed, weather):
-    import random
-    rnd = random.Random(seed)
-    grid = sorted(roster, key=lambda p: -(p['skills']['pace'] * .5 + p['skills']['cornering'] * .3
-                                         + p['skills']['focus'] * .2 + rnd.gauss(0, 3)))
+    # The weakest driver starts from the front and the strongest from the back, always in that order: the slower
+    # kart gets the better chance. No luck in the order, ties by id.
+    grid = sorted(roster, key=lambda p: (p['skills']['pace'] * .5 + p['skills']['cornering'] * .3
+                                         + p['skills']['focus'] * .2, str(p['id'])))
     positions = {p['id']: index for index, p in enumerate(grid)}
     distance = LAPS * circuit['length']
     start_water = weather['w0']

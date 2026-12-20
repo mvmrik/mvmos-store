@@ -115,7 +115,7 @@ class Game:
                 await self.ctx.send(pid,{"type":"ap_err","code":"solo_only"});return
             if len(self.ctx.all_players())>1:payload.pop('timing_field',None)
             st['run']=payload
-            driver=data.get_driver(pid)
+            driver=data.session_view(pid,payload)
             st['track_pilot']=self._track_pilot(payload,driver)
             await self.ctx.send(pid,{**payload,'type':'ap_go','pid':pid,'name':st['name'],
                 'sectors':data.sector_bests(pid,payload.get('track') or data.TRACK),'col':list(self.p.keys()).index(pid)%8,'driver':data.public_driver(driver)})
@@ -173,13 +173,14 @@ class Game:
         both=msg.get("both") is True
         if both and len(self.ctx.all_players())>1:
             await self.ctx.send(pid,{"type":"ap_err","code":"solo_only"});return
-        payload,error=data.reserve_session(pid,kind,msg.get("setup"),compound,self.cfg["laps"],self.cfg["hour"],msg.get("tyre_set"),msg.get("track"),msg.get("tyre_set2"),both,msg.get("setup2"), private_practice=len(self.ctx.all_players()) == 1)
+        payload,error=data.reserve_session(pid,kind,msg.get("setup"),compound,self.cfg["laps"],self.cfg["hour"],msg.get("tyre_set"),msg.get("track"),msg.get("tyre_set2"),both,msg.get("setup2"), private_practice=len(self.ctx.all_players()) == 1,
+                                          driver=msg.get("driver"), driver2=msg.get("driver2"))
         if error:
             await self.ctx.send(pid,{"type":"ap_err","code":error})
             return
         if len(self.ctx.all_players())>1:payload.pop("timing_field",None)
         st["run"]=payload
-        d=data.get_driver(pid)
+        d=data.session_view(pid,payload)
         st['track_pilot']=self._track_pilot(payload,d)
         await self.ctx.send(pid,{**payload,"type":"ap_go","pid":pid,"name":st["name"],
                                 "sectors":data.sector_bests(pid,payload.get("track") or data.TRACK),

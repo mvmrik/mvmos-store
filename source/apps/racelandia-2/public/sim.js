@@ -995,6 +995,8 @@ export class Run {
         return -Math.max(0, Math.min(this.pErs * (.57 + .25 * this.ersCraft),
           (this.ersMax - this.ers) / this.dt, (this._ersHarvestLimit() - this.ersHarv) / this.dt));
       }
+      // the run-up to a timed lap: the battery is used on the last straight of the out lap, so the line is crossed fast
+      if (!brakingSoon && this._runUpDeploy()) return Math.min(this._plannedErsPower(V, true), this.ers / this.dt);
       if (charging || this.lapKind !== 'push' || brakingSoon) return 0;
       return Math.min(this._plannedErsPower(V), this.ers / this.dt);
     }
@@ -1003,8 +1005,16 @@ export class Run {
     return Math.max(0, Math.min(this.pErs, this.ers / this.dt, (CAR.ersDepLap - this.ersDep) / this.dt));
   }
 
-  _plannedErsPower(speed) {
-    if (this._ersCharging() || this.ers <= 0 || this.pitState) return 0;
+  // On the out lap, in the attack zone before the line: true when a timed lap follows and the battery can pay for the run-up
+  // and still be above what the next lap needs to be a push lap (at the line it is checked against .63 - .12 * craft).
+  _runUpDeploy() {
+    if (this.race || this.lapKind !== 'out' || !this.lapOut || this.pitState || this.sub || this.modeActive && this.modeActive !== 'push') return false;
+    if (this.idx < this.attackIdx || this.pitRequest || !(this.sessionDuration ? this.t < this.lightsOut + this.sessionDuration - 5 : this.lap < this.pushLaps)) return false;
+    return this.ers / this.ersMax > .63 - .12 * this.ersCraft + .06;
+  }
+
+  _plannedErsPower(speed, force = false) {
+    if (!force && this._ersCharging() || this.ers <= 0 || this.pitState) return 0;
     const curve = Math.max(0, 7100 - 20 * speed * 3.6) * 1000;
     return Math.min(this.pErs * (.72 + .28 * this.ersCraft), curve);
   }
@@ -1046,6 +1056,13 @@ export class Run {
 
   // ── one physics step ──
   step() {
+    // a computer driver waiting in the garage (service `hold`): the car does not move and the tyres are fresh, so the
+    // seconds only pass; the last second before the exit is driven normally
+    if (this.holdUntil && this.sub === 'service' && !this.waiting && this.t < this.holdUntil) {
+      this.t += this.dt; this.recAcc += this.dt;
+      if (this.recAcc >= this.rec) { this.recAcc -= this.rec; this._record(0, 0, 1); }
+      return;
+    }
     const dt = this.dt, T = this.T, P = this.P, k = P.comp, m = this.P.mass + this.fuel;
     const hour = this.startHour + this.t / 3600;
     if (((this.t * 4) | 0) !== this._ct) { this._ct = (this.t * 4) | 0; this.condBase = condAt(this.forecast, hour); this.condNow = { ...this.condBase }; }
@@ -1576,7 +1593,7 @@ export class Run {
       this.done = true; this.finishT = this.t;
       return 0;
     }
-    if(this.lockedSetup)ch={...(ch.set?{set:ch.set}:ch.compound?{compound:ch.compound}:ch.newTyres?{newTyres:true}:{}),fuel:ch.fuel,swap:ch.swap,mods:ch.mods};
+    if(this.lockedSetup)ch={...(ch.set?{set:ch.set}:ch.compound?{compound:ch.compound}:ch.newTyres?{newTyres:true}:{}),fuel:ch.fuel,swap:ch.swap,mods:ch.mods,hold:ch.hold};
     // Nothing is refuelled at the box: the fuel loaded before the session is all the car has, and an empty car stays in.
     // Only a refuel recorded in a session started before this rule is replayed as it happened.
     const added=this._rs&&!this.race?Math.min(Math.max(0,Number(ch.fuel)||0),CAR.fuelMax-this.fuel):0;
@@ -1601,6 +1618,8 @@ export class Run {
       if(ch.mods)this.mods=ch.mods;
     }
     dur += (tyres ? 2.0 : 0) + wings * 1.6 + bars * 0.8 + added/2;
+    // a computer driver may stay in the garage for a while before the next run (the player never sets this)
+    dur += clamp(Number(ch.hold) || 0, 0, 2700);
     this.setup = s;
     this.P = prep(s, this.compoundNow, this.hp, this.mods);
     if (this.ersV2 && ch.swap?.battery) {
@@ -1618,6 +1637,7 @@ export class Run {
     this.pits.push({ t: this.t, lap: this.lap, compound: this.compoundNow, tyres, fuel:added, changes: ch });
     if (this.lazy) this.inputs.push({ k: 'svc', t: this.t, ch: { ...ch, fuel: added } });   // the fuel really added, so a reload replays it
     this.serviceEnd = this.t + dur; this.waiting = null;
+    this.holdUntil = tyres && ch.hold > 0 ? this.serviceEnd - 1 : 0;
     return dur;
   }
 
@@ -1860,14 +1880,15 @@ export class RunGroup {
   step() {
     if (this.runs.some(r => !r.done && r.waiting === 'decide')) return false;
     const snapshot = this.runs.map(r => r.pitPosition());
-    for (const r of this.runs) r.pitSnapshot = r.trafficSnap = snapshot;
+    // `isolated`: the cars share the pit lane but never meet on the track (qualifying, like the rivals)
+    for (const r of this.runs) { r.pitSnapshot = snapshot; r.trafficSnap = this.isolated ? [] : snapshot; }
     for (const r of this.runs) if (!r.done) r.step();
     if (this.afterStep) this.afterStep(this.runs);
     // Steering and braking have reaction time. A late correction must produce
     // physical contact, not let two rendered cars pass through each other.
     for (let i = 0; i < this.runs.length; i++) for (let j = i + 1; j < this.runs.length; j++) {
       const a = this.runs[i], b = this.runs[j];
-      if (a.done || b.done || a.pitState || b.pitState) continue;
+      if (this.isolated || a.done || b.done || a.pitState || b.pitState) continue;
       this._contact(a, b);
     }
     return true;

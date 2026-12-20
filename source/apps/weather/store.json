@@ -8,7 +8,8 @@
     "Forecast from MET Norway, DWD, NWS and SMHI, with an automatic fallback.",
     "Temperature, wind and pressure in the units you choose.",
     "Desktop widget and live wallpaper from the installed app.",
-    "A live weather icon on the Apps Hub tile."
+    "A live weather icon on the Apps Hub tile.",
+    "Find villages and small places too, not only the bundled cities, with a live search that remembers them."
   ],
   "i18n": {
     "ja": {
@@ -22,7 +23,8 @@
         "MET Norway、DWD、NWS、SMHIの予報に対応し、必要に応じて予報の提供元を自動で切り替えます。",
         "気温、風速、気圧を、お好みの単位で表示できます。",
         "インストール済みのアプリをデスクトップウィジェットやライブ壁紙として使えます。",
-        "Apps Hubのタイルに、現在の天気を反映したアイコンを表示します。"
+        "Apps Hubのタイルに、現在の天気を反映したアイコンを表示します。",
+        "同梱の都市だけでなく、村や小さな場所もライブ検索で見つけられ、検索した場所は記憶されます。"
       ]
     },
     "es": {
@@ -36,7 +38,8 @@
         "Previsión de MET Norway, DWD, NWS y SMHI, con cambio automático a una fuente alternativa si es necesario.",
         "Temperatura, viento y presión en las unidades que elijas.",
         "Widget de escritorio y fondo de pantalla animado desde la app instalada.",
-        "Un icono que muestra el tiempo en directo en el mosaico de Apps Hub."
+        "Un icono que muestra el tiempo en directo en el mosaico de Apps Hub.",
+        "Encuentra también pueblos y lugares pequeños, no solo las ciudades incluidas, con una búsqueda en vivo que los recuerda."
       ]
     },
     "zh-CN": {
@@ -50,7 +53,8 @@
         "天气预报来自 MET Norway、DWD、NWS 和 SMHI，数据源不可用时自动切换。",
         "按你选择的单位显示温度、风速和气压。",
         "安装应用后，即可使用桌面小组件和动态壁纸。",
-        "Apps Hub 磁贴上的图标实时显示天气。"
+        "Apps Hub 磁贴上的图标实时显示天气。",
+        "除内置城市外，还能通过实时搜索找到村庄和小地点，并会记住它们。"
       ]
     },
     "de": {
@@ -64,7 +68,8 @@
         "Wettervorhersagen von MET Norway, DWD, NWS und SMHI mit automatischem Wechsel zu einer alternativen Quelle bei Ausfällen.",
         "Temperatur, Wind und Luftdruck in den Einheiten deiner Wahl.",
         "Desktop-Widget und Live-Hintergrund direkt aus der installierten App.",
-        "Ein Wettersymbol auf der Apps Hub-Kachel, das das aktuelle Wetter zeigt."
+        "Ein Wettersymbol auf der Apps Hub-Kachel, das das aktuelle Wetter zeigt.",
+        "Finde auch Dörfer und kleine Orte, nicht nur die mitgelieferten Städte, mit einer Live-Suche, die sie sich merkt."
       ]
     },
     "pt-BR": {
@@ -78,7 +83,8 @@
         "Previsão do MET Norway, DWD, NWS e SMHI, com troca automática de fonte quando necessário.",
         "Temperatura, vento e pressão nas unidades que você escolher.",
         "Widget para a área de trabalho e papel de parede animado a partir do aplicativo instalado.",
-        "Ícone dinâmico do tempo no bloco do Apps Hub."
+        "Ícone dinâmico do tempo no bloco do Apps Hub.",
+        "Encontre também vilarejos e lugares pequenos, não só as cidades incluídas, com uma busca ao vivo que os lembra."
       ]
     },
     "fr": {
@@ -92,7 +98,8 @@
         "Prévisions de MET Norway, DWD, NWS et SMHI, avec basculement automatique vers une autre source si nécessaire.",
         "Température, vent et pression dans les unités de votre choix.",
         "Widget de bureau et fond d’écran animé accessibles depuis l’application installée.",
-        "Une icône météo en temps réel sur la tuile Apps Hub."
+        "Une icône météo en temps réel sur la tuile Apps Hub.",
+        "Trouvez aussi des villages et de petits lieux, pas seulement les villes fournies, grâce à une recherche en direct qui s'en souvient."
       ]
     },
     "ru": {
@@ -106,7 +113,8 @@
         "Прогноз от MET Norway, DWD, NWS и SMHI с автоматическим переключением на резервный источник.",
         "Температура, ветер и давление в выбранных вами единицах измерения.",
         "Виджет для рабочего стола и живые обои из установленного приложения.",
-        "Значок с текущей погодой на плитке в Apps Hub."
+        "Значок с текущей погодой на плитке в Apps Hub.",
+        "Находите также деревни и небольшие населённые пункты, а не только встроенные города: поиск работает в реальном времени и запоминает их."
       ]
     },
     "bg": {
@@ -120,7 +128,8 @@
         "Прогноза от MET Norway, DWD, NWS и SMHI с автоматично преминаване към резервен източник.",
         "Температура, вятър и налягане в избраните от вас мерни единици.",
         "Уиджет за работния плот и жив тапет от инсталираното приложение.",
-        "Икона с актуалното време върху плочката в Apps Hub."
+        "Икона с актуалното време върху плочката в Apps Hub.",
+        "Намирай и села и малки места, не само вградените градове, с търсене на живо, което ги запомня."
       ]
     }
   }

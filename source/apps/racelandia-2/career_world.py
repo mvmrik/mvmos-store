@@ -23,6 +23,24 @@ CLOSING_WINDOW = 600
 AUCTION_LENGTH = 3 * DAY
 PHASES = ('practice', 'qualifying', 'race')
 HUMAN = 'human'
+
+# A logo for every computer team: one emoji each, chosen by the team's number so that no two teams of a world share one.
+# (61 is prime, so any multiplier below it spreads the 29 team numbers over different places of the list.)
+LOGOS = ['🐺', '🦁', '🐯', '🐻', '🦊', '🐉', '🦈', '🐙', '🦂', '🦋', '🐝', '🦉', '🐍', '🦎', '🐊', '🐬', '🦄', '🐗', '🦌', '🐘',
+         '🦏', '🐆', '🦍', '🦬', '🐂', '🐎', '🦇', '🐢', '🦀', '🦞', '🐳', '🦭', '🐧', '🦜', '🦚', '🦢', '🔥', '⚡', '🌊', '🌙',
+         '🌞', '🌋', '💎', '👑', '🏆', '🚀', '🧭', '🎯', '🧨', '🪐', '⭐', '🍀', '🌟', '🎲', '🧿', '🔱', '⚓', '🗿', '🥇', '🛞', '🏴']
+assert len(LOGOS) == 61 and len(set(LOGOS)) == 61
+DEFAULT_LOGO = '🦅'
+
+
+def team_logo(team_id):
+    return LOGOS[(int(team_id) * 17) % len(LOGOS)]
+
+
+def valid_logo(text):
+    """One emoji (a joined sequence of up to eight characters counts as one); letters, digits and markup never."""
+    text = (text or '').strip()
+    return bool(text) and len(text) <= 8 and all(not ch.isascii() for ch in text) and any(ord(ch) >= 0x2190 for ch in text)
 BOT_OPERATING_RESERVE = 250_000
 # Older entries only stored the display name. Bot names are stable within a career.
 ACTIVITY_OWN = """COALESCE(a.own, CASE WHEN w.state IS NOT NULL THEN NOT EXISTS (
@@ -562,10 +580,29 @@ def _bot_session_learning(world, weekend, level, key, rows, at):
         D['bot_manager'].league_session(world, owner, team, row, key, laps * length / 1000, at)
 
 
+def _bot_practice_drivers(team, senior, at):
+    """Who drives the cars of a private practice. Like the player, a team with a driver in reserve lends a car to him
+    for the session (nobody is moved): the reserve with the most room left to grow, in the car of the titular who has
+    the least, when his room is bigger and he has the energy. The team itself does not change."""
+    rules, bots = D['training_rules'], D['bot_manager']
+    room = lambda p: sum(level - p['skills'][k] for k, level in rules.reach(p).items()) / len(p['skills'])
+    reserves = [p for p in team['senior'] if all(p['id'] != s['id'] for s in senior)]
+    need = lambda p: rules.driving_energy(D['energy_cost']('practice', D['economy'].PRACTICE_LAPS), p['skills']['fitness'])
+    reserves = [p for p in reserves if bots.energy(team, p, at) >= need(p)]
+    if not reserves:
+        return senior
+    best = max(reserves, key=lambda p: (room(p), p['id']))
+    seat = min(range(len(senior)), key=lambda i: (room(senior[i]), i))
+    if room(best) <= room(senior[seat]) + .25:
+        return senior
+    return [best if i == seat else p for i, p in enumerate(senior)]
+
+
 def _bot_private_practice(conn, d, world, team_id, team, senior, venue, conditions, at):
     """The player's private practice on the own circuit: tyres, a thousand for every lap and the drivers' energy."""
     economy, tracks, bots = D['economy'], D['tracks'], D['bot_manager']
     cars = team['cars']
+    senior = _bot_practice_drivers(team, senior, at)
     laps = economy.PRACTICE_LAPS
     distance = tracks.MIN_LENGTH * (laps + 1)
     compound = 'W' if conditions['water'] >= D['kart'].WET_TYRE_WATER else 'M'
@@ -647,12 +684,43 @@ def _grow_bot(conn, d, world, team_id, team, at, day):
     bots.manage_team(conn, d, world, team_id, team, at, rnd)
 
 
+OUTLOOK_YEARS = 3
+
+
+def _outlook(pilot):
+    """The level the pilot is expected to have in a few years: the room he can still grow into (more of it while he
+    is young) less what age will take from him."""
+    age = pilot.get('age', 25)
+    share = min(.7, max(.15, (34 - age) / 10))
+    total = 0
+    for key, level in pilot['skills'].items():
+        room = max(0, D['training_rules'].reach(pilot).get(key, level) - level)
+        loss = D['_age_penalty'](age + OUTLOOK_YEARS, key) - D['_age_penalty'](age, key)
+        total += level + room * share - max(0, loss)
+    return total / len(pilot['skills'])
+
+
+def _team_value(pilots, future):
+    """What a squad is worth to its team: its two drivers now and the two it will have in a few years."""
+    now = sorted(map(overall, pilots), reverse=True)[:2]
+    later = sorted(map(_outlook, pilots), reverse=True)[:2]
+    return sum(now) + future * sum(later)
+
+
+def _bot_surplus(world, team_id, available):
+    """Whom a bot lets go. Not always the weakest: it asks what the squad is worth without each one, now and later,
+    and gives up the one whose loss costs it least. How much it cares about the future differs from team to team, so
+    one keeps a young driver to grow while another sells an ageing one before he declines."""
+    future = .4 + rng(world, 'foresight', team_id).random() * .9
+    return max(available, key=lambda p: (_team_value([q for q in available if q is not p], future), -overall(p), p['id']))
+
+
 def _bot_market(conn, d, world, team_id, team, at, day):
     rnd = rng(world, 'market', team_id, day)
     if world['initial_done'] and len(team['senior']) > 2 and rnd.random() < .6:
         available = [p for p in team['senior'] if not listed(world, p['id'])]
         if len(available) > 2:
-            surplus = min(available, key=overall)
+            surplus = _bot_surplus(world, team_id, available)
             if overall(surplus) < 33 and rnd.random() < .20:
                 team['senior'].remove(surplus)
                 activity(conn, d, world, team_id, at, 'dismiss_pilot', person=_activity_person(surplus))

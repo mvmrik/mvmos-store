@@ -96,4 +96,28 @@ const out = order.filter(o => o.out).map(o => o.id), shown = T.knockoutField(f, 
 for (const b of shown) if (out.includes(b.id)) assert.ok(b.laps.every(l => l.start < 250));
 assert.equal(T.knockoutPart(ko, [{ at: 270, out }], 260).part, 1);
 assert.equal(T.knockoutPart(ko, [{ at: 270, out }], 271).part, 2);
+
+// Between the parts: every car that is not on a timed lap goes to its box, the break lasts until a car is released,
+// and the records of a part count only the laps begun in it.
+{
+  const ko = ruleFor(4), runs = [21, 22].map(s => new S.Run({ track, setup: { ...S.DEFAULT_SETUP, fuel: 80 }, skills, forecast: S.dryDay({ water: 0 }),
+    startHour: 12, laps: 40, compound: 'M', seed: s, lazy: true, duration }));
+  const group = new S.RunGroup(runs), entries = [{ key: 'player', run: runs[0] }, { key: 'player2', run: runs[1] }];
+  const K = { ko, field: field(0, 5, 2), zero: runs[0].lightsOut, decided: [] };
+  group.afterStep = () => T.knockoutStep(K, entries);
+  let broke = 0, steps = 0;
+  while (runs.some(r => !r.done) && K.decided.length < 2) {
+    for (const r of runs) if (r.waiting === 'decide') r.resolve();
+    if (T.partBreak(K, entries)) {
+      broke++;
+      const live = entries.filter(e => !e.run.done);
+      assert.ok(live.every(e => e.run.waiting === 'service'), 'in the break every car stands in its box');
+      live[0].run.service({ fuel: 30 }); // released: the break is over
+      assert.ok(!T.partBreak(K, entries), 'the break ends with the first release');
+    } else for (const r of runs) if (r.waiting === 'service' && r.t - K.zero < K.ko.cuts[K.decided.length]) r.service({ fuel: 30 });
+    group.step();
+    assert.ok(++steps < 3 * (duration + 400) / runs[0].dt, 'the session must end');
+  }
+  assert.ok(broke > 0, 'a break between the parts was seen');
+}
 console.log('qualifying knockout ok');

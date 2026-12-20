@@ -172,8 +172,8 @@
 .ap-sectors .sc small { color: #aab4c8; }
 .ap-sectors .sc.cur { border-bottom-color: #5aa9ff; } .ap-sectors .sc.old { opacity: .6; }
 .ap-sectors .sc.purple { background: #7b2cc9; border-bottom-color: #c78bff; } .ap-sectors .sc.green { background: #1c7e45; border-bottom-color: #4fd18b; }
-.ap-sectors .sc.yellow { background: #806a10; border-bottom-color: #f2c230; } .ap-sectors .sc.grey { background: #3a4152; }
-.ap-banner.sec-purple { background: #7b2cc9; color: #fff; } .ap-banner.sec-green { background: #1f8a4c; color: #fff; } .ap-banner.sec-yellow { background: #8d7512; color: #fff; } .ap-banner.sec-grey { background: #3a4152; color: #fff; }
+.ap-sectors .sc.yellow { background: #ffd800; border-bottom-color: #ffd800; } .ap-sectors .sc.grey { background: #3a4152; }
+.ap-banner.sec-purple { background: #7b2cc9; color: #fff; } .ap-banner.sec-green { background: #1f8a4c; color: #fff; } .ap-banner.sec-yellow { background: #ffd800; color: #10151f; } .ap-banner.sec-grey { background: #3a4152; color: #fff; }
 .ap-boxbtn { background: rgba(38,48,70,.9); color: #e8ecf4; border: 2px solid #5aa9ff; border-radius: 10px; padding: 6px 18px; font-weight: 800; font-size: 14px; cursor: pointer; letter-spacing: .04em; }
 .ap-boxbtn.armed { background: #1f8a4c; border-color: #4fd18b; animation: apPulse 1s infinite; }
 .ap-boxbtn:disabled { opacity: .45; cursor: default; }
@@ -216,7 +216,10 @@
 .ap-sectors .sc em { grid-column: 1 / -1; text-align: right; font-size: 11px; font-style: normal; min-height: 13px; color: #fff; }
 .ap-sectors .sc.purple, .ap-banner.sec-purple { background: #6920ad; color: #fff; }
 .ap-sectors .sc.green, .ap-banner.sec-green { background: #17613a; color: #fff; }
-.ap-sectors .sc.yellow, .ap-banner.sec-yellow { background: #65510a; color: #fff; }
+/* Formula 1 yellow: a bright yellow box with dark text */
+.ap-sectors .sc.yellow, .ap-banner.sec-yellow { background: #ffd800; color: #10151f; }
+.ap-sectors .sc.yellow, .ap-sectors .sc.yellow *, .ap-banner.sec-yellow { text-shadow: none; }
+.ap-sectors .sc.yellow em, .ap-sectors .sc.yellow small, .ap-sectors .sc.yellow b { color: #10151f; }
 .ap-sectors .sc small { color: #e7ecf5; }
 @media (max-width: 860px) {
   .ap-tower { width: 185px; }
@@ -332,7 +335,7 @@
 .ap-track-status { font-style: normal; font-weight: 700; width: 12px; color: #dbe5f5; font-size: 10px; }
 .ap-sector-bars { display: flex; gap: 3px; width: 58px; }
 .ap-sector-bars i { height: 5px; flex: 1; background: #505d70; border-radius: 1px; }
-.ap-sector-bars i.purple { background: #cb87ff; }.ap-sector-bars i.green { background: #50dc8e; }.ap-sector-bars i.yellow { background: #ffd24a; }
+.ap-sector-bars i.purple { background: #cb87ff; }.ap-sector-bars i.green { background: #50dc8e; }.ap-sector-bars i.yellow { background: #ffd800; }
 .ap-active-rivals { position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); display: flex; gap: 7px; max-width: calc(100% - 370px); color: #f6f8ff; }
 .ap-rival-card { width: 175px; padding: 7px; border-radius: 7px; background: rgba(8,12,20,.92); font-variant-numeric: tabular-nums; }
 .ap-rival-card-head { display: flex; justify-content: space-between; gap: 5px; align-items: center; margin-bottom: 5px; font-size: 11px; }
@@ -340,7 +343,7 @@
 .ap-rival-splits { display: grid; grid-template-columns: repeat(3,1fr); gap: 3px; }
 .ap-rival-splits > div { display: grid; gap: 3px; text-align: center; padding: 4px 2px; border-top: 3px solid #505d70; background: #222e40; }
 .ap-rival-splits small,.ap-rival-splits em { font-size: 9px; color: #e4eaf4; font-style: normal; }.ap-rival-splits b { font-size: 11px; }
-.ap-rival-splits .purple { border-color: #cb87ff; }.ap-rival-splits .green { border-color: #50dc8e; }.ap-rival-splits .yellow { border-color: #ffd24a; }
+.ap-rival-splits .purple { border-color: #cb87ff; }.ap-rival-splits .green { border-color: #50dc8e; }.ap-rival-splits .yellow { border-color: #ffd800; }
 /* A lap that is not timed shows what the car is doing in place of its sectors. The timers sit on a fixed dark panel. */
 .ap-rival-state { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 600; color: #c9d3e4; }
 [data-track-status="void"] .ap-rival-state { color: #ff9a8f; }
@@ -894,7 +897,11 @@
 .ap-teamname span { color: var(--fg2); font-size: 12.5px; }
 .ap-teamname input { background: var(--surface2); color: var(--fg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; min-width: 200px; }
 .ap-team-sub { display: block; color: var(--fg2); font-size: 11px; }
-.ap-order-row.teammate { cursor: pointer; }
+.ap-order-row.teammate, .ap-order-row.watchable { cursor: pointer; }
+.ap-order-row.watchable:hover { background: rgba(255, 255, 255, .08); }
+.ap-spectate { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; background: rgba(12, 16, 26, .86); border: 1px solid #ffd800; border-radius: 10px; color: #eaf0fb; font-size: 13px; white-space: nowrap; }
+.ap-spectate button { background: #ffd800; color: #10151f; border: 0; border-radius: 7px; padding: 5px 10px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ap-view.spectating #h-box, .ap-view.spectating .ap-modewrap { opacity: .4; pointer-events: none; }
 
 /* Car cards open directly; the preview uses the circuit's own car model. */
 .ap-car-choice { display: block; width: 100%; padding: 0; font: inherit; color: var(--fg); text-align: start; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
@@ -1081,7 +1088,7 @@
   .ap-view .ap-ph-pos u s { flex: 1; min-width: 14px; height: 4px; border-radius: 2px; background: #6b7385; text-decoration: none; }
   .ap-view .ap-ph-pos u s.purple { background: #b56cff; }
   .ap-view .ap-ph-pos u s.green { background: #4fd18b; }
-  .ap-view .ap-ph-pos u s.yellow { background: #f2c230; }
+  .ap-view .ap-ph-pos u s.yellow { background: #ffd800; }
   .ap-view .ap-ph-pos u s.cur { background: #5aa9ff; }
   .ap-view :is(.ap-hud-t, .ap-rival-timer) { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: 5px; }
   .ap-view :is(.ap-hud-t, .ap-rival-timer) > .ap-ph-who { font-size: 10px; font-weight: 700; line-height: 1.2; white-space: nowrap; opacity: .85; }
@@ -1600,6 +1607,7 @@
 .ap-wingchip.on .ap-wing-ico { color: var(--accent); }
 /* Following another car with the camera only: a chip on the track says whose car it is and takes the camera back. */
 .ap-cam-chip { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; border: 1px solid rgba(255,255,255,.25); background: rgba(8,12,20,.82); color: #f2f4f8; border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+.ap-cam-chip { pointer-events: auto; }
 .ap-cam-chip::after { content: ' ✕'; color: #aab3c5; }
 .ap-cam-chip[hidden] { display: none; }
 .ap-order-row.cam { box-shadow: inset 0 0 0 2px #f2ce39; }
@@ -1621,4 +1629,77 @@
 @media (max-width: 650px) {
   .ap-view .ap-race-tower.ap-tower-wide { width: calc(100% - 16px); max-width: 300px; }
   .ap-race-tower.ap-tower-wide .ap-race-order .ap-order-row { grid-template-columns: 18px minmax(0,1fr) 16px var(--stopw,13px) 46px 9px 48px; }
+}
+.ap-lend { display: flex; flex-direction: column; gap: 3px; padding: 0 12px 8px; font-size: .78rem; color: var(--muted, inherit); }
+.ap-lend select { width: 100%; min-width: 0; background: var(--surface1); color: var(--fg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font: inherit; }
+.ap-carwrap > .ap-hint { padding: 0 12px 8px; margin: 0; }
+
+/* replay of an incident: a strip with what happened and a way back to the live picture; the picture gets a red frame */
+.ap-replay { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; background: rgba(12, 16, 26, .9); border: 1px solid #ff4d4d; border-radius: 10px; color: #eaf0fb; font-size: 13px; max-width: calc(100% - 20px); }
+.ap-replay span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-replay button { background: #ff4d4d; color: #fff; border: 0; border-radius: 7px; padding: 5px 10px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; flex: none; }
+.ap-view.replaying .ap-3d::after, .ap-view.replaying #ap-track-3d::after { content: ''; position: absolute; inset: 0; border: 3px solid rgba(255, 77, 77, .75); pointer-events: none; z-index: 5; }
+#h-rp[data-mode="off"], [data-race-replay][data-mode="off"] { opacity: .45; }
+
+/* television camera: whose car is on the screen */
+.ap-tvtag { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 6; padding: 4px 12px; background: rgba(12, 16, 26, .8); border-left: 3px solid #4fa8ff; border-radius: 6px; color: #eaf0fb; font-size: 13px; white-space: nowrap; pointer-events: none; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; }
+.ap-view.replaying .ap-tvtag, .ap-view.spectating .ap-tvtag { display: none; }
+
+/* the driver who gets the controls back, while another car is on the screen: a soft blink, not marked */
+.ap-watch button.back { animation: ap-watch-back 1.8s ease-in-out infinite; }
+@keyframes ap-watch-back { 0%, 100% { border-color: #4a566d; box-shadow: none; } 50% { border-color: #e8edf6; box-shadow: 0 0 8px rgba(232,237,246,.55); } }
+@media (prefers-reduced-motion: reduce) { .ap-watch button.back { animation: none; border-color: #e8edf6; } }
+
+/* phone: who is on the screen sits low, above the bottom bar, where the instruments are not shown for another car;
+   while the television shows one of the team's own cars the name is left out, the instruments there are its own */
+@media (max-width: 640px) {
+  .ap-view .ap-tvtag, .ap-view .ap-cam-chip { top: auto; bottom: 54px; }
+  .ap-view:not(.ap-foreign) .ap-tvtag { display: none; }
+}
+
+.ap-phone-duo { display: none; }
+@media (max-width: 640px) {
+  .ap-view.ap-foreign .ap-phone-duo { display: flex; position: absolute; left: 50%; transform: translateX(-50%); bottom: 90px; z-index: 6; gap: 6px; max-width: calc(100% - 20px); pointer-events: auto; }
+  .ap-phone-duo button { background: rgba(20, 26, 38, .86); color: #eaf0fb; border: 1px solid #4a566d; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12.5px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ap-phone-duo button.back { animation: ap-watch-back 1.8s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .ap-phone-duo button.back { animation: none; border-color: #e8edf6; } }
+
+/* the car's condition (a click on the tyre block in the race) */
+.ap-clickable { cursor: pointer; pointer-events: auto; }
+.ap-clickable:hover, .ap-clickable:focus-visible { outline: 1px solid rgba(255,255,255,.35); }
+.ap-parts-in { max-width: 560px; width: 100%; }
+.ap-parts-body { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+.ap-carmap { width: 150px; flex: 0 0 auto; }
+.ap-parts-list { flex: 1 1 240px; display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.ap-part-row small { display: block; opacity: .7; font-size: 11px; }
+.ap-part-h { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.ap-part-bar { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.12); margin: 3px 0; overflow: hidden; }
+.ap-part-bar u { display: block; height: 100%; text-decoration: none; }
+@media (max-width: 640px) { .ap-carmap { width: 110px; } .ap-parts-in { max-height: 100%; overflow: auto; } }
+
+/* the team logo (an emoji) in the team settings */
+.ap-logoform { margin-top: 12px; }
+.ap-logoform .ap-teamname input { width: 3.4em; text-align: center; font-size: 22px; }
+.ap-logochoices { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.ap-logochoice { font-size: 20px; line-height: 1; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--border, rgba(255,255,255,.18)); background: transparent; cursor: pointer; }
+.ap-logochoice:hover, .ap-logochoice:focus-visible { background: rgba(255,255,255,.12); }
+
+/* the television picture that was left for a moment: its button blinks until the picture is back there or another camera is chosen */
+.ap-cams button.ap-blink { animation: ap-blink 1s ease-in-out infinite; }
+@keyframes ap-blink { 50% { background: rgba(242, 206, 57, .55); box-shadow: 0 0 0 2px rgba(242, 206, 57, .9); } }
+@media (prefers-reduced-motion: reduce) { .ap-cams button.ap-blink { animation: none; box-shadow: 0 0 0 2px rgba(242, 206, 57, .9); } }
+
+/* the team logo: its own cell at the far left of a row of the race classification, after the coloured line and before the
+   position, on one background whatever the row is marked with */
+.ap-race-order .ap-order-row { padding-left: 32px; }
+.ap-race-order .ap-order-row:not(.mine) { border-left: 3px solid transparent; }
+.ap-race-order .ap-logo { position: absolute; left: 0; top: 0; bottom: 0; width: 26px; display: flex; align-items: center; justify-content: center; background: #151b28; text-decoration: none; font-style: normal; font-size: 16px; line-height: 1; overflow: hidden; }
+@media (max-width: 650px) { .ap-race-order .ap-order-row { padding-left: 27px; } .ap-race-order .ap-logo { width: 22px; font-size: 14px; } }
+/* Desktop: the classification is as wide as its columns need, so the three-letter names always show */
+@media (min-width: 651px) {
+  .ap-view .ap-race-tower { min-width: 272px; }
+  .ap-view .ap-race-tower.ap-tower-wide { width: 352px; }
+  .ap-race-order .ap-order-row { grid-template-columns: 22px minmax(64px,1fr) 20px var(--stopw,16px) 58px 10px; }
+  .ap-race-tower.ap-tower-wide .ap-race-order .ap-order-row { grid-template-columns: 22px minmax(64px,1fr) 20px var(--stopw,16px) 58px 10px 58px; }
 }

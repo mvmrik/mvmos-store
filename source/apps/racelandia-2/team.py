@@ -125,7 +125,7 @@ def roster(conn, d):
         p=pilot_at(json.loads(r['profile']),now,regen)
         pilots.append(dict(**D['name_source'].public(p),id=r['id'],name=p['name'],age=p['age'],age_days=int(((now-p['age_origin'])/D['AGE_YEAR_SECONDS']%1)*365),overall=round(sum(p['skills'].values())/len(D['SKILLS']),1),
                            energy=p['energy'],salary=salary(p),stars=D['training_rules'].rating(p['skills'],p.get('character'))))
-    return dict(cars=cars,pilots=pilots,active_car=d['car_id'],active_pilot=d['pilot_id'],team_name=d.get('team_name',''))
+    return dict(cars=cars,pilots=pilots,active_car=d['car_id'],active_pilot=d['pilot_id'],team_name=d.get('team_name',''),team_logo=d.get('team_logo') or '🦅')
 
 
 SLOT_KEYS=('player','player2')
@@ -177,6 +177,18 @@ def spend_energy(conn,d,pilot_id,amount):
     if not row:return
     p=pilot_at(json.loads(row['profile']),now,D['specialists'].regen(conn,d['player_id']));p['energy']=max(0,p['energy']-amount);p['energy_ts']=now
     conn.execute('UPDATE team_pilot SET profile=? WHERE id=?',(json.dumps(p),pilot_id))
+
+
+def substitute(conn,d,pilot_id,taken=()):
+    """A driver of the team's list who sits in no car, lent to a car for one private practice only (nothing is
+    reassigned). Returns (the driver as he is now, error)."""
+    pid=d['player_id']
+    if not pilot_id or pilot_id in taken:return None,'driver'
+    if conn.execute('SELECT 1 FROM team_car WHERE player_id=? AND pilot_id=?',(pid,pilot_id)).fetchone():return None,'driver_seated'
+    if pilot_id==d['pilot_id'] and d['has_driver']:return snapshot(d,PILOT_FIELDS),None
+    row=conn.execute('SELECT profile FROM team_pilot WHERE id=? AND player_id=?',(pilot_id,pid)).fetchone()
+    if not row:return None,'driver'
+    return pilot_at(json.loads(row['profile']),time.time(),D['specialists'].regen(conn,pid)),None
 
 
 def locked(conn,d,selecting=False):

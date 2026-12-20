@@ -8,7 +8,7 @@
 const F = { fuel: 17, pit: 30, sec: 31, t: 0, x: 1, y: 2, psi: 3, u: 4, v: 5, r: 6, delta: 7, thr: 8, brk: 9, gear: 10, rpm: 11, ax: 19, ay: 20, lap: 21, idx: 22, off: 23, water: 28 };
 export const FRAME = 36;
 
-const LIVERY = [
+export const LIVERY = [
   [0xd7263d, 0xf4f4f0], [0x1f6feb, 0xffd23f], [0x20b26b, 0x101820], [0xff8a1f, 0x1a1a2e],
   [0x8a4fff, 0xf2f2f2], [0x14b8c8, 0x0b1d2a], [0xe8e8e8, 0xd7263d], [0x111111, 0xffcf33],
 ];
@@ -603,11 +603,14 @@ export function createView(THREE, host, T, opts) {
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
 
   const N = T.N;
-  function ribbon(a, b, y, mat, vScale, closed) {
+  // fit: a strip on the inside of a bend may not reach further than the bend's own radius, or it folds over itself
+  // (the dark smeared patches that blinked in the tightest corners); there it simply gets narrower
+  function ribbon(a, b, y, mat, vScale, fit) {
     const pos = [], uv = [], idx = [];
+    const lim = (o, k) => { if (!fit) return o; const c = T.kappa[k]; if (!c || o * c <= 0) return o; const R = 0.82 / Math.abs(c); return Math.sign(o) * Math.min(Math.abs(o), R); };
     for (let i = 0; i <= N; i++) {
-      const k = i % N;
-      pos.push(T.x[k] + T.nx[k] * a, y, -(T.y[k] + T.ny[k] * a), T.x[k] + T.nx[k] * b, y, -(T.y[k] + T.ny[k] * b));
+      const k = i % N, oa = lim(a, k), ob = lim(b, k);
+      pos.push(T.x[k] + T.nx[k] * oa, y, -(T.y[k] + T.ny[k] * oa), T.x[k] + T.nx[k] * ob, y, -(T.y[k] + T.ny[k] * ob));
       uv.push(0, i * T.ds / vScale, 1, i * T.ds / vScale);
     }
     for (let i = 0; i < N; i++) { const o = i * 2; idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
@@ -633,7 +636,7 @@ export function createView(THREE, host, T, opts) {
     scene.add(new THREE.Mesh(g, lineMat)); }
   const gravelTex = canvasTex(THREE, 128, 128, (c, w, h) => noise(c, w, h, '#b79e72', 90, 2600, 9));
   const gravelMat = new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 1 });
-  ribbon(hw + 1.3, hw + 14, 0.012, gravelMat, 8); ribbon(-hw - 14, -hw - 1.3, 0.012, gravelMat, 8);
+  ribbon(hw + 1.3, hw + 14, 0.012, gravelMat, 8, true); ribbon(-hw - 14, -hw - 1.3, 0.012, gravelMat, 8, true);
   const apronTex = canvasTex(THREE, 64, 64, (c, w, h) => noise(c, w, h, '#2f3237', 30, 400, 2));
   const apronMat = new THREE.MeshStandardMaterial({ map: apronTex, roughness: 0.95 });
   ribbon(hw, hw + 1.3, 0.025, apronMat, 8); ribbon(-hw - 1.3, -hw, 0.025, apronMat, 8);
@@ -1101,7 +1104,11 @@ export function createView(THREE, host, T, opts) {
     posts.push({ x: T.x[i] + T.nx[i] * side * (hw + 26), y: T.y[i] + T.ny[i] * side * (hw + 26), h: 5 + (i / 100 % 3) * 3 });
   }
   let camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, tvPost = 0;
-  function setCamera(m) { if (cams.includes(m)) { camMode = m; camInit = false; } }
+  // The television camera shows one shot at a time and cuts between them: a cut puts the camera in its new place at once.
+  // Shots: post (a camera by the track), chase, front, side, heli, nose, cockpit, grid (from high above the grid).
+  let tvShot = 'post', fovSnap = false;
+  function setCamera(m) { if (cams.includes(m)) { camMode = m; camInit = false; fovSnap = true; } }
+  function setTv(shot) { tvShot = shot; camInit = false; fovSnap = true; }
 
   function updateCamera(dt) {
     const cx = S.x, cy = S.y, ps = S.psi;
@@ -1109,21 +1116,30 @@ export function createView(THREE, host, T, opts) {
     const speed = Math.hypot(S.u, S.v);
     let fov = 58 + Math.min(14, speed * 0.1);
     let tp = tmp, tl = look;
-    const fx = Math.cos(ps), fy = Math.sin(ps);
-    if (camMode === 'chase') {
+    const fx = Math.cos(ps), fy = Math.sin(ps), tvOn = camMode === 'tv', mode = tvOn ? tvShot : camMode;
+    if (mode === 'chase') {
       tp.set(cx - fx * (8.5 + speed * 0.015), 3.0 + speed * 0.01, -(cy - fy * (8.5 + speed * 0.015)));
       tl.set(cx + fx * 9, 0.7, -(cy + fy * 9));
-    } else if (camMode === 'cockpit') {
+    } else if (mode === 'cockpit') {
       const e = new THREE.Vector3(0.1, 0.9, 0).applyMatrix4(me.car.matrixWorld);
       tp.copy(e); tl.copy(new THREE.Vector3(14, 0.55 - S.delta * 0, -S.delta * 12).applyMatrix4(me.car.matrixWorld));
       fov = 78 + Math.min(14, speed * 0.08);
-    } else if (camMode === 'nose') {
+    } else if (mode === 'nose') {
       tp.copy(new THREE.Vector3(2.6, 0.5, 0).applyMatrix4(me.car.matrixWorld));
       tl.copy(new THREE.Vector3(30, 0.3, 0).applyMatrix4(me.car.matrixWorld)); fov = 96;
-    } else if (camMode === 'heli') {
+    } else if (mode === 'heli') {
       const a = performance.now() / 9000;
       tp.set(cx + Math.cos(a) * 30, 85, -(cy + Math.sin(a) * 30)); tl.set(cx, 0, -cy); fov = 52;
-    } else if (camMode === 'tv') {
+    } else if (mode === 'front') {
+      tp.set(cx + fx * 11, 1.5, -(cy + fy * 11)); tl.set(cx, 0.8, -cy); fov = 50;
+    } else if (mode === 'side') {
+      tp.set(cx - fy * 7.5, 1.3, -(cy + fx * 7.5)); tl.set(cx + fx * 2, 0.7, -(cy + fy * 2)); fov = 46;
+    } else if (mode === 'top') {
+      // straight above the car, for the pit lane: the garages and the pit wall stand between a camera on the ground and the car
+      tp.set(cx - fx * 12, 34, -(cy - fy * 12)); tl.set(cx + fx * 2, 0, -(cy + fy * 2)); fov = 50;
+    } else if (mode === 'grid') {
+      tp.set(cx - fx * 22, 48, -(cy - fy * 22)); tl.set(cx + fx * 28, 0, -(cy + fy * 28)); fov = 60;
+    } else if (mode === 'post') {
       let best = tvPost, bd = 1e9;
       for (let i = 0; i < posts.length; i++) { const d = Math.hypot(posts[i].x - cx, posts[i].y - cy); if (d < bd - (i === tvPost ? 0 : 25)) { bd = d; best = i; } }
       tvPost = best; const p = posts[best];
@@ -1133,12 +1149,14 @@ export function createView(THREE, host, T, opts) {
       tp.set(cx + Math.cos(orbit.yaw + ps) * Math.cos(orbit.pitch) * orbit.dist, 0.8 + Math.sin(orbit.pitch) * orbit.dist, -(cy + Math.sin(orbit.yaw + ps) * Math.cos(orbit.pitch) * orbit.dist));
       tl.set(cx, 0.6, -cy);
     }
-    const k = (camMode === 'cockpit' || camMode === 'nose') ? 1 : (camMode === 'chase' ? 1 - Math.exp(-dt * 7) : 1 - Math.exp(-dt * 5));
+    // on the television the shots that ride with the car are rigid, only the post camera pans to follow it
+    const k = (mode === 'cockpit' || mode === 'nose' || (tvOn && mode !== 'post')) ? 1 : (mode === 'chase' ? 1 - Math.exp(-dt * 7) : 1 - Math.exp(-dt * 5));
     if (!camInit) { camPos.copy(tp); camLook.copy(tl); camInit = true; }
-    camPos.lerp(tp, k); camLook.lerp(tl, camMode === 'tv' ? 1 - Math.exp(-dt * 9) : k);
+    camPos.lerp(tp, k); camLook.lerp(tl, tvOn && mode === 'post' ? 1 - Math.exp(-dt * 9) : k);
     camera.position.copy(camPos); camera.lookAt(camLook);
-    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
-    me.helmet.visible = camMode !== 'cockpit'; me.halo.visible = camMode !== 'cockpit' && camMode !== 'nose';
+    if (fovSnap) { camera.fov = fov; camera.updateProjectionMatrix(); fovSnap = false; }
+    else if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+    me.helmet.visible = mode !== 'cockpit'; me.halo.visible = mode !== 'cockpit' && mode !== 'nose';
   }
 
   // pointer drag for the orbit camera
@@ -1151,7 +1169,7 @@ export function createView(THREE, host, T, opts) {
   // ── frame ──
   let raf = 0, last = performance.now(), dead = false;
   const view = {
-    el: renderer.domElement, cams, sample, S, setRun, setConditions, setCamera,
+    el: renderer.domElement, cams, sample, S, setRun, setConditions, setCamera, setTv,
     setSite(o) { Object.assign(site, o || {}); setConditions(cond, cond.hour); },
     setEvents(e) { events=e || []; },
     setField,
@@ -1161,6 +1179,11 @@ export function createView(THREE, host, T, opts) {
     lights(n) { view_lights.forEach((l, i) => l.material.color.setHex(i < n ? 0xff1a1a : 0x330000)); },
     setCompound(c) { me.wheels.forEach(w => w.spin.children[1].material.color.setHex(COMPOUND_COL[c] || 0xf2c230)); },
     setLivery(colors) { factory.setLivery(me,colors); },
+    // the car of another driver on the screen: the colours of its team
+    setTeamColor(col) {
+      const [main, acc] = LIVERY[(col ?? 1) % LIVERY.length], hex = n => '#' + n.toString(16).padStart(6, '0');
+      factory.setLivery(me, { ...LIVERY_DEFAULTS, body: hex(main), nose: hex(main), engineCover: hex(main), sidepods: hex(main), rearWing: hex(main), mirrors: hex(main), accents: hex(acc), frontWing: hex(acc), helmet: hex(acc) });
+    },
     setColor(i) { /* the player's own car keeps colour 0 */ void i; },
     park(idx) { const i = ((idx % N) + N) % N; S.x = T.x[i] + T.nx[i] * -3; S.y = T.y[i] + T.ny[i] * -3; S.psi = T.psi[i]; S.u = 0; S.v = 0; S.delta = 0; S.ax = 0; S.ay = 0; S.idx = i; },
     ghost(pid, g) {

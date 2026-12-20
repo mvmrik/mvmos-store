@@ -4,7 +4,7 @@ Weather 1.0.0 shows the forecast as a road you travel along. It needs mvmOS 1.40
 
 Today is the part of the road closest to you and the next days stretch into the distance, with the data for each day written on the asphalt. Pick a day or an hour to change the light, clouds, wind and precipitation around you. Clicking the Sun or the Moon keeps it in view.
 
-Places: search a built-in catalogue of more than 34,000 cities (Sofia by default) and save places to your profile. The last place you looked at is also the one the widget, the wallpaper and the Apps Hub tile use.
+Places: search a built-in catalogue of more than 34,000 cities (Sofia by default) and save places to your profile. Villages and small places missing from the catalogue are found by a live search, and a place found this way is remembered. The last place you looked at is also the one the widget, the wallpaper and the Apps Hub tile use.
 
 Forecast sources: MET Norway worldwide, DWD through Bright Sky, NWS in the United States and SMHI in Scandinavia. Each profile can choose a main and a supplementary source; the default is Automatic, which falls back to the next source when one has no data. The browser only talks to Weather's own API, which keeps a shared cache and limits the load on the providers.
 

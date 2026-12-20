@@ -124,6 +124,63 @@ def _cities():
     return cities
 
 
+GEOCODER = "https://geocoding-api.open-meteo.com/v1/search"
+_geo_cache = OrderedDict()
+
+
+def _live_places(q):
+    """Places the bundled list does not have (villages), from Open-Meteo's free geocoder.
+    Its ids are GeoNames ids, the same as the bundled list. Returns [] when it is unreachable."""
+    key = q.casefold()
+    if key in _geo_cache:
+        _geo_cache.move_to_end(key)
+        return _geo_cache[key]
+    found = {}
+    try:
+        for language in ("en", "bg" if re.search(r"[\u0400-\u04FF]", q) else None):
+            if language is None:
+                continue
+            response = httpx.get(GEOCODER, params={"name": q, "count": 6, "language": language, "format": "json"},
+                                 timeout=4, headers={"User-Agent": "mvmOS-Weather"})
+            response.raise_for_status()
+            for item in response.json().get("results") or []:
+                ident = item.get("id")
+                if not isinstance(ident, int) or not isinstance(item.get("latitude"), (int, float)) \
+                        or not isinstance(item.get("longitude"), (int, float)) or not item.get("name"):
+                    continue
+                place = found.setdefault(ident, dict(id=ident, name=item["name"], local=item["name"],
+                                                     country=(item.get("country_code") or "").upper(),
+                                                     lat=round(item["latitude"], 4), lon=round(item["longitude"], 4)))
+                if language == "en":
+                    place["name"] = item["name"]
+                else:
+                    place["local"] = item["name"]
+    except (httpx.HTTPError, ValueError):
+        return []
+    result = list(found.values())
+    _geo_cache[key] = result
+    while len(_geo_cache) > 200:
+        _geo_cache.popitem(last=False)
+    return result
+
+
+def _remember_places(places):
+    with closing(_db()) as conn, conn:
+        for p in places:
+            conn.execute("INSERT OR REPLACE INTO extra_places VALUES (?, ?, ?, ?, ?, ?)",
+                         (p["id"], p["name"], p["local"], p["country"], p["lat"], p["lon"]))
+
+
+def _place(city_id):
+    """A place by id: the bundled list first, then places found by live search."""
+    city = _cities().get(city_id)
+    if city:
+        return city[0]
+    with closing(_db()) as conn:
+        row = conn.execute("SELECT id, name, local, country, lat, lon FROM extra_places WHERE id = ?", (city_id,)).fetchone()
+    return dict(zip(("id", "name", "local", "country", "lat", "lon"), row)) if row else None
+
+
 @router.get("/locations")
 @desktop_router.get("/locations")
 def search_locations(q: str = Query(min_length=2, max_length=80), user_id: str = Depends(_profile)):
@@ -136,7 +193,14 @@ def search_locations(q: str = Query(min_length=2, max_length=80), user_id: str =
             matches.append((0, -population, city["id"]))
         elif any(alias.startswith(query) for alias in aliases):
             matches.append((1, -population, city["id"]))
-    return [_cities()[ident][0] for _, _, ident in sorted(matches)[:10]]
+    result = [_cities()[ident][0] for _, _, ident in sorted(matches)[:10]]
+    if len(result) < 5:
+        known = {p["id"] for p in result}
+        extra = [p for p in _live_places(q.strip()) if p["id"] not in known]
+        if extra:
+            _remember_places(extra)
+            result += extra[:10 - len(result)]
+    return result
 
 
 def _db():
@@ -154,6 +218,14 @@ def _db():
     for column in ("primary_provider", "secondary_provider"):
         if column not in columns:
             conn.execute(f"ALTER TABLE profile_settings ADD COLUMN {column} TEXT")
+    conn.execute("""CREATE TABLE IF NOT EXISTS extra_places (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        local TEXT NOT NULL,
+        country TEXT NOT NULL,
+        lat REAL NOT NULL,
+        lon REAL NOT NULL
+    )""")
     conn.execute("""CREATE TABLE IF NOT EXISTS last_place (
         user_id TEXT PRIMARY KEY,
         city_id INTEGER NOT NULL,
@@ -186,14 +258,14 @@ def saved_locations(response: Response, user_id: str = Depends(_profile)):
     response.headers["Cache-Control"] = "private, no-store"
     with closing(_db()) as conn:
         ids = conn.execute("SELECT city_id FROM saved_locations WHERE user_id = ? ORDER BY rowid", (user_id,)).fetchall()
-    cities = _cities() if ids else {}
-    return [cities[ident][0] for ident, in ids if ident in cities]
+    places = (_place(ident) for ident, in ids)
+    return [place for place in places if place]
 
 
 @router.put("/saved/{city_id}")
 @desktop_router.put("/saved/{city_id}")
 def save_location(city_id: int, user_id: str = Depends(_profile)):
-    if city_id not in _cities():
+    if not _place(city_id):
         raise HTTPException(404, "location_not_found")
     with closing(_db()) as conn, conn:
         conn.execute("INSERT OR IGNORE INTO saved_locations VALUES (?, ?)", (user_id, city_id))
@@ -679,10 +751,9 @@ async def forecast(city_id: int, user_id: str = Depends(_profile)):
 
 
 async def _forecast_for(city_id: int, user_id: str):
-    city = await asyncio.to_thread(lambda: _cities().get(city_id))
-    if not city:
+    place = await asyncio.to_thread(_place, city_id)
+    if not place:
         raise HTTPException(404, "location_not_found")
-    place = city[0]
     key = (place["lat"], place["lon"])
     choice = await asyncio.to_thread(_provider_choice, user_id)
     first, second = _resolve(*choice, place["country"])

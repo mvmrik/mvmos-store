@@ -178,6 +178,9 @@ def hash01(s):
 # Traffic version 4 (mirrored in public/race.js): slipstream on the fast stretches, passes that may end in the braking
 # zone, closer following. Older race configurations keep the earlier rules.
 TOW=.035;TOW_RANGE=80;TOW_EASE=.125;BRAKE_ZONE=60
+# Traffic version 8 (mirrored in race.js): a clearly quicker car behind another pulls out to attack even when it is still some way back,
+# and the overtaking mode of the battery goes to a car within ATTACK_WINDOW seconds of the car ahead at the detection line.
+CHASE_REACH=4;ATTACK_WINDOW=1;FOLLOW_BASE=.08;FOLLOW_PATIENCE=.04;FOLLOW_BOT=.12
 # Traffic version 7 (mirrored in race.js): the pit lane leaves the racing line over the stretch after the pit entry and joins it
 # again over the stretch before the pit exit, as it is drawn. A car in the pit lane there is on the track for the others, a car
 # leaving waits where its lane begins to join the track, and two cars that still meet there touch.
@@ -197,7 +200,7 @@ def pit_side(c,P,L):
     side=w*(-(half+6)-lo)+c['lane']
     return side if side+lo>-(half+1.2) else None
 
-def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,lim=(-99,99),top=0,v5=False,v6=False):
+def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,lim=(-99,99),top=0,v5=False,v6=False,v8=False):
     v4=top>0
     ch=c['e'].get('character') or {};attack=ch.get('aggression',50)/100;defence=ch.get('defence',50)/100;patience=ch.get('patience',50)/100;craft=max(0,min(1,c['e'].get('racecraft',.5)))
     own=c['e']['id']
@@ -256,7 +259,7 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
             if not (base>30 or crawling) or closing<=((.6-.3*attack*craft+.15*patience if personal else .3) if v4 else (1.2-.5*attack*craft+.2*patience if personal else .4)):return False
             needed=(longitudinal(a)+(5 if v4 else 14))*target/closing;error=(hash01(own+'>'+a['id']+':'+str(math.floor(c['p']/L)))-.5)*1.2*(1-craft)
             limit=(room+BRAKE_ZONE if room>0 else 0) if v4 else room
-            return needed*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=(max(limit,60) if crawling else limit)
+            return needed*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=(max(limit,60) if crawling else limit)*(CHASE_REACH if v8 else 1)
         passed=next((a for a in peers if a['id']==c['pass_id']),None)
         if passed:
             d=longitudinal(passed)
@@ -289,7 +292,7 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
         d=(a['p']-c['p'])%L
         if 1e-6<d<L-1e-6 and d<gap and ((neutral and not c['pit']) or min(abs(a['lane']-c['lane']),abs(a['lane']-lane))<2.2):ahead=a;gap=d
     if ahead and v6:
-        keep=(12 if neutral and not c['pit'] else 6)+c['v']*(.12+.12*patience if personal else .2);room=gap-keep
+        keep=(12 if neutral and not c['pit'] else 6)+c['v']*((FOLLOW_BASE+FOLLOW_PATIENCE*patience if personal else FOLLOW_BOT) if v8 else (.12+.12*patience if personal else .2));room=gap-keep
         closing=ahead['v']+(room-max(0,c['v']-ahead['v'])*.8)*.7
         target=min(target,max(0,max(closing,ahead['v']) if room>=0 else ahead['v']+room*.3))
     elif ahead:
@@ -417,7 +420,7 @@ def config(cars,meta,directory):
     incidents=[]
     rivals=[e for e in entries if not e['mine']]
     est_lap=68*meta.get('pace',1)*1.08
-    return dict(pit_boxes=True,traffic_version=7,traffic_from=0,character_from=0,passing_from=0,slow_from=0,merge_from=0,pit_from=0,interpolate_speed=True,entries=entries,incidents=incidents,seed=meta['seed'],profile=profile,laps=laps,lights=6,weather=dict(w0=weather['w0'],w1=weather['w1'],span=laps*est_lap),wet=wet>.3,tyre_sets=sets,
+    return dict(pit_boxes=True,traffic_version=8,chase_from=0,traffic_from=0,character_from=0,passing_from=0,slow_from=0,merge_from=0,pit_from=0,interpolate_speed=True,entries=entries,incidents=incidents,seed=meta['seed'],profile=profile,laps=laps,lights=6,weather=dict(w0=weather['w0'],w1=weather['w1'],span=laps*est_lap),wet=wet>.3,tyre_sets=sets,
                 fuel_rate=fuel_rate,fuel_k=fuel_k,wear_scale=round(wear_scale,5),max_time=round(laps*est_lap*2+900))
 
 
@@ -666,6 +669,7 @@ class Race:
         v5=self.cfg.get('traffic_version',0)>=5 and t>self.cfg.get('slow_from',0)+.00001
         v6=self.cfg.get('traffic_version',0)>=6 and t>self.cfg.get('merge_from',0)+.00001
         v7=self.cfg.get('traffic_version',0)>=7 and t>self.cfg.get('pit_from',0)+.00001
+        v8=self.cfg.get('traffic_version',0)>=8 and t>self.cfg.get('chase_from',0)+.00001
         neutral=t<self.sc_until or self.flag!='green'
         boxes=bool(self.cfg.get('pit_boxes'))
         ordered=sorted(self.cars,key=lambda c:(-round(c['p']*1e6),c['e']['grid']))
@@ -807,7 +811,7 @@ class Race:
             ahead=None;gap=1e9
             c['kp']=target/base if base>0 else 1   # how quick this car is compared with the speed plan of the place it is at
             if modern:
-                plan=traffic_plan(c,on_track if on_track is not None and not c['pit'] else peers,L,target,base,neutral,t<self.cfg['lights']+5 or old<80,self.cfg.get('traffic_version',0)>=3 and t>self.cfg.get('character_from',0)+.00001,pass_room(P,frac,L),[-PIT_LANE,PIT_LANE] if c['pit'] else lane_limits(P,frac),(P.get('_vmax') or max(P['speeds'])) if v4 else 0,v5,v6)
+                plan=traffic_plan(c,on_track if on_track is not None and not c['pit'] else peers,L,target,base,neutral,t<self.cfg['lights']+5 or old<80,self.cfg.get('traffic_version',0)>=3 and t>self.cfg.get('character_from',0)+.00001,pass_room(P,frac,L),[-PIT_LANE,PIT_LANE] if c['pit'] else lane_limits(P,frac),(P.get('_vmax') or max(P['speeds'])) if v4 else 0,v5,v6,v8)
                 c['lane']=plan['lane'];ahead=plan['ahead'];gap=plan['gap'];target=plan['target']
                 # traffic version 7: a car in the pit lane where it runs on the track follows the cars on the track in front of it
                 if v7 and c['pit']:
@@ -908,7 +912,7 @@ class Race:
             c['ers_overtake'] = bool(detection and detection[0] == expected and any(
                 other is not c and not other['pit'] and not other['dnf'] and other['finish'] is None
                 and other['ers_detection'] and other['ers_detection'][0] == expected
-                and 0 < detection[1] - other['ers_detection'][1] <= 1 + 1e-9 for other in self.cars))
+                and 0 < detection[1] - other['ers_detection'][1] <= (ATTACK_WINDOW if self.cfg.get('traffic_version',0)>=8 and t>self.cfg.get('chase_from',0)+.00001 else 1) + 1e-9 for other in self.cars))
         for c in ers_crossings:
             settle_ers_lap(c, self.cars)
         if all(c['dnf'] or c['finish'] is not None for c in self.cars) or t>self.cfg.get('max_time',3500)+self.extra:self.done=True

@@ -98,6 +98,12 @@
 
   function create(canvas, segments, current) {
     const ctx = canvas.getContext('2d', {alpha: false});
+    // The clouds are drawn on their own transparent canvas above the sun and moon, so they pass in front of them.
+    const cloudCanvas = document.createElement('canvas');
+    cloudCanvas.setAttribute('aria-hidden', 'true');
+    cloudCanvas.className = 'wx-clouds';
+    (canvas.parentElement?.querySelector('.wx-sky') || canvas).after(cloudCanvas);
+    const cloudCtx = cloudCanvas.getContext('2d');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let width = 0, height = 0, frame, last, visible = true, dirty = true;
     const textures = new Map(), scratch = document.createElement('canvas');
@@ -123,8 +129,11 @@
       return picture;
     }
 
-    let camera = 0, target = 0, days = [], weather = [], inspected = false, holding = false, flagHits = [];
+    let camera = 0, target = 0, days = [], weather = [], inspected = false, holding = false, flagHits = [], signHit = null;
     let air = atmosphere(), destination = air, cloudOffset = 0, details = null;
+    // Every day gets its own sky: the clouds' shapes and places follow the chosen day, and cross-fade when it changes.
+    let cloudSeed = 0, cloudBefore = null, cloudFade = 1;
+    let signNames = null, signShade = null;
     let activePoint, wipeStart = null, wipeSnow = false;
     let season = seasons[2], grassHeight = 1;
 
@@ -260,25 +269,100 @@
     grainCtx.putImageData(pixels, 0, 0);
     const asphalt = ctx.createPattern(grain, 'repeat');
 
-    const cloud = document.createElement('canvas');
-    cloud.width = 380;
-    cloud.height = 112;
-    const cloudCtx = cloud.getContext('2d');
-    for (let i = 0; i < 29; i++) {
-      const x = 70 + random(i + 11) * 233;
-      const y = 56 + (random(i + 37) - .5) * 29;
-      const r = 28 + random(i + 43) * 41;
-      const shading = cloudCtx.createRadialGradient(x, y - 11, 0, x, y, r);
-      shading.addColorStop(0, '#fffefaed');
-      shading.addColorStop(.55, '#f2f4f9aa');
-      shading.addColorStop(1, '#adb8c900');
-      cloudCtx.save();
-      cloudCtx.translate(x, y);
-      cloudCtx.scale(1, .61);
-      cloudCtx.translate(-x, -y);
-      cloudCtx.fillStyle = shading;
-      cloudCtx.fillRect(x - r, y - r, r * 2, r * 2);
-      cloudCtx.restore();
+    // Real cloud families, each lettered once into its own sprite: puffy fair-weather cumulus with flat bases, wide grey
+    // stratus for overcast skies, dark ragged rain cloud, towering thunderheads with an anvil, and thin high cirrus streaks.
+    const CLOUD_W = 400, CLOUD_H = 170;
+    const palettes = {
+      cumulus: {top: '#ffffff', mid: '#f1f4fa', edge: '#d3dbe8', under: '#97a3b6'},
+      stratus: {top: '#eef1f6', mid: '#d3d9e3', edge: '#b4bdcb', under: '#8d98aa'},
+      nimbus: {top: '#a9b2bf', mid: '#8791a1', edge: '#6e7889', under: '#4f5968'},
+      storm: {top: '#c4cad4', mid: '#8b95a5', edge: '#667183', under: '#3d4552'}
+    };
+    function cloudSprite(kind, variant) {
+      const canvas = document.createElement('canvas');
+      canvas.width = CLOUD_W;
+      canvas.height = CLOUD_H;
+      const c = canvas.getContext('2d');
+      const seed = variant * 131 + kind.length * 17 + kind.charCodeAt(0);
+      const rnd = n => random(seed + n);
+      const base = 128;
+      function puff(x, y, r, squash, palette) {
+        const shading = c.createRadialGradient(x, y - r * .3, 0, x, y, r);
+        shading.addColorStop(0, palette.top + 'f2');
+        shading.addColorStop(.55, palette.mid + 'b8');
+        shading.addColorStop(1, palette.edge + '00');
+        c.save();
+        c.translate(x, y);
+        c.scale(1, squash);
+        c.translate(-x, -y);
+        c.fillStyle = shading;
+        c.fillRect(x - r, y - r, r * 2, r * 2);
+        c.restore();
+      }
+      function flatBase(palette, depth, soft = 7) {
+        c.globalCompositeOperation = 'destination-out';
+        c.fillStyle = gradient(base - soft, base + soft, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,1)']]);
+        c.fillRect(0, base - soft, CLOUD_W, CLOUD_H);
+        c.globalCompositeOperation = 'source-atop';
+        c.fillStyle = gradient(base - depth, base, [[0, palette.under + '00'], [1, palette.under + 'cc']]);
+        c.fillRect(0, base - depth, CLOUD_W, depth + soft);
+        c.globalCompositeOperation = 'source-over';
+      }
+      function gradient(y0, y1, stops) {
+        const g = c.createLinearGradient(0, y0, 0, y1);
+        stops.forEach(([at, color]) => g.addColorStop(at, color));
+        return g;
+      }
+      if (kind === 'cumulus') {
+        const palette = palettes.cumulus, count = 13 + Math.floor(rnd(1) * 9), span = 170 + rnd(2) * 130;
+        const left = (CLOUD_W - span) / 2;
+        for (let i = 0; i < count; i++) {
+          const t = rnd(i + 10), envelope = Math.sin(Math.PI * t) ** .8;
+          const r = 16 + envelope * (22 + rnd(i + 30) * 26);
+          puff(left + t * span, base - r * .72 - envelope * rnd(i + 50) * 34, r, 1, palette);
+        }
+        flatBase(palette, 34);
+      } else if (kind === 'stratus' || kind === 'nimbus') {
+        const palette = palettes[kind], count = 22 + Math.floor(rnd(1) * 10);
+        for (let i = 0; i < count; i++) {
+          const t = rnd(i + 10), x = 14 + t * (CLOUD_W - 28);
+          const edgeFade = Math.sin(Math.PI * t) ** .5;
+          puff(x, 84 + (rnd(i + 30) - .5) * (kind === 'nimbus' ? 38 : 22), 20 + rnd(i + 50) * 30 * edgeFade, .4 + rnd(i + 70) * .14, palette);
+        }
+        flatBase(palette, kind === 'nimbus' ? 26 : 18, 26);
+      } else if (kind === 'storm') {
+        const palette = palettes.storm, towerLeft = 150 + rnd(1) * 70, towerWidth = 70 + rnd(2) * 40;
+        for (let i = 0; i < 20; i++) {
+          const rise = rnd(i + 10), x = towerLeft + (rnd(i + 30) - .5) * towerWidth * (1 - rise * .4);
+          const r = 20 + (1 - rise) * 16 + rnd(i + 50) * 10;
+          puff(x, base - r * .7 - rise * 92, r, 1, palette);
+        }
+        // The flat anvil spreading out under the top of the tower.
+        for (let i = 0; i < 12; i++) {
+          const t = rnd(i + 70);
+          puff(60 + t * 280, 40 + rnd(i + 90) * 12, 18 + Math.sin(Math.PI * t) * 24, .4, palette);
+        }
+        flatBase(palette, 42, 8);
+      } else {
+        // Cirrus: a few long, very thin, slightly curved streaks.
+        for (let i = 0; i < 6; i++) {
+          const y = 40 + rnd(i + 10) * 90, x0 = 20 + rnd(i + 30) * 120, length = 120 + rnd(i + 50) * 200;
+          for (let k = 0; k < 18; k++) {
+            const t = k / 17, x = x0 + t * length, bend = Math.sin(t * 2.6 + rnd(i + 70) * 6) * 8;
+            puff(x, y + bend + t * 10, 9 + (1 - Math.abs(t - .5) * 2) * 12, .18, {top: '#ffffff', mid: '#f4f7fb', edge: '#ffffff'});
+          }
+        }
+      }
+      return canvas;
+    }
+    const cloudKinds = {cumulus: 5, stratus: 3, nimbus: 3, storm: 3, cirrus: 3};
+    const shadedClouds = {};
+    for (const [kind, count] of Object.entries(cloudKinds)) {
+      shadedClouds[kind] = Array.from({length: count}, (_, variant) => null);
+    }
+    function shadedCloud(kind, variant) {
+      const list = shadedClouds[kind];
+      return list[variant] || (list[variant] = shadedSprite(cloudSprite(kind, variant), 170));
     }
 
     function shadedSprite(source, maxHeight, effect = 'none') {
@@ -299,7 +383,6 @@
         return sprite;
       };
     }
-    const shadeCloud = shadedSprite(cloud, 112);
     const shadeOak = seasons.map(({treeFilter}) => shadedSprite(oak, 540, treeFilter));
     let leafSnow;
     function snowOnLeaves() {
@@ -394,6 +477,9 @@
       canvas.width = Math.round(width * scale);
       canvas.height = Math.round(height * scale);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      cloudCanvas.width = canvas.width;
+      cloudCanvas.height = canvas.height;
+      cloudCtx.setTransform(scale, 0, 0, scale, 0, 0);
     }
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
@@ -598,23 +684,52 @@
         }
         ctx.globalAlpha = 1;
       }
-      const cloudSprite = shadeCloud(1 - air.rain * .52 - air.dark * .46);
-      for (let i = 0; i < 12; i++) {
-        const opacity = clamp(air.cloud * 2.15 - i * .12, 0, .77);
-        if (!opacity) continue;
-        const size = w * (.24 + random(i + 70) * .52);
-        const x = wrap(random(i + 51) * (w + size) + cloudOffset / (1 + i * .089), w + size) - size;
-        const y = h * (.02 + random(i + 145) * .33);
-        ctx.globalAlpha = opacity * (1 - air.dark * .49);
-        ctx.drawImage(cloudSprite, x, y, size, size * (.19 + random(i + 320) * .11));
-      }
-      ctx.globalAlpha = 1;
+    }
+
+    function drawClouds(horizon) {
+      const w = width;
+      cloudCtx.clearRect(0, 0, width, height);
+      const light = 1 - air.rain * .22 - air.dark * .46;
+      // The family follows the forecast: thunder, rain, thick overcast, scattered fair-weather cloud, or high wisps.
+      const kindOf = r => {
+        if (air.thunder > .3 && r < air.thunder * .9) return 'storm';
+        if (air.rain > .12 && r < .25 + air.rain * .8) return 'nimbus';
+        if (air.cloud > .6) return r < .72 ? 'stratus' : 'cumulus';
+        if (air.cloud < .3) return r < .55 ? 'cirrus' : 'cumulus';
+        return r < .8 ? 'cumulus' : 'stratus';
+      };
+      const layer = (seed, fade) => {
+        if (fade <= .01) return;
+        for (let i = 0; i < 12; i++) {
+          const n = i + seed * 41;
+          const kind = kindOf(random(n + 900));
+          const variant = Math.floor(random(n + 600) * cloudKinds[kind]);
+          const sprite = shadedCloud(kind, variant)(light);
+          const spread = kind === 'cirrus' ? 1 : kind === 'storm' ? .7 : 1;
+          const opacity = clamp(air.cloud * 2.15 - i * .12, 0, kind === 'cirrus' ? .55 : .85) * fade;
+          if (!opacity) continue;
+          const size = w * (.22 + random(n + 70) * .4) * spread;
+          const x = wrap(random(n + 51) * (w + size) + cloudOffset / (1 + i * .089), w + size) - size;
+          const tall = size * sprite.height / sprite.width;
+          // Stay in the sky: a cloud never reaches down onto the horizon or the road.
+          const y = (horizon * .8 - tall) * (.03 + random(n + 145) * .97);
+          cloudCtx.globalAlpha = opacity * (1 - air.dark * .49);
+          cloudCtx.drawImage(sprite, x, Math.max(0, y), size, tall);
+        }
+      };
+      if (cloudFade < 1) layer(cloudBefore, 1 - cloudFade);
+      layer(cloudSeed, cloudFade);
+      cloudCtx.globalAlpha = 1;
     }
 
     // The forecast details are lettered once into a flat picture (like the dates), then laid on the road row by row.
     let detailsPicture = null;
     function detailsLayout() {
       const row = 110, top = 80;
+      if (details.pair) {
+        const caption = top + 120, bottom = caption + 160;
+        return {top, caption, bottom, height: bottom + 42, pair: true, conditionLines: [], leftCount: 0};
+      }
       const conditionLines = details.condition.split(' · ');
       const caption = top + 81;
       const range = caption + (conditionLines.length - 1) * 55 + 58;
@@ -674,7 +789,7 @@
           detailsPicture.farScale === farScale && detailsPicture.nearScale === nearScale &&
           detailsPicture.aspectScale === aspectScale) return detailsPicture;
       const {top, caption, range, conditionLines, leftStart, leftCount, bottom, height} = layout;
-      const lanes = [width * .25, width * .75], room = width * .44;
+      const lanes = [width * .25, width * .75], room = width * .42;
       const columns = [details.cells.slice(0, leftCount), details.cells.slice(leftCount)];
       const picture = document.createElement('canvas');
       picture.width = width;
@@ -718,6 +833,50 @@
           const size = 58 * scale;
           write(value, lanes[0], 0, Math.min(size, size * room / (measure(value, size, 650) || 1)), 650);
         });
+      }
+      if (layout.pair) {
+        // Two mirrored columns: a big headline, one secondary line and one detail each.
+        details.pair.forEach((column, side) => {
+          paintRow(top, scale => {
+            // A unit after the number (km/h) is lettered smaller, like the mm below.
+            const split = /^(.*?\d)\s*([^\d\s].*)$/.exec(column.head);
+            const number = split && !/[°%]$/.test(column.head) ? split[1] : column.head;
+            const unit = split && number !== column.head ? split[2] : '';
+            const gap = unit ? 14 : 0;
+            const headWidth = 111 + measure(number, 111) + (unit ? gap + measure(unit, 66) : 0);
+            const fit = Math.min(scale, room / headWidth);
+            const headLeft = lanes[side] - headWidth * fit / 2;
+            drawGlyph(paint, glyphOfIcon[column.glyph] || column.glyph, headLeft + 48 * fit, 0, 96 * fit, ink);
+            write(number, headLeft + 111 * fit, 0, 111 * fit, 700, 'left');
+            if (unit) write(unit, headLeft + (111 + measure(number, 111) + gap) * fit, 0, 66 * fit, 700, 'left');
+          });
+          paintRow(caption, scale => {
+            const sub = column.sub;
+            const extra = sub.bearing == null ? 0 : 55 + measure(sub.degrees, 42);
+            const arrowOnly = !sub.text;
+            const total = arrowOnly ? 52 : measure(sub.text, 58, 650) + extra;
+            const fit = Math.min(scale, room / total);
+            const x = lanes[side] - total * fit / 2;
+            if (!arrowOnly) write(sub.text, x, 0, 58 * fit, 650, 'left');
+            if (sub.bearing == null) return;
+            const arrowX = arrowOnly ? lanes[side] : x + measure(sub.text, 58 * fit, 650) + 36 * fit;
+            paint.save();
+            paint.translate(arrowX, 0);
+            paint.rotate(sub.bearing * Math.PI / 180);
+            write('↓', 0, 0, 52 * fit);
+            paint.restore();
+          });
+          const cell = column.cell;
+          paintRow(bottom, scale => {
+            const total = 76 + measure(cell.value, 66);
+            const fit = Math.min(scale, room / total);
+            const x = lanes[side] - total * fit / 2;
+            drawGlyph(paint, cell.glyph, x + 30 * fit, 0, 60 * fit, ink);
+            write(cell.value, x + 76 * fit, 0, 66 * fit, 700, 'left');
+          });
+        });
+        detailsPicture = {source: details, family, width, farScale, nearScale, aspectScale, picture};
+        return detailsPicture;
       }
       const leftOffset = leftCount ? 0 : (bottom - leftStart + 85) / 2;
       paintRow(top + leftOffset, scale => {
@@ -1052,7 +1211,9 @@
       const selected = Math.round(target / segmentLength) === index;
       const day = selected ? air : weather[index];
       const cross = day?.wind ?? 0;
-      const speed = Math.max(Math.abs(cross), day?.speed ?? 0);
+      // Gusts, when the forecast has them, set the flag; otherwise the steady wind does.
+      const gustSpeed = (day?.speed ?? 0) + (day?.gust ?? 0);
+      const speed = Math.max(Math.abs(cross), day?.gust > 0 ? gustSpeed : day?.speed ?? 0);
       const strength = smooth(speed / 12);
       // Calm air lets the flag hang; by about 8 m/s it stands out almost flat.
       const lift = speed < .3 ? .03 : .06 + .94 * smooth(speed / 8);
@@ -1078,7 +1239,9 @@
         const s = i / 10;
         const wave = Math.sin(time * (2.2 + speed * .75) - s * (3.2 + speed * .22) + phase)
           * thickness * (.06 + .8 * strength) * gustiness * s;
-        const px = x + lean * length * s * (.1 + .9 * lift) + (lean ? 0 : s * length * .1);
+        // When the wind runs along the road the flag points at or away from the viewer, so it also swings gently from side to side.
+        const swing = Math.sin(time * (1.7 + speed * .3) - s * 2.4 + phase) * (.12 + .3 * strength) * (1 - Math.abs(lean));
+        const px = x + lean * length * s * (.1 + .9 * lift) + (lean ? 0 : s * length * .1) + swing * length * s * (.4 + .6 * lift);
         const py = top + length * s * (1 - lift) * .95 + wave;
         const taper = thickness * (1 - s * .4);
         upper.push([px, py]);
@@ -1090,8 +1253,108 @@
       ctx.globalAlpha = 1;
     }
 
+    // The town sign at the start of the road, on the right: white board, black border, the name in large letters
+    // (with the Latin spelling underneath where the local name is not in Latin letters), as when driving into a town.
+    function signPicture(family) {
+      const picture = document.createElement('canvas');
+      picture.width = 640;
+      picture.height = signNames.sub ? 250 : 200;
+      const paint = picture.getContext('2d');
+      const W = picture.width, H = picture.height;
+      const board = paint.createLinearGradient(0, 0, 0, H);
+      board.addColorStop(0, '#ffffff');
+      board.addColorStop(1, '#e4e9ee');
+      paint.fillStyle = board;
+      paint.beginPath();
+      paint.roundRect(0, 0, W, H, 22);
+      paint.fill();
+      paint.strokeStyle = '#14181d';
+      paint.lineWidth = 12;
+      paint.beginPath();
+      paint.roundRect(14, 14, W - 28, H - 28, 12);
+      paint.stroke();
+      paint.fillStyle = '#14181d';
+      paint.textAlign = 'center';
+      paint.textBaseline = 'middle';
+      const fit = (text, size, weight) => {
+        paint.font = `${weight} ${size}px ${family}`;
+        const width = paint.measureText(text).width;
+        return width > W - 90 ? size * (W - 90) / width : size;
+      };
+      const main = signNames.main;
+      if (signNames.sub) {
+        const mainSize = fit(main, 118, 700), subSize = Math.min(mainSize * .56, fit(signNames.sub, 64, 600));
+        paint.font = `700 ${mainSize}px ${family}`;
+        paint.fillText(main, W / 2, H * .38);
+        paint.font = `600 ${subSize}px ${family}`;
+        paint.fillText(signNames.sub, W / 2, H * .75);
+      } else {
+        paint.font = `700 ${fit(main, 124, 700)}px ${family}`;
+        paint.fillText(main, W / 2, H / 2 + 4);
+      }
+      return picture;
+    }
+
+    // The sign keeps its full size and stands farther back along the road, at the nearest spot where the whole board
+    // fits between the verge and the frame in the starting view.
+    function prepareSign(project) {
+      if (!signNames?.main) return null;
+      const family = getComputedStyle(canvas).fontFamily;
+      if (!signShade || signShade.key !== `${signNames.main}|${signNames.sub}|${family}`) {
+        const sprite = signPicture(family);
+        signShade = {key: `${signNames.main}|${signNames.sub}|${family}`, sprite, shade: shadedSprite(sprite, 400)};
+      }
+      if (signShade.side === undefined || signShade.width !== width || signShade.height !== height) {
+        const ratio = signShade.sprite.width / signShade.sprite.height * .93;
+        let found = null;
+        for (let u = .72; u <= 3; u += .04) {
+          const restZ = depthOfDay(u);
+          const [centre] = project(restZ, 0), [edge, , rp] = project(restZ, 1.14);
+          const nominal = height * .165 * rp * .78 * ratio;
+          found = {u, side: (edge + nominal / 2 + 6 - centre) / (edge - centre) * 1.14};
+          if (edge + nominal + 6 + 8 <= width) break;
+        }
+        Object.assign(signShade, found, {width, height, ratio: signShade.sprite.width / signShade.sprite.height * .93});
+      }
+      return signShade;
+    }
+
+    function drawSign(project) {
+      if (!prepareSign(project)) return;
+      const ratio = signShade.ratio;
+      const z = depthOfDay(signShade.u - camera / segmentLength);
+      if (z < .1) return;
+      const [x, y, p] = project(z, signShade.side);
+      const unit = height * .165 * p;
+      if (unit < 3) return;
+      const sprite = signShade.shade(1 - air.dark * .54 - air.cloud * .17);
+      const boardHeight = unit * .78, boardWidth = boardHeight * ratio;
+      if (x - boardWidth / 2 > width + 20) return;
+      const boardBottom = y - unit * 1.05, boardTop = boardBottom - boardHeight;
+      ctx.globalAlpha = 1 - fogAt(z, signShade.u) * .7;
+      oval(x, y + p, boardWidth * .42, unit * .05, rgb([20, 32, 37], .24 - air.cover * .09));
+      // Two steel posts, lit on one side.
+      const postWidth = Math.max(1.4, unit * .045);
+      const light = 1 - air.dark * .5 - air.cloud * .12;
+      for (const dx of [-.3, .3]) {
+        ctx.fillStyle = rgb([128, 136, 146].map(v => v * light));
+        ctx.fillRect(x + dx * boardWidth - postWidth / 2, boardBottom - boardHeight * .12, postWidth, y - boardBottom + boardHeight * .12);
+        ctx.fillStyle = rgb([196, 203, 212].map(v => v * light));
+        ctx.fillRect(x + dx * boardWidth - postWidth / 2, boardBottom - boardHeight * .12, postWidth * .38, y - boardBottom + boardHeight * .12);
+      }
+      // It faces the oncoming road, so it is turned slightly toward the middle.
+      ctx.save();
+      ctx.translate(x, boardTop + boardHeight / 2);
+      ctx.transform(1, -.045, 0, 1, 0, 0);
+      ctx.drawImage(sprite, -boardWidth / 2, -boardHeight / 2, boardWidth, boardHeight);
+      ctx.restore();
+      signHit = [x - boardWidth / 2, boardTop, x + boardWidth / 2, boardBottom];
+      ctx.globalAlpha = 1;
+    }
+
     function drawTrees(project, time) {
       flagHits = [];
+      signHit = null;
       const winter = season === seasons[0];
       if (winter && !winterTrees) winterTrees = [0, 1, 2].map(bareTree);
       const brightness = 1 - air.dark * .54 - air.cloud * .17;
@@ -1106,8 +1369,16 @@
         const z = depthOfDay(day + .5 - camera / segmentLength);
         if (z >= .1 && z <= 48) items.push([z, -1, day]);
       }
+      if (prepareSign(project)) {
+        const signZ = depthOfDay(signShade.u - camera / segmentLength);
+        if (signZ >= .1 && signZ <= 48) items.push([signZ, -2]);
+      }
       items.sort((a, b) => b[0] - a[0]);
       for (const [z, i, day] of items) {
+        if (i === -2) {
+          drawSign(project);
+          continue;
+        }
         if (i < 0) {
           drawFlag(project, -1.14, day, time);
           drawFlag(project, 1.14, day, time);
@@ -1183,10 +1454,12 @@
       camera = mix(camera, target, easing);
       for (const key of Object.keys(air)) air[key] = mix(air[key], destination[key], easing);
       if (!reduced.matches) cloudOffset += delta * (air.wind * 2.7 + 1.3);
+      cloudFade = Math.min(1, cloudFade + delta * 1.6);
       const horizon = height * .495;
       const project = (z, side) => groundPoint(z, side, horizon, time);
       const wipe = readingWipe(project, horizon, time);
       drawLandscape(horizon, project, time);
+      drawClouds(horizon);
       roadway(project, time, wipe);
       drawTrees(project, time);
       ctx.save();
@@ -1225,9 +1498,19 @@
         const x = clientX - box.left, y = clientY - box.top;
         return flagHits.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom);
       },
+      signAt(clientX, clientY) {
+        if (!signHit) return false;
+        const box = canvas.getBoundingClientRect();
+        const x = clientX - box.left, y = clientY - box.top;
+        return x >= signHit[0] - 4 && x <= signHit[2] + 4 && y >= signHit[1] - 4 && y <= signHit[3] + 4;
+      },
       skyAt(clientX, clientY) {
         const box = canvas.getBoundingClientRect();
         return clientY - box.top < height * .495 - 4 && clientX >= box.left && clientX <= box.right;
+      },
+      setPlace(main, sub = '') {
+        signNames = {main, sub};
+        dirty = true;
       },
       setDetails(next, hold = false) {
         details = next;
@@ -1263,6 +1546,12 @@
         target = day * segmentLength;
         if (jump) camera = target;
         destination = atmosphere(point);
+        const seed = Math.floor((point?.time ?? 0) / 86400) % 997;
+        if (seed !== cloudSeed) {
+          cloudBefore = cloudSeed;
+          cloudSeed = seed;
+          cloudFade = reduced.matches ? 1 : 0;
+        }
         const date = days[day]?.date;
         if (date) {
           const month = (Number(date.slice(5, 7)) - 1 + (latitude < 0 ? 6 : 0)) % 12;
@@ -1279,6 +1568,7 @@
         cancelAnimationFrame(frame);
         observer.disconnect();
         visibility.disconnect();
+        cloudCanvas.remove();
       }
     };
   }

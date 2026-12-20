@@ -438,6 +438,15 @@ EASY_LAP=1.12
 
 
 def timing_field(meta):
+    """The laps of the computer drivers of a practice or a qualifying. They drive the session for real, with the
+    car simulation of the player (session_field.py); where that is not possible the timetable below stands in."""
+    if meta['phase'] not in PHASES[:4]:return []
+    driven=D['session_field'].simulate(meta,D['tracks'])
+    if driven is None:return timetable_field(meta)
+    return [dict(id=r['id'],name=r['name'],name_identity=r.get('name_identity'),laps=x['laps'],segments=x['segments'],trace=x['trace'],replay=x['replay'],col=r.get('col')) for r,x in zip(meta['roster'],driven)]
+
+
+def timetable_field(meta):
     """Deterministic independent stints; the official grid uses these exact laps.
 
     The lightweight timetable does not run nineteen extra vehicle simulations.

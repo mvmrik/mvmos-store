@@ -4,6 +4,104 @@ const mod=(a,b)=>((a%b)+b)%b;
 // The team's two cars are 'player' and 'player2' in every classification.
 export const isMine=id=>id==='player'||id==='player2';
 
+// ── replays of incidents ──
+// Something happens on the track while the eyes are somewhere else: a moment later the last seconds are shown again from the car
+// it happened to, then the live picture comes back as it was. The game never stops; the replay only changes what the camera shows.
+export const REPLAY_BEFORE=7, REPLAY_AFTER=2.5;
+const REPLAY_KEY='racelandia-2:replay';
+// 'all': every incident, 'mine': only those with the team's cars, 'off'
+export function replayMode(){try{const v=localStorage.getItem(REPLAY_KEY);return v==='mine'||v==='off'?v:'all';}catch(_){return 'all';}}
+export function nextReplayMode(){const n={all:'mine',mine:'off',off:'all'}[replayMode()];try{localStorage.setItem(REPLAY_KEY,n);}catch(_){}return n;}
+// The button that cycles the setting; `onChange` lets the caller drop the replays that are waiting.
+export function bindReplayButton(button,t,onChange){
+  if(!button)return;
+  const paint=()=>{const m=replayMode();button.textContent='⟲';button.title=t('ap_rp_'+m);button.setAttribute('aria-label',t('ap_rp_'+m));button.classList.toggle('on',m!=='off');button.dataset.mode=m;};
+  button.onclick=()=>{const m=nextReplayMode();paint();onChange?.(m);};
+  paint();
+}
+// A rolling memory of the last seconds: records are kept by time and the two round a moment can be read back.
+export class ReplayBuffer {
+  constructor(keep=16){this.keep=keep;this.items=[];}
+  push(t,d){
+    const a=this.items,last=a[a.length-1];
+    if(last&&t<=last.t+1e-4){if(t<last.t-1)a.length=0;else return;}
+    a.push({t,d});
+    let drop=0;while(drop<a.length-2&&a[drop].t<t-this.keep)drop++;
+    if(drop)a.splice(0,drop);
+  }
+  get start(){return this.items.length?this.items[0].t:0;}
+  get end(){return this.items.length?this.items[this.items.length-1].t:0;}
+  // {a,b,k}: the records before and after the moment and how far between them it lies
+  around(t){
+    const a=this.items,n=a.length;if(!n)return null;
+    if(t<=a[0].t)return {a:a[0].d,b:a[0].d,k:0};
+    if(t>=a[n-1].t)return {a:a[n-1].d,b:a[n-1].d,k:0};
+    let lo=0,hi=n-1;while(hi-lo>1){const m=(lo+hi)>>1;if(a[m].t<=t)lo=m;else hi=m;}
+    return {a:a[lo].d,b:a[hi].d,k:(t-a[lo].t)/Math.max(1e-6,a[hi].t-a[lo].t)};
+  }
+}
+// A car between two records: the place and the wheel move smoothly, the rest is what it was at the first one.
+export function lerpPose(a,b,k){
+  if(!k||a===b)return a;
+  let dp=b.psi-a.psi;while(dp>Math.PI)dp-=2*Math.PI;while(dp<-Math.PI)dp+=2*Math.PI;
+  return {...(k<.5?a:b),x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,psi:a.psi+dp*k,delta:(a.delta||0)+((b.delta||0)-(a.delta||0))*k,v:(a.v||0)+((b.v||0)-(a.v||0))*k};
+}
+// ── the television director ──
+// On the television camera the picture is cut like a broadcast: whatever is most interesting right now is on the screen
+// (an incident, a fight for a place, the start, a pit stop), and when nothing is, the team's cars from different angles.
+// The caller says how interesting each car is; the director decides when to cut, so that a shot is not left too soon and a
+// big moment is not missed. A cut is immediate, the picture changes at once and the camera does not fly across the circuit.
+export class TvDirector {
+  constructor(){this.reset();}
+  reset(){this.key=null;this.shot=null;this.since=-99;this.carSince=-99;this.count=0;this.last=null;}
+  // cands: [{key, score, shots:[names in order of preference]}]; returns {key, shot, cut}
+  update(now,cands){
+    if(!cands.length)return {key:this.key,shot:this.shot,cut:false};
+    const age=now-this.since,cur=cands.find(c=>c.key===this.key);
+    // like an operator: the picture stays where the interest is. A shot that has been on for a long time and shows nothing new
+    // slowly gives way to something else; the plain picture behind the car (score under 25) never gives way by itself, only to something better
+    const onCar=now-this.carSince,rank=c=>c.score-(c.key===this.key&&c.score>=25&&c.score<60?Math.max(0,onCar-20)*1.5:0);
+    let best=cands[0];for(const c of cands)if(rank(c)>rank(best))best=c;
+    let change=false;
+    if(!cur)change=true;
+    else if(best.key!==this.key){
+      const urgent=best.score>=70&&best.score>rank(cur)+25;
+      if(urgent?age>=1.5:age>=5&&rank(best)>rank(cur)+6)change=true;
+    }
+    else if(best.shots.length>1&&age>=(best.score>=40?7+this.count%3:11+this.count%4))change=true;
+    if(!change)return {key:this.key,shot:this.shot,cut:false};
+    const shots=best.shots,fresh=shots.filter(x=>x!==this.shot);
+    const shot=(fresh.length?fresh:shots)[this.count%(fresh.length?fresh:shots).length];
+    if(best.key!==this.key)this.carSince=now;
+    this.key=best.key;this.shot=shot;this.since=now;this.count++;
+    return {key:this.key,shot,cut:true};
+  }
+}
+// Who is on the screen, in the corner, while the television camera is on.
+export function tvTag(view){
+  let box=null,text='';
+  return {
+    set(next){
+      if(!box){box=document.createElement('div');box.className='ap-tvtag';view.appendChild(box);}
+      if(text!==next){text=next;box.textContent=next;}
+    },
+    hide(){box?.remove();box=null;text='';},
+  };
+}
+// The strip at the top of the picture while a replay runs, with a button to go back to the live picture at once.
+export function replayBanner(view,t){
+  let box=null;
+  return {
+    get shown(){return !!box;},
+    show(text,onSkip){
+      if(!box){box=document.createElement('div');box.className='ap-replay';view.appendChild(box);}
+      box.innerHTML=`<span>⟲ ${esc(t('ap_rp_title'))} · ${esc(text)}</span><button type="button">${esc(t('ap_rp_skip'))}</button>`;
+      box.querySelector('button').onclick=onSkip;view.classList.add('replaying');
+    },
+    hide(){box?.remove();box=null;view.classList.remove('replaying');},
+  };
+}
+
 export function ersHudHtml(charge, state, power, lastLap, t) {
   const mode = state || 'idle';
   const kw = Math.round(power || 0);
@@ -536,15 +634,16 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
     <div class="ap-hud-r"><canvas data-race-map width="170" height="120"></canvas>${trackRecordButton(t,time,payload.track_records?.time)}<button class="ap-wxbox" data-race-wx title="${esc(t('ap_wx_tap'))}"></button></div><div class="ap-lights" data-race-lights></div><button class="ap-cam-chip" data-race-camchip hidden></button><div class="ap-radio shut" data-race-radio><button type="button" class="ap-radio-head" data-race-radio-head aria-expanded="false" aria-label="${esc(t('ap_race_radio'))}"><span><span class="ap-radio-ic">🎙️</span><span class="ap-radio-tt"> ${esc(t('ap_race_radio'))}</span></span><i aria-hidden="true">▾</i></button><div class="ap-radio-list" data-race-radio-list aria-live="polite"></div></div><div class="ap-fastest-banner" data-fastest-banner role="status" hidden></div>
     </div><div class="ap-ctl"><div class="ap-cams">${['chase','cockpit','tv','heli','nose','orbit'].map(c=>`<button data-race-cam="${c}">${esc(t('ap_cam_'+c))}</button>`).join('')}</div>
     <div class="ap-race-pit">${ownIds.length>1?`<div class="ap-watch">${ownIds.map(id=>`<button data-race-watch="${id}" title="${esc(t('ap_watch_car'))}">${esc(personName(payload.entries?.[id])||id)}</button>`).join('')}</div>`:''}<button class="ap-boxbtn" data-race-box>${esc(t('ap_box'))}</button>${race.ersLines&&!kart&&sendMode?`<div class="ap-modewrap"><button class="ap-boxbtn ap-modebtn" data-race-mode aria-haspopup="true" aria-expanded="false"></button><div class="ap-modemenu" data-race-modemenu hidden>${['auto','push','save'].map(k=>`<button type="button" data-race-setmode="${k}">${esc(t('ap_mode_'+k))}</button>`).join('')}</div></div>`:''}</div>
-    <div class="ap-speeds"><button data-race-sound>${sound?.enabled===false?'🔇':'🔊'}</button></div></div></div>`;
+    <div class="ap-speeds"><button data-race-replay></button><button data-race-sound>${sound?.enabled===false?'🔇':'🔊'}</button></div></div></div>`;
   const FACT=[.92,1.10,.96,1.02];                       // a left-handed circuit works the right-hand tyres harder
   const asked=new Set();
   // Every set of the weekend can go on, also one taken off earlier in the race; only the set on the car cannot.
   // the calls still standing: one the next command of the same car takes back (a cancel) never happened
   const standing=()=>race.commands.filter((c,i)=>!c.cancel&&!c.retire&&!race.commands.slice(i+1).find(x=>(x.car||'player')===(c.car||'player'))?.cancel);
-  const onCar=()=>standing().filter(c=>(c.car||'player')===watched&&c.set).at(-1)?.set??entryOf().tyre_set.id;
-  const wearOf=x=>ownCar()?.sets?.[x.id]??x.wear.reduce((a,b)=>a+b,0)/4;
-  const free=()=>{const current=onCar();return (entryOf().tyres||[]).filter(x=>x.id!==current&&Math.max(...x.wear)<.98&&wearOf(x)<.98);};
+  const entryFor=id=>payload.entries?.[id]||{tyre_set:payload.tyre_set,tyres:payload.tyres};
+  const onCar=(id=watched)=>standing().filter(c=>(c.car||'player')===id&&c.set).at(-1)?.set??entryFor(id).tyre_set.id;
+  const wearOf=(x,id=watched)=>race.by_id[id]?.sets?.[x.id]??x.wear.reduce((a,b)=>a+b,0)/4;
+  const free=(id=watched)=>{const current=onCar(id);return (entryFor(id).tyres||[]).filter(x=>x.id!==current&&Math.max(...x.wear)<.98&&wearOf(x,id)<.98);};
   const q=s=>host.querySelector(s),view=M.VIEW.createView(M.THREE,q('#ap-race-3d'),track,{low:matchMedia('(pointer:coarse)').matches,venue:payload.venue,site:payload.site,kart,livery:ownCar().e.livery,compound:entryOf().tyre_set?.compound||payload.compound});
   bindTrackRecords(q('.ap-view'), {
     t, time, name: recordTrackName, trackRecords: payload.track_records, dates: recordDates,
@@ -555,16 +654,16 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
   const stintOf={},planOf={};
   // The strategist's plan from here to the flag, worked out again every lap like a navigation: the laps each stint ends
   // with, the stints already driven gone. null: no strategist or nothing to plan from (the set's own estimate is shown).
-  function strategistHtml(own,water){
+  function planFor(own,water,id){
     const err=payload.tyre_err;
     if(err==null||kart||own.dnf||own.finish!==null||!payload.laps)return null;
-    const frac=own.p<0?0:mod(own.p,L)/L,prog=own.laps+frac,id=watched;
+    const frac=own.p<0?0:mod(own.p,L)/L,prog=own.laps+frac;
     let st=stintOf[id];
     if(!st||st.stops!==own.stops)st=stintOf[id]={stops:own.stops,lap:prog,wear:own.wear,fresh:!!st||prog<.5};
     const onSet=prog-st.lap,measured=st.fresh&&onSet>=1?Math.max(0,own.wear-st.wear)/onSet:null;
     // which tyres the track wants a lap from now: the strategist sees the water coming on the track
     const lapSec=prog>.7?Math.max(30,(race.t-race.cfg.lights)/prog):90,ahead=Math.max(water,M.RACE.waterAt(race.cfg,race.t+lapSec));
-    const sets=free(),have=new Set([own.compound,...sets.map(x=>x.compound)]);
+    const sets=free(id),have=new Set([own.compound,...sets.map(x=>x.compound)]);
     const wants=['S','M','H','I','W'].filter(c=>have.has(c)).sort((a,b)=>M.RACE.compoundGrip(b,ahead)-M.RACE.compoundGrip(a,ahead))[0]||own.compound;
     const wet=c=>c==='I'||c==='W',key=[id,own.laps,own.stops,own.compound,wet(wants)?wants:'dry'].join('|');
     let p=planOf[id];
@@ -572,12 +671,17 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
       let res=null,rain=null;
       if(wet(wants))rain=wet(own.compound)?{stay:own.compound}:{box:wants};
       else res=M.FX.liveStrategy({notes:payload.tyre_notes?.[id]||{},err,cliff:payload.tyre_cliff??.72,cur:{compound:own.compound,wear:own.wear,measured,onSet,frac},
-        lapsDone:own.laps,raceLaps:payload.laps,sets:sets.map(x=>({compound:x.compound,wear:wearOf(x)})),used:own.used||[own.compound],prev:p?.sig||null,mustStop:wet(own.compound)});
+        lapsDone:own.laps,raceLaps:payload.laps,sets:sets.map(x=>({compound:x.compound,wear:wearOf(x,id)})),used:own.used||[own.compound],prev:p?.sig||null,mustStop:wet(own.compound)});
       const sig=res?.sig||null,next=res?.stints[0]?.to;
       // a plan that changed course is marked new for one lap: other tyres, or a stop moved by two laps or more
       const changed=!!(p&&p.sig&&sig&&(p.sig!==sig||Math.abs((p.next??0)-(next??0))>=2)&&p.lap!==own.laps);
       p=planOf[id]={key,res,rain,sig:sig||p?.sig||null,next,lap:own.laps,newUntil:changed?own.laps+1:(p?.newUntil??-1)};
     }
+    return p;
+  }
+  function strategistHtml(own,water){
+    const p=planFor(own,water,watched);
+    if(!p)return null;
     // one line under the tyres: an icon for the strategist (named in its title), a changed plan glows for one lap
     const isNew=own.laps<p.newUntil,head=`<span class="ap-rt-icon" title="${esc(t('ap_rt_strategy'))}" aria-label="${esc(t('ap_rt_strategy'))}">📋</span>`;
     const chip=(c,text,cls='',title='')=>`<b class="${cls}"${title?` title="${esc(title)}"`:''}><i class="ap-dot ap-dot-${esc(c)}"></i>${esc(c)}${esc(text)}</b>`;
@@ -725,7 +829,79 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
       finally{pending=false;}
     };
   }
-  host.querySelectorAll('[data-race-cam]').forEach(b=>b.onclick=()=>view.setCamera(b.dataset.raceCam));
+  // ── the car's condition: a click on the tyre block opens a drawing of the car with every part coloured by how worn it is ──
+  let partsDialog=null;
+  const PARTS_ORDER=['frontWing','rearWing','floor','suspension','brakes','engine','gearbox','battery'];
+  const wearLevel=w=>w<.4?'#4fd18b':w<.62?'#f2ce39':w<.72?'#ffab66':'#ff737a';
+  function partsState(c){
+    const cfg=race.cfg,km=Math.max(0,c.p)/1000/(cfg.wear_km||1),rates=cfg.wear_rates||{},out={};
+    for(const k of PARTS_ORDER){
+      if(k==='frontWing'){
+        const before=c.e.front_wing_wear||0,swapped=(c.wing_stops?.length||0)>0;
+        out[k]={wear:Math.min(1,c.wing),before:swapped?0:before,added:swapped?0:Math.max(0,c.wing-before),swapped,wing:true};
+      }else{
+        const before=c.parts?.[k]||0,added=Math.min(1-before,Math.max(0,(rates[k]||0)*km));
+        out[k]={wear:Math.min(1,before+added),before,added,swapped:false};
+      }
+    }
+    return out;
+  }
+  function carSvg(s,tyres){
+    const col=k=>wearLevel(s[k].wear),tt=k=>esc(t('ap_part_'+k)+': '+Math.round((1-s[k].wear)*100)+'%');
+    const wheels=[[8,38],[94,38],[6,140],[94,140]].map(([x,y],i)=>`<rect x="${x}" y="${y}" width="${i<2?18:20}" height="${i<2?36:42}" rx="5" fill="${wearLevel(tyres[i])}" stroke="#0b0f17" stroke-width="2"><title>${esc(['FL','FR','RL','RR'][i]+': '+Math.round((1-tyres[i])*100)+'%')}</title></rect>`).join('');
+    const disc=[[17,56],[103,56],[16,161],[104,161]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="${col('brakes')}" stroke="#0b0f17" stroke-width="1.5"><title>${tt('brakes')}</title></circle>`).join('');
+    const arms=[[26,56,44,64],[94,56,76,64],[26,161,44,150],[94,161,76,150]].map(([a,b,c,d])=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${col('suspension')}" stroke-width="4" stroke-linecap="round"><title>${tt('suspension')}</title></line>`).join('');
+    return `<svg class="ap-carmap" viewBox="0 0 120 220" role="img" aria-label="${esc(t('ap_parts_title'))}">
+      <rect x="30" y="52" width="60" height="118" rx="12" fill="${col('floor')}" opacity=".85"><title>${tt('floor')}</title></rect>
+      ${arms}${wheels}
+      <path d="M52 28 L60 8 L68 28 L72 60 L72 176 L48 176 L48 60 Z" fill="#2b3446" stroke="#0b0f17" stroke-width="2"/>
+      <rect x="14" y="10" width="92" height="14" rx="4" fill="${col('frontWing')}" stroke="#0b0f17" stroke-width="2"><title>${tt('frontWing')}</title></rect>
+      <rect x="50" y="88" width="20" height="26" rx="5" fill="${col('battery')}" stroke="#0b0f17" stroke-width="2"><title>${tt('battery')}</title></rect>
+      <ellipse cx="60" cy="76" rx="7" ry="10" fill="#0b0f17"/>
+      <rect x="47" y="124" width="26" height="34" rx="6" fill="${col('engine')}" stroke="#0b0f17" stroke-width="2"><title>${tt('engine')}</title></rect>
+      <rect x="51" y="160" width="18" height="16" rx="3" fill="${col('gearbox')}" stroke="#0b0f17" stroke-width="2"><title>${tt('gearbox')}</title></rect>
+      <rect x="22" y="192" width="76" height="14" rx="4" fill="${col('rearWing')}" stroke="#0b0f17" stroke-width="2"><title>${tt('rearWing')}</title></rect>
+      ${disc}</svg>`;
+  }
+  function paintParts(){
+    if(!partsDialog)return;
+    const c=ownCar();
+    if(!c||!c.e.mine){closeParts();return;}
+    const s=partsState(c),tyres=FACT.map(f=>Math.min(1,c.wear*f));
+    const rows=PARTS_ORDER.map(k=>{
+      const p=s[k],left=Math.round((1-p.wear)*100),detail=p.swapped?t('ap_parts_new'):t(p.wing?'ap_parts_wing_detail':'ap_parts_detail',{a:Math.round(p.before*100),b:Math.round(p.added*100)});
+      return `<div class="ap-part-row"><div class="ap-part-h"><b>${esc(t('ap_part_'+k))}</b><span style="color:${wearLevel(p.wear)}">${left}%</span></div><i class="ap-part-bar"><u style="width:${left}%;background:${wearLevel(p.wear)}"></u></i><small>${esc(detail)}</small></div>`;
+    }).join('');
+    const html=`<h2>${esc(t('ap_parts_title'))}</h2><p class="ap-pit-car">${esc(personName(c.e))}</p>
+      <div class="ap-parts-body">${carSvg(s,tyres)}<div class="ap-parts-list">${rows}<div class="ap-part-row"><div class="ap-part-h"><b>${esc(t('ap_tyres'))}</b><span>${esc(t('ap_c_'+c.compound))}</span></div>${tyreHudHtml({compound:c.compound,wear:tyres,remaining:true},t)}</div></div></div>
+      <div class="ap-plan-actions"><button class="ap-btn" data-parts-close>${esc(t('ap_close'))}</button></div>`;
+    const inner=partsDialog.firstElementChild;
+    if(inner._html!==html){inner.innerHTML=html;inner._html=html;}
+  }
+  function closeParts(){partsDialog?.remove();partsDialog=null;document.removeEventListener('keydown',partsKey);}
+  function partsKey(e){if(e.key==='Escape')closeParts();}
+  function openParts(){
+    if(partsDialog||kart)return;
+    const ov=document.createElement('div');ov.className='ap-pitpanel ap-partspanel';
+    ov.innerHTML='<div class="ap-pit-in ap-parts-in" role="dialog" aria-modal="true"></div>';
+    ov.onclick=e=>{if(e.target===ov||e.target.closest('[data-parts-close]'))closeParts();};
+    q('.ap-view').appendChild(ov);partsDialog=ov;document.addEventListener('keydown',partsKey);paintParts();
+    ov.querySelector('[data-parts-close]')?.focus();
+  }
+  {const box=q('[data-race-tyres]');
+    if(box&&!kart){box.classList.add('ap-clickable');box.setAttribute('role','button');box.tabIndex=0;box.title=t('ap_parts_open');
+      box.onclick=openParts;box.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openParts();}};}}
+  // Leaving the television picture to do something with a car of the team is not a choice of another camera: the TV button
+  // blinks, and when nothing has been touched for a minute the picture goes back to it. A camera chosen by hand stays.
+  let tvPending=false,lastAct=performance.now();
+  host.addEventListener('pointerdown',()=>{lastAct=performance.now();},true);host.addEventListener('keydown',()=>{lastAct=performance.now();},true);
+  host.querySelectorAll('[data-race-cam]').forEach(b=>b.onclick=()=>{tvPending=false;view.setCamera(b.dataset.raceCam);paintTvBlink();});
+  function paintTvBlink(){host.querySelectorAll('[data-race-cam="tv"]').forEach(b=>b.classList.toggle('ap-blink',tvPending));}
+  function tvReturnStep(){
+    if(!tvPending)return;
+    if(view.camera==='tv'){tvPending=false;paintTvBlink();return;}
+    if(performance.now()-lastAct>=60000&&!pitDialog&&!partsDialog){tvPending=false;view.setCamera('tv');paintTvBlink();}
+  }
   const wheelbase = kart ? 1.54 : 3.60;
   const pose=(c)=>{
     const f=mod(c.p,L)/L*track.N,i=Math.floor(f)%track.N,j=(i+1)%track.N,k=f-Math.floor(f),path=c.pit?track.pit.line:track.line;
@@ -745,16 +921,24 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
   const TYRE_COL={S:'#ff626b',M:'#f2ce39',H:'#f2f4f8',I:'#4fd18b',W:'#5aa9ff'},rowEls=new Map(),orderBox=q('[data-race-order]');
   let intervalMode=false;
   // Clicking one of the team's drivers, in the tower or on the buttons, makes that car the one that is watched and called into the pit.
-  const watchBtns=host.querySelectorAll('[data-race-watch]'),paintWatch=()=>watchBtns.forEach(b=>b.classList.toggle('on',b.dataset.raceWatch===watched));
+  const watchBtns=host.querySelectorAll('[data-race-watch]'),paintWatch=()=>{watchBtns.forEach(b=>{const mine=b.dataset.raceWatch===watched;b.classList.toggle('on',!hudHidden&&mine);b.classList.toggle('back',hudHidden&&mine);});
+    // a phone has only a switch, so while another car is on the screen the two drivers are shown below, as on a big screen
+    if(hudHidden&&ownIds.length>1){
+      if(!duo){duo=document.createElement('div');duo.className='ap-phone-duo';q('.ap-view').appendChild(duo);
+        for(const b of watchBtns){const x=document.createElement('button');x.type='button';x.dataset.duo=b.dataset.raceWatch;x.textContent=b.textContent;x.title=b.title;x.onclick=()=>b.click();duo.appendChild(x);}}
+      duo.querySelectorAll('button').forEach(x=>x.classList.toggle('back',x.dataset.duo===watched));
+    }else if(duo){duo.remove();duo=null;}
+  };
   // The camera can follow any car only to watch it drive; the instruments, the plan and the pit calls stay with the team's watched car.
-  let camId=null;const camChip=q('[data-race-camchip]');
+  let camId=null,tvKey=null,tvWas=false,hudHidden=false,camMarked=null,duo=null;const camChip=q('[data-race-camchip]');
   const setCamera=id=>{
-    camId=id&&!ownIds.includes(id)?id:null;const c=camId?race.by_id[camId]:ownCar();view.setLivery(c.e.livery);
-    camChip.hidden=!camId;if(camId)camChip.textContent=t('ap_cam_following',{name:personName(c.e)||c.e.name||camId});camChip.title=t('ap_cam_back');drawAcc=1;
+    tvKey=null;camId=id&&!ownIds.includes(id)?id:null;const c=camId?race.by_id[camId]:ownCar();paintCar(c);
+    camChip.hidden=!camId||view.camera==='tv';if(camId)camChip.textContent=t('ap_cam_following',{name:personName(c.e)||c.e.name||camId});camChip.title=t('ap_cam_back');drawAcc=1;
   };
   camChip.onclick=()=>setCamera(null);
-  const setWatched=id=>{if(!ownIds.includes(id))return;if(camId)setCamera(null);if(id===watched)return;closePitDialog();watched=id;const c=ownCar();view.setCompound(c.compound);view.setLivery(c.e.livery);lastStops=c.stops;setLapStart=c.laps;drawAcc=1;paintWatch();};
-  watchBtns.forEach(b=>b.onclick=()=>setWatched(b.dataset.raceWatch));paintWatch();
+  const setWatched=id=>{if(!ownIds.includes(id))return;tvKey=null;if(camId)setCamera(null);if(id===watched)return;closePitDialog();watched=id;const c=ownCar();view.setCompound(c.compound);paintCar(c);lastStops=c.stops;setLapStart=c.laps;drawAcc=1;paintWatch();};
+  const backToOwn=id=>{if(view.camera==='tv'){view.setCamera('chase');tvPending=true;lastAct=performance.now();paintTvBlink();}setWatched(id);};
+  watchBtns.forEach(b=>b.onclick=()=>backToOwn(b.dataset.raceWatch));paintWatch();
   // A car with a penalty still to serve has a "!" after its time; a click on it says what each penalty is for.
   const penReasons=c=>{
     const list=[];let served=0;
@@ -781,7 +965,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
   orderBox.addEventListener('click',e=>{
     const pen=e.target.closest('.ap-pen');
     if(pen){e.stopPropagation();const id=pen.closest('.ap-order-row')?.dataset.car;if(penPop?.dataset.car===id)closePenPop();else if(id)openPenPop(pen,id);return;}
-    const id=e.target.closest('.ap-order-row')?.dataset.car;if(!id)return;if(ownIds.includes(id))setWatched(id);else setCamera(camId===id?null:id);});
+    const id=e.target.closest('.ap-order-row')?.dataset.car;if(!id)return;if(ownIds.includes(id))backToOwn(id);else setCamera(camId===id?null:id);});
   const gapBtn=q('[data-race-gapmode]');
   // The wide classification adds each car's last lap after its time; it stays wide until it is folded again.
   const expandBtn=q('[data-race-expand]'),tower=q('.ap-race-tower');
@@ -796,6 +980,38 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
   const paintRadio=()=>{const keep=radioList.scrollTop;radioList.innerHTML=radioMsgs.map(m=>`<div class="ap-radio-msg ${m.tone}${m.fresh?' new':''}"><em>${esc(m.at)}</em><span>${esc(m.text)}</span></div>`).join('');radioList.scrollTop=keep;radioMsgs.forEach(m=>m.fresh=false);};
   radioHead.onclick=()=>radioShow(radioMode==='open'?'shut':'open');
   const raceClock=sec=>{const x=Math.max(0,Math.floor(sec));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0');};
+  // The team's own voice on the radio, for each of the two cars, named: only a reminder, nothing is sent to the pit by it.
+  // A few things that matter: the stop the strategist plans (near and now), rain, a hurt front wing, a penalty to serve,
+  // tyres at their limit and a safety car with a stop coming. Each once, and one car is not told twice within 15 s.
+  const crew={},crewName=id=>personName(payload.entries?.[id])||race.by_id[id]?.e.name||id;
+  const crewSay=(id,key,text,tone,urgent)=>{
+    const m=crew[id];if(m.sent[key]||!urgent&&race.t-m.last<15)return false;
+    m.sent[key]=1;m.last=race.t;
+    radioMsgs.unshift({text:crewName(id)+': '+text,tone,fresh:true,at:raceClock(race.t-race.cfg.lights)});
+    radioMsgs.length=Math.min(radioMsgs.length,RADIO_KEEP);paintRadio();if(radioMode!=='open')radioShow('peek');return true;
+  };
+  let crewScOn=false;
+  function crewStep(water){
+    if(kart||race.t<race.cfg.lights+5)return;
+    const neutral=race.t<race.sc_until&&race.flag!=='red',scStart=neutral&&!crewScOn;crewScOn=neutral;
+    for(const id of ownIds){
+      const c=race.by_id[id];if(!c||c.dnf||c.finish!==null)continue;
+      const m=crew[id]??={sent:{},last:-99},st=c.stops,tyre=x=>t('ap_c_'+x);
+      const p=planFor(c,water,id);
+      const next=p?.res&&!p.res.short&&p.res.stints.length>1?p.res.stints[0].to:null,after=next!=null?p.res.stints[1].compound:null;
+      if(p?.rain?.box)crewSay(id,'rain'+st+p.rain.box,t('ap_crew_rain',{c:tyre(p.rain.box)}),'warn',true);
+      if(next!=null){
+        const left=next-c.laps;
+        if(left<=1)crewSay(id,'now'+st,t('ap_crew_box_now',{c:tyre(after)}),'warn',true);
+        else if(left<=3)crewSay(id,'plan'+st+'|'+next+'|'+after,t('ap_crew_box_plan',{n:next,c:tyre(after)}),'info');
+        if(scStart&&left<=8&&!c.pit)crewSay(id,'sc'+st+'|'+c.laps,t('ap_crew_sc',{c:tyre(after)}),'info',true);
+      }
+      const cliff=payload.tyre_cliff??.72;
+      if(c.wear>=cliff-.06&&(next==null||next-c.laps>1))crewSay(id,'worn'+st,t('ap_crew_worn'),'warn');
+      if(c.wing>=.2)crewSay(id,'wing'+Math.floor(c.wing*5)+'|'+(c.wing_stops?.length||0),t('ap_crew_wing'),'warn');
+      if(c.pen_due>0)crewSay(id,'pen'+c.pen_due,t('ap_crew_pen',{n:c.pen_due}),'warn');
+    }
+  }
   let fastest = kart ? null : race.fastestLap?.();
   let fastestUntil = 0;
   let fastestAnimation;
@@ -814,19 +1030,26 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
     fastest = next;
     if (race.t >= fastestUntil) banner.hidden = true;
   }
+  // the car on the screen wears its own paint: the team's own livery, or the colours of the rival team (as in the field)
+  function paintCar(c){if(c.e.mine||!view.setTeamColor)view.setLivery(c.e.livery);else view.setTeamColor(c.e.col);}
+  // the logo of a team (an emoji) goes before the name of its drivers; the computer's teams are found by name
+  const logoOf=c=>c.e.mine?(payload.my_logo||''):(payload.team_logos?.[c.e.team]||'');
   function renderOrder(order,leader){
     const own=ownCar(),rh=innerWidth<=650?24:27;
     orderBox.style.setProperty('--rh',rh+'px');orderBox.style.height=order.length*rh+'px';
     let stopChars=1;
     order.forEach((c,i)=>{
       let el=rowEls.get(c.e.id);
-      if(!el){el=document.createElement('div');el.className='ap-order-row';el.innerHTML='<b></b><span><span class="ap-rival-name"></span></span><i class="ap-tyrebadge"></i><em class="ap-stopn"></em><strong></strong><button type="button" class="ap-pen" hidden>!</button><small class="ap-lastlap"></small>';rowEls.set(c.e.id,el);orderBox.appendChild(el);}
+      if(!el){el=document.createElement('div');el.className='ap-order-row';el.innerHTML='<b></b><span><span class="ap-rival-name"></span></span><i class="ap-tyrebadge"></i><em class="ap-stopn"></em><strong></strong><button type="button" class="ap-pen" hidden>!</button><small class="ap-lastlap"></small><u class="ap-logo"></u>';rowEls.set(c.e.id,el);orderBox.appendChild(el);}
       el.style.setProperty('--i',i);
       el.classList.toggle('mine',!!c.e.mine);el.classList.toggle('watched',c===own);el.classList.toggle('cam',c.e.id===camId);el.dataset.car=c.e.id;el.dataset.trackStatus=c.dnf?'dnf':c.finish!==null?'finished':c.pit?'pit':'flying';
       const [pos,name,tyre,stops,gap,pen,lastLap]=el.children;
       {const last=race.lasts?.[c.e.id];setText(lastLap,last?time(last.time):'—');lastLap.classList.toggle('ap-lap-invalid',last?.valid===false);}
       setText(pos,String(i+1));
-      setText(name.firstElementChild,personName(c.e)+(c.pit?' 🅿':c.blue_for?' 🔵':''));
+      {const full=personName(c.e),flag=(String(full).match(/^\s*((?:[\u{1F1E6}-\u{1F1FF}]{2}\s*)+)/u)||['',''])[1].trim();
+        setText(name.firstElementChild,(flag?flag+' ':'')+short(full)+(c.pit?' 🅿':c.blue_for?' 🔵':''));
+        const nm=String(full).replace(/[\u{1F1E6}-\u{1F1FF}]/gu,'').trim();if(name.firstElementChild.title!==nm)name.firstElementChild.title=nm;}
+      setText(el.querySelector('.ap-logo'),logoOf(c));
       const due=c.pen_due>0&&!c.dnf&&c.finish===null;
       if(pen.hidden===due){pen.hidden=!due;}
       if(due){const label=t('ap_pen_due',{n:c.pen_due});if(pen.title!==label){pen.title=label;pen.setAttribute('aria-label',label);}}
@@ -846,6 +1069,135 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
     // the stops column is as wide as the longest list of stop laps, the same in every row so the columns stay aligned
     const stopW=stopChars<=1?'':Math.ceil(stopChars*(rh<27?5.6:6.3)+2)+'px';if(orderBox.style.getPropertyValue('--stopw')!==stopW){if(stopW)orderBox.style.setProperty('--stopw',stopW);else orderBox.style.removeProperty('--stopw');}
   }
+  // ── the television camera ──
+  // The director looks at the race a few times a second, how interesting each car is, and cuts to the best one: the start from
+  // above, an incident, a fight for a place, a pit stop of the team; otherwise the team's cars from changing angles.
+  const tvDir=new TvDirector(),tvTagEl=tvTag(q('.ap-view')),tvHot=new Map(),tvPlace=new Map(),tvPassed=new Map();
+  let tvClock=0,tvNext=0,tvCalm=0,tvTour=null;
+  const runningCars=()=>race.cars.filter(c=>!c.dnf&&c.finish===null);
+  function tvCandidates(){
+    const now=race.t,order=race.order().filter(c=>!c.dnf&&c.finish===null),own=ownCar(),out=new Map();
+    // before the lights go out and for the first seconds: the grid from high above
+    if(now<race.cfg.lights+4)return [{key:own.e.id,score:300,shots:['grid']}];
+    const add=(c,score,shots)=>{if(!c||score<=0)return;const old=out.get(c.e.id);if(!old||score>old.score)out.set(c.e.id,{key:c.e.id,score,shots});};
+    const visible=c=>!(c.finish!==null||c.dnf&&now>=(c.clear_at??race.sc_until));
+    // places gained: a car that has just passed another is the story for a few seconds
+    order.forEach((c,i)=>{const before=tvPlace.get(c.e.id);if(before!=null&&i<before)tvPassed.set(c.e.id,now);tvPlace.set(c.e.id,i);});
+    // the car the driver controls is what the picture falls back on; the other car of the team is only a little more interesting than the rest
+    for(const c of race.cars)if(c.e.mine&&visible(c)){const w=c.e.id===watched;add(c,c.pit?30:w?14:7,c.pit?['top']:w?['chase']:['chase','side','front','post']);}
+    // a stop of a car at the front is worth a look
+    order.forEach((c,i)=>{if(c.pit&&i<8&&!c.e.mine)add(c,26-i*1.5,['top']);});
+    if(order[0]){const last=payload.laps&&order[0].laps>=payload.laps-1;add(order[0],last?35:9,['post','heli','chase']);}
+    for(const [id,h] of tvHot){const c=race.by_id[id];if(!c||!visible(c)){tvHot.delete(id);continue;}const s=h.score*(1-(now-h.t)/10);if(s<=0){tvHot.delete(id);continue;}add(c,s,['post','heli','side']);}
+    for(let i=1;i<order.length;i++){
+      const a=order[i-1],b=order[i],gap=a.p-b.p;if(gap>=60||b.v<5||a.pit||b.pit)continue;
+      // a fight is better the closer they are, the faster the one behind closes, and the nearer to the front it is
+      let s=55*(1-gap/60)*(1-i/(order.length*1.7));s+=Math.max(0,Math.min(12,(b.v-a.v)*2))*(gap<30?1:0);
+      if(now-(tvPassed.get(b.e.id)??-99)<8)s+=30;
+      if(a.e.mine||b.e.mine)s*=1.25;
+      add(b,s,['post','side','front','chase']);
+    }
+    if(now<race.sc_until&&order[0])add(order[0],Math.max(out.get(order[0].e.id)?.score||0,20),['post','heli']);
+    // Nothing has happened for a minute: the picture leaves the team's car for a few other places (the closest fights, the leader,
+    // somebody further back), a short while on each, and then comes back. Whatever happens in between takes the usual rules again.
+    if([...out.values()].some(c=>c.score>=25)){tvCalm=now;tvTour=null;}
+    else if(!tvTour&&now-tvCalm>=60)tvTour={left:4,n:0,since:now,key:null,picked:new Set()};
+    if(tvTour&&(!tvTour.key||now-tvTour.since>=9)){
+      if(tvTour.key&&--tvTour.left<=0){tvTour=null;tvCalm=now;}
+      else{
+        const free=order.filter(c=>!c.e.mine&&!c.pit&&!tvTour.picked.has(c.e.id)),gapOf=c=>{const i=order.indexOf(c);return Math.min(i>0?order[i-1].p-c.p:1e9,i<order.length-1?c.p-order[i+1].p:1e9);};
+        let pick=null;
+        if(tvTour.n%4===1)pick=free.find(c=>c===order[0]);
+        else if(tvTour.n%4===3&&free.length)pick=free[Math.floor(free.length*(.55+.4*((tvTour.n*37)%10)/10))%free.length];
+        pick=pick||free.slice().sort((a,b)=>gapOf(a)-gapOf(b))[0]||null;
+        if(pick){tvTour.picked.add(pick.e.id);tvTour.key=pick.e.id;}else{tvTour=null;tvCalm=now;}
+        if(tvTour){tvTour.since=now;tvTour.n++;}
+      }
+    }
+    if(tvTour?.key){
+      const c=race.by_id[tvTour.key];
+      if(c&&visible(c)){const V=[['post','side','front'],['heli','post','side'],['side','front','chase'],['front','post','heli']][tvTour.n%4];add(c,24,V);}
+      else tvTour.since=-99;
+    }
+    return [...out.values()];
+  }
+  function tvStep(dt){
+    tvReturnStep();
+    const on=view.camera==='tv';
+    if(on!==tvWas){tvWas=on;tvDir.reset();tvKey=null;tvCalm=race.t;tvTour=null;if(!on){tvTagEl.hide();const c=camId?race.by_id[camId]:ownCar();paintCar(c);}}
+    if(!on||replay)return;
+    tvClock+=dt;
+    if(tvClock<tvNext&&tvKey)return;
+    tvNext=tvClock+.25;
+    const d=tvDir.update(tvClock,tvCandidates());
+    if(!d.key||!race.by_id[d.key])return;
+    if(d.cut)view.setTv(d.shot);
+    if(d.key!==tvKey){tvKey=d.key;paintCar(race.by_id[tvKey]);tvTagEl.set('📺 '+personName(race.by_id[tvKey].e));}
+  }
+
+  // ── replay of incidents ──
+  // Every picture is remembered for a few seconds. A crash, a spin, a contact or a failure is shown again a moment after it
+  // happened from the car it happened to (a car of the team if one is in it); the race goes on behind the picture.
+  const memory=new ReplayBuffer(REPLAY_BEFORE+REPLAY_AFTER+6),banner=replayBanner(q('.ap-view'),t),incidents=[];
+  let replay=null,replayEnd=-99,replayEvents=race.events.length;
+  const replayDnf=new Set(race.cars.filter(c=>c.dnf).map(c=>c.e.id)),RANK={failure:1,touch:1,spin:2,crash:3};
+  function noteIncident(kind,id,other){
+    const a=race.by_id[id],b=other?race.by_id[other]:null,mine=!!(a?.e.mine||b?.e.mine),mode=replayMode();
+    if(!a||mode==='off'||(mode==='mine'&&!mine)||(kind==='touch'&&!mine))return;
+    // the same moment is one replay, whatever it was reported as
+    const same=incidents.find(x=>Math.abs(x.t-race.t)<3);
+    if(same){if(RANK[kind]>RANK[same.kind]||(mine&&!same.mine)){Object.assign(same,{kind,id,other,mine});}return;}
+    if(replay&&Math.abs(replay.t-race.t)<3)return;
+    // the rivals' incidents do not follow each other without a pause
+    if(!mine&&(replay||race.t-replayEnd<15||incidents.some(x=>!x.mine)))return;
+    incidents.push({t:race.t,kind,id,other,mine});
+  }
+  // How long each car stood in the box, from the stop to the moment it was let go (a penalty served there counts): said on the radio
+  const stopAt=new Map();
+  function scanStops(){
+    for(const c of race.cars){
+      const id=c.e.id,s=stopAt.get(id);
+      if(c.stop_until>0){
+        if(!s)stopAt.set(id,{t:race.t,end:c.stop_until,fix:!!c.request_wing||Object.keys(c.request_service||{}).length>0});else s.end=c.stop_until;
+      }else if(s){
+        stopAt.delete(id);
+        if(c.dnf||!c.serviced)continue;
+        const secs=Math.round((s.end-s.t)*10)/10;if(!(secs>0))continue;
+        radioMsgs.unshift({text:t(s.fix?'ap_ev_pitstop_fix':'ap_ev_pitstop',{a:personName(c.e),n:secs.toFixed(1)}),tone:'info',fresh:true,at:raceClock(race.t-race.cfg.lights)});
+        radioMsgs.length=Math.min(radioMsgs.length,RADIO_KEEP);paintRadio();if(radioMode!=='open')radioShow('peek');
+      }
+    }
+  }
+  function scanIncidents(){
+    const evs=race.events||[];
+    while(replayEvents<evs.length){const e=evs[replayEvents++];if(e.type==='contact'){const h={touch:45,spin:90,crash:110}[e.tier]||45;tvHot.set(e.id,{t:race.t,score:h});tvHot.set(e.other,{t:race.t,score:h});noteIncident(e.tier,e.id,e.other);}}
+    for(const c of race.cars)if(c.dnf&&!replayDnf.has(c.e.id)){replayDnf.add(c.e.id);if(c.dnf==='crash'||c.dnf==='failure'){tvHot.set(c.e.id,{t:race.t,score:100});noteIncident(c.dnf,c.e.id);}}
+  }
+  function replayText(it){
+    const a=race.by_id[it.id],b=it.other?race.by_id[it.other]:null,A=personName(a?.e),B=b?personName(b.e):'';
+    return it.kind==='failure'?t('ap_rp_failure',{a:A}):it.kind==='crash'&&!b?t('ap_rp_crash',{a:A}):it.kind==='crash'?t('ap_ev_contact_crash',{a:A,b:B}):it.kind==='spin'?t('ap_ev_contact_spin',{a:A,b:B}):t('ap_ev_touch',{a:A,b:B});
+  }
+  function startReplay(it,now){
+    const from=Math.max(memory.start,it.t-REPLAY_BEFORE),to=now;
+    if(to-from<2)return;
+    // the camera is on the car of the team that is in it, else on the one that is at fault
+    const cam=race.by_id[it.id]?.e.mine?it.id:it.other&&race.by_id[it.other]?.e.mine?it.other:it.id;
+    replay={id:cam,from,to,rt:from,t:it.t};
+    banner.show(replayText(it),endReplay);
+    paintCar(race.by_id[cam]);view.setCamera(view.camera);if(view.camera==='tv')view.setTv('post');
+  }
+  function endReplay(){
+    if(!replay)return;
+    replay=null;replayEnd=race.t;banner.hide();
+    const c=camId?race.by_id[camId]:ownCar();paintCar(c);view.setCamera(view.camera);tvDir.reset();tvKey=null;
+  }
+  function stepReplay(dt,now){
+    if(replay){replay.rt+=dt;if(replay.rt>=replay.to||race.done)endReplay();return;}
+    while(incidents.length&&race.t-incidents[0].t>40)incidents.shift();
+    if(!incidents.length||paused||pending||race.done||race.t<incidents[0].t+REPLAY_AFTER)return;
+    startReplay(incidents.shift(),now);
+  }
+  bindReplayButton(q('[data-race-replay]'),t,mode=>{if(mode==='off'){incidents.length=0;endReplay();}else if(mode==='mine')for(let i=incidents.length;i--;)if(!incidents[i].mine)incidents.splice(i,1);});
   function draw(dt){
     if(dead)return;
     if(!paused&&!pending&&!pitDialog?.dataset.pauseAtBox&&!race.done)playback.advance(dt*speed);
@@ -855,26 +1207,50 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
       if(teammate)setWatched(teammate);
     }
     const rendered=race.cars.map((_,i)=>playback.sample(i));
+    const poses=rendered.map(pose);
     if(camId){const cc=race.by_id[camId];if(!cc||cc.finish!==null||cc.dnf&&race.t>=(cc.clear_at??race.sc_until))setCamera(null);}
-    const own=ownCar(),oi=ownIndex(),visual=rendered[oi],ci=camId?race.cars.indexOf(race.by_id[camId]):oi,p=pose(rendered[ci]),neutral=race.t<race.sc_until;
-    const speedNow = visual.v;
+    tvStep(dt);
+    const own=ownCar(),oi=ownIndex(),visual=rendered[oi],ci=view.camera==='tv'&&tvKey&&race.by_id[tvKey]?race.cars.indexOf(race.by_id[tvKey]):camId?race.cars.indexOf(race.by_id[camId]):oi,p=poses[ci],neutral=race.t<race.sc_until;
+    // what is on the screen right now is remembered, and what just happened is looked for
+    const shownAt=race.t-(race.done?0:.1*(1-Math.min(1,Math.max(0,playback.acc/.1)))),snap={cars:rendered.map((c,i)=>({...poses[i],v:c.v,hid:c.finish!==null||!!c.dnf&&race.t>=(c.clear_at??race.sc_until),pit:c.pit?(c.stop_until>race.t?2:1):0,cmp:c.compound})),sc:null};
+    memory.push(shownAt,snap);
+    if(!race.done){scanIncidents();scanStops();}
+    stepReplay(dt,shownAt);
+    // the engine, the meters and the sound belong to the car on the screen, the instruments only to the team's own
+    const camCar=race.cars[ci],shownCar=rendered[ci];
+    const foreign=ci!==oi||!!replay&&!ownIds.includes(replay.id);
+    if(foreign!==hudHidden){hudHidden=foreign;q('.ap-view').classList.toggle('ap-foreign',foreign);q('.ap-hud-l').style.display=foreign?'none':'';for(const el of host.querySelectorAll('[data-race-box],.ap-modewrap'))el.style.display=foreign?'none':'';paintWatch();}
+    if(view.camera!==camMarked){camMarked=view.camera;camChip.hidden=!camId||camMarked==='tv';host.querySelectorAll('[data-race-cam]').forEach(b=>b.classList.toggle('on',b.dataset.raceCam===camMarked));}
+    const speedNow = shownCar.v;
     const gear = kart || speedNow < 1 ? 0 : Math.min(8, 1 + Math.floor(speedNow / 11));
     // A kart has one ratio. Its engine note must climb with speed without shift cuts.
     const rpm = kart ? Math.min(12400, 3800 + speedNow * 185)
       : speedNow < 5 ? 3800 + speedNow * 1000 : Math.min(12400, 7000 + (speedNow - (gear - 1) * 11) / 11 * 4000);
-    const active = !own.dnf && own.finish === null && own.stop_until <= race.t;
-    const throttle = active ? Math.max(0, visual.pedal) : 0;
-    const brake = active ? Math.max(0, -visual.pedal) : 0;
-    const camCar=race.cars[ci];
+    const active = !camCar.dnf && camCar.finish === null && camCar.stop_until <= race.t;
+    const throttle = active ? Math.max(0, shownCar.pedal||0) : 0;
+    const brake = active ? Math.max(0, -(shownCar.pedal||0)) : 0;
     Object.assign(view.S,p,{u:rendered[ci].v,v:0,t:race.t,gear,rpm,thr:throttle,brk:brake,
       ax:0,ay:0,pit:camCar.pit?(camCar.stop_until>race.t?2:1):0,lap:own.laps});
     updateDrivingMeters(host,view.S,t);
     engine?.update({rpm,gear,throttle,speed:speedNow,
-      time:race.t,camera:view.camera,playing:!paused&&!pending&&!own.dnf&&own.finish===null&&soundEnabled});
+      time:race.t,camera:view.camera,playing:!paused&&!pending&&!replay&&!camCar.dnf&&camCar.finish===null&&soundEnabled});
     paintSound();
     view.setCompound(race.cars[ci].compound);
-    view.setField(rendered.filter((_,i)=>i!==ci).map(c=>({...pose(c),col:c.e.col,livery:c.e.livery,compound:c.compound,hidden:c.finish!==null||c.dnf&&race.t>=(c.clear_at??race.sc_until)})));
-    if(neutral&&race.flag!=='red'){const lead=race.order().find(c=>!c.dnf&&c.finish===null&&!c.pit);view.setSafetyCar(lead?pose({...rendered[race.cars.indexOf(lead)],p:rendered[race.cars.indexOf(lead)].p+35,lane:0,dnf:null,pit:false}):null);}else view.setSafetyCar(null);
+    view.setField(rendered.flatMap((c,i)=>i===ci?[]:[{...poses[i],col:c.e.col,livery:c.e.livery,compound:c.compound,hidden:c.finish!==null||c.dnf&&race.t>=(c.clear_at??race.sc_until)}]));
+    if(neutral&&race.flag!=='red'){const lead=race.order().find(c=>!c.dnf&&c.finish===null&&!c.pit);snap.sc=lead?pose({...rendered[race.cars.indexOf(lead)],p:rendered[race.cars.indexOf(lead)].p+35,lane:0,dnf:null,pit:false}):null;}
+    view.setSafetyCar(snap.sc);
+    if(replay){
+      // the picture is the remembered one; the instruments and the race behind it are the live ones
+      const w=memory.around(replay.rt);
+      if(w){
+        const cs=w.a.cars.map((a,i)=>lerpPose(a,w.b.cars[i],w.k)),ri=race.cars.indexOf(race.by_id[replay.id]),r=cs[ri],sp=r.v||0;
+        const g=kart||sp<1?0:Math.min(8,1+Math.floor(sp/11));
+        Object.assign(view.S,{x:r.x,y:r.y,psi:r.psi,delta:r.delta,idx:r.idx,u:sp,v:0,t:race.t,gear:g,rpm:kart?Math.min(12400,3800+sp*185):sp<5?3800+sp*1000:Math.min(12400,7000+(sp-(g-1)*11)/11*4000),thr:0,brk:0,ax:0,ay:0,pit:r.pit});
+        view.setCompound(r.cmp);
+        view.setField(cs.flatMap((c,i)=>i===ri?[]:[{...c,col:race.cars[i].e.col,livery:race.cars[i].e.livery,compound:c.cmp,hidden:c.hid}]));
+        view.setSafetyCar(w.a.sc);
+      }
+    }
     const n=race.t<race.cfg.lights?Math.min(5,Math.max(0,Math.floor((race.t-1)/.8)+1)):0;view.lights(n);q('[data-race-lights]').hidden=!n;q('[data-race-lights]').innerHTML=[0,1,2,3,4].map(i=>`<i class="${i<n?'on':''}"></i>`).join('');
     drawAcc+=dt;if(drawAcc>.15){drawAcc=0;const order=race.order(),leader=order.find(c=>!c.dnf),position=order.indexOf(own)+1;
       q('[data-race-lap]').textContent=t('ap_lapn',{n:Math.min(payload.laps,own.laps+1),m:payload.laps});
@@ -895,6 +1271,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
       if(own.stops!==lastStops){lastStops=own.stops;setLapStart=own.laps+Math.max(0,(mod(own.p,L))/L);}
       const onSet=Math.max(0,own.laps+Math.max(0,mod(own.p,L)/L)-setLapStart),rate=onSet>.4?own.wear/onSet:null,err=payload.tyre_err,laps=rate&&rate>0?Math.max(0,(.72-own.wear)/rate):null,left=err==null||laps==null?null:err<.02?Math.floor(laps):Math.max(0,Math.floor(laps*(1-err)))+'–'+Math.max(1,Math.ceil(laps*(1+err)));
       const water=M.RACE.waterAt(race.cfg,race.t),rain=water>.05;
+      if(!race.done)crewStep(water);
       // the strategist's plan for this car from before the start, the current stint marked; without one, the estimate from this set
       const footer=strategistHtml(own,water)??(left==null?'':`<div class="ap-wheel-footer"><span>${esc(t('ap_rt_left',{n:left}))}</span></div>`);
       let ers = '';
@@ -913,6 +1290,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
         ${tyreHudHtml({compound:own.compound,wear:FACT.map(f=>own.wear*f),remaining:true},t)}
         ${footer}`;
       const box=q('[data-race-tyres]');if(box._html!==html){box.innerHTML=html;box._html=html;}
+      paintParts();
       if(race.t-weatherAt>3){weatherAt=race.t;{const hf=(payload.hour||12)+race.t/3600,w=q('[data-race-wx]'),h=weatherShort(M,payload.forecast,hf,t,10,payload.wx_half);if(w._h!==h){w.innerHTML=h;w._h=h;}}view.setConditions(M.SIM.condAt(payload.forecast,(payload.hour||12)+race.t/3600),(payload.hour||12)+race.t/3600);}
       q('[data-race-box]').disabled=race.commands.some(x=>x.t>race.t)||pending||!!own.retire_requested||(own.pit&&own.serviced)||!!own.dnf||own.finish!==null||race.done;
       q('[data-race-box]').textContent=own.pit?t('ap_pit_lane'):own.request?t('ap_box_armed'):t('ap_box');
@@ -947,7 +1325,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
     if(race.done&&!reported){closePitDialog();checkpoint(true);reported=true;onFinish({race_commands:race.commands,laps:race.player_laps,duration:race.t-6,dnf:own.dnf,race_result:race.result()});}
   }
   view.onTick=draw;draw(.01);
-  return {race,pause(){paused=true;engine?.update({playing:false});},resume(){paused=false;engine?.resume();},destroy(){checkpoint(true);dead=true;closePitDialog();window.removeEventListener('pagehide',flushProgress);document.removeEventListener('visibilitychange',flushProgress);engine?.destroy();view.destroy();},showResult(m){
+  return {race,pause(){paused=true;engine?.update({playing:false});},resume(){paused=false;engine?.resume();},destroy(){checkpoint(true);dead=true;closeParts();closePitDialog();window.removeEventListener('pagehide',flushProgress);document.removeEventListener('visibilitychange',flushProgress);engine?.destroy();view.destroy();},showResult(m){
     if(shown)return;try{localStorage.removeItem(checkpointKey);}catch(_){}shown=m;paused=true;engine?.update({playing:false});
     const ov=document.createElement('div');ov.className='ap-sum';
     if(kart){

@@ -143,6 +143,13 @@ const TOW=.035,TOW_RANGE=80,TOW_EASE=.125,BRAKE_ZONE=60;
 // joins it again over the stretch before the pit exit, as it is drawn (sim.js buildPit). A car in the pit lane there is on the
 // track for the others: they follow it or drive round it, and it follows them. A car leaving waits where its lane begins to
 // join the track, not at the end of it, and if two cars still meet there they touch instead of driving through each other.
+// Traffic version 8 (mirrored in race_engine.py): a clearly quicker car behind another pulls out to attack even when it is still
+// some way back: it gets the tow and the battery on the straight and only has to be alongside by the braking zone. Before, it
+// pulled out only when it was a few metres behind, so a quicker car followed for many laps. The overtaking mode of the battery
+// is given to a car within ATTACK_WINDOW seconds of the car ahead at the detection line (it was one second).
+// ...and a chasing car keeps close behind the car ahead (metres per m/s of speed added to 6 m), to stay under a second of it
+// even in the slow corners, as in Formula 1, so the tow and the battery are there when the chance comes.
+const CHASE_REACH=4,ATTACK_WINDOW=1,FOLLOW_BASE=.08,FOLLOW_PATIENCE=.04,FOLLOW_BOT=.12;
 const smooth=(x,a,b)=>{const u=Math.min(1,Math.max(0,(x-a)/(b-a)));return .5-.5*Math.cos(Math.PI*u);};
 const pitRamps=P=>({inEnd:1-(1-P.pitIn)*60/90,outStart:P.pitOut*40/75});
 // how far to the side of the racing line a car in the pit lane is, as drawn; null where the pit lane is beside the track
@@ -154,7 +161,7 @@ function pitSide(c,P,L){
   const lo=P.off?P.off[Math.min(P.off.length-1,Math.trunc(f*P.off.length))]:0,half=P.half||6,side=w*(-(half+6)-lo)+c.lane;
   return side+lo>-(half+1.2)?side:null;
 }
-function trafficPlan(c,states,L,target,base,neutral,launch,personal=false,room=1e9,lim=[-99,99],top=0,v5=false,v6=false){
+function trafficPlan(c,states,L,target,base,neutral,launch,personal=false,room=1e9,lim=[-99,99],top=0,v5=false,v6=false,v8=false){
   const v4=top>0;
   const ch=c.e.character||{},attack=(ch.aggression??50)/100,defence=(ch.defence??50)/100,patience=(ch.patience??50)/100,craft=Math.max(0,Math.min(1,c.e.racecraft??.5));
   const own=c.e.id,peers=states.filter(a=>a.id!==own&&!a.dnf&&a.finish===null&&a.pit===c.pit);
@@ -202,7 +209,7 @@ function trafficPlan(c,states,L,target,base,neutral,launch,personal=false,room=1
       if(!(base>30||crawling)||closing<=(v4?(personal?.6-.3*attack*craft+.15*patience:.3):personal?1.2-.5*attack*craft+.2*patience:.4))return false;
       const needed=(longitudinal(a)+(v4?5:14))*target/closing,error=(hash01(own+'>'+a.id+':'+Math.floor(c.p/L))-.5)*1.2*(1-craft);
       const limit=v4?(room>0?room+BRAKE_ZONE:0):room;
-      return needed*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=(crawling?Math.max(limit,60):limit);
+      return needed*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=(crawling?Math.max(limit,60):limit)*(v8?CHASE_REACH:1);
     };
     const passed=peers.find(a=>a.id===c.pass_id);
     if(passed){
@@ -239,7 +246,7 @@ function trafficPlan(c,states,L,target,base,neutral,launch,personal=false,room=1
   let ahead=null,gap=1e9;
   for(const a of peers){const d=mod(a.p-c.p,L);if(d>1e-6&&d<L-1e-6&&d<gap&&((neutral&&!c.pit)||Math.min(Math.abs(a.lane-c.lane),Math.abs(a.lane-next))<2.2)){ahead=a;gap=d;}}
   if(ahead&&v6){
-    const keep=(neutral&&!c.pit?12:6)+c.v*(personal?.12+.12*patience:.2),room=gap-keep;
+    const keep=(neutral&&!c.pit?12:6)+c.v*(v8?(personal?FOLLOW_BASE+FOLLOW_PATIENCE*patience:FOLLOW_BOT):personal?.12+.12*patience:.2),room=gap-keep;
     const closing=ahead.v+(room-Math.max(0,c.v-ahead.v)*.8)*.7;
     target=Math.min(target,Math.max(0,room>=0?Math.max(closing,ahead.v):ahead.v+room*.3));
   }
@@ -564,7 +571,7 @@ export class Race {
       }
       let lane=0,ahead=null,gap=1e9;
       c.kp=base>0?target/base:1;   // how quick this car is compared with the speed plan of the place it is at
-      if(modern){const plan=trafficPlan(c,onTrack&&!c.pit?onTrack:[...snapshot.values()],L,target,base,neutral,t<this.cfg.lights+5||old<80,(this.cfg.traffic_version||0)>=3&&t>(this.cfg.character_from||0)+.00001,passRoom(P,frac,L),c.pit?[-PIT_LANE,PIT_LANE]:laneLimits(P,frac),v4?this.profileTop:0,v5,v6);c.lane=plan.lane;if(c.merging&&(Math.abs(c.lane)<.3||c.pass_id))c.merging=false;ahead=plan.ahead;gap=plan.gap;target=plan.target;
+      if(modern){const plan=trafficPlan(c,onTrack&&!c.pit?onTrack:[...snapshot.values()],L,target,base,neutral,t<this.cfg.lights+5||old<80,(this.cfg.traffic_version||0)>=3&&t>(this.cfg.character_from||0)+.00001,passRoom(P,frac,L),c.pit?[-PIT_LANE,PIT_LANE]:laneLimits(P,frac),v4?this.profileTop:0,v5,v6,(this.cfg.traffic_version||0)>=8&&t>(this.cfg.chase_from||0)+.00001);c.lane=plan.lane;if(c.merging&&(Math.abs(c.lane)<.3||c.pass_id))c.merging=false;ahead=plan.ahead;gap=plan.gap;target=plan.target;
         // traffic version 7: a car in the pit lane where it runs on the track follows the cars on the track in front of it
         if(v7&&c.pit){const side=pitSide(c,P,L);if(side!=null)for(const a of snapshot.values()){if(a.pit||a.dnf||a.finish!==null)continue;const d=mod(a.p-old,L);if(d>1e-6&&d<gap&&Math.abs(a.lane-side)<2.2){ahead={...a,lane:c.lane};gap=d;target=Math.min(target,Math.max(0,a.v+(d-12)*.7));}}}
       }
@@ -691,7 +698,7 @@ export class Race {
       car.ers_overtake = !!(detection && detection[0] === expected && this.cars.some(other =>
         other !== car && !other.pit && !other.dnf && other.finish === null
         && other.ers_detection && other.ers_detection[0] === expected
-        && detection[1] - other.ers_detection[1] > 0 && detection[1] - other.ers_detection[1] <= 1 + 1e-9));
+        && detection[1] - other.ers_detection[1] > 0 && detection[1] - other.ers_detection[1] <= ((this.cfg.traffic_version || 0) >= 8 && t > (this.cfg.chase_from || 0) + .00001 ? ATTACK_WINDOW : 1) + 1e-9));
     }
     for (const car of ersCrossings) settleErsLap(car, this.cars);
     for(const c of this.cars)if(!c.dnf)markTimes(c,t,L);

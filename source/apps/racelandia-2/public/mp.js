@@ -58,12 +58,14 @@
   let stateRevision = 0;
   let appNode = null, lastFocus = null;
   let setupFrom = 'team', statsCar = null, setupPage = 'cars', editFrom = null, editEntry = false, screen = 'home', gview = 'cars', teamView = 'overview', pview = 'list', curTrack = 'own', setups = {}, compound = 'M';
+  let carDrivers = {};   // a driver lent to a car for the next private practice only: car id -> driver id (nobody is moved)
   let markedCars = null, carSets = {};   // the cars ticked for a practice (null: only the open one) and the warehouse tyre set of each
   let resumeBusy=false,resumeTimer=null,resumeError='',deferredGo=null;
   let garageView = null, garageRevision = 0, divisionPlayback=null, divisionTimer=null, hallTimer=null, hallRefreshing=false;
   const closeGarageView = () => { garageRevision++; if (garageView) { garageView.destroy(); garageView = null; } };
   const send = m => mp.send(m);
-  let mods = null, builder = null, tracksCat = null, builtTracks = {}, view = null, run = null, runGroup = null, track = null, summary = null, pending = null, busy = false;
+  let spectate = null, pendingWatch = null;   // a computer driver of the session that is watched instead of our cars (watchRival)
+  let mods = null, builder = null, tracksCat = null, builtTracks = {}, view = null, run = null, runGroup = null, qualSession = false, track = null, summary = null, pending = null, busy = false;
   let pb = { t: 0, speed: 1, playing: false, sent: false, skip: false, msg: null };
   let radio = null, radioMsgs = [], radioId = 0;
   let trainingStarting = false, lastGains = null, lastPotential = null, over = null, sndOn = true, snd = null, posAcc = 0, hudAcc = 0, myCol = 0, saveTimer = 0;
@@ -675,7 +677,7 @@
         track: track ? trackName(track) : '',
       };
       return `<li data-id="${entry.id}" class="ap-activity-entry${entry.own ? ' ap-activity-own' : unread ? ' ap-activity-new' : ''}">
-        <div><strong>${esc(entry.team || _t('ap_your_team'))}</strong>
+        <div><strong>${esc(entry.team ? teamLogoOf(entry.team) + entry.team : myLogo() + _t('ap_your_team'))}</strong>
         ${unread ? `<span class="ap-activity-unread">${esc(_t('ap_activity_unread'))}</span>` : ''}
         <p>${esc(_t(key, values))}</p></div>
         <time datetime="${new Date(entry.at * 1000).toISOString()}">${esc(careerDate(entry.at))}</time>
@@ -712,7 +714,7 @@
   function careerError(code) {
     const academyErrors = {academy_week:'ap_academy_week', academy_full:'ap_academy_full', academy_age:'ap_academy_age',
       academy_empty:'ap_academy_empty', academy_starts:'ap_kart_wait', transfer_bid:'ap_transfer_bad_bid', championship_circuit:'ap_no_track_hint',
-      transfer_limit:'ap_transfer_limit', transfer_listed:'ap_transfer_listed'};
+      transfer_limit:'ap_transfer_limit', transfer_listed:'ap_transfer_listed', driver_seated:'ap_transfer_seated'};
     if (Object.hasOwn(academyErrors, code)) return _t(academyErrors[code]);
     if (code === 'pilot_minimum') return _t('ap_pilot_minimum');
     return _t(({training_limit:'ap_hall_limit',practice_starts:'ap_practice_wait',stock_quote:'ap_wh_sale_changed',tyre_set:'ap_tyre_set_error',tyre:'ap_tyre_set_error',warehouse_full:'ap_wh_full',designs_full:'ap_wh_full',research_busy:'ap_err_research_busy',queue_full:'ap_err_queue_full',unit:'ap_err_unit',weekend_parts:'ap_weekend_parts',car:'ap_need_car',driver:'ap_need_driver',busy:'ap_active_run_hint',no_archive:'ap_error',
@@ -980,10 +982,23 @@
     });
     if(!tracksCat)fetch(asset('/pub/'+GAME_ID+'/tracks.json')).then(r=>r.ok?r.json():null).then(cat=>{if(cat)tracksCat=cat;if(screen==='team'&&teamView==='overview')paintCircuitMaps(host);}).catch(()=>{});
   }
+  // the logo (an emoji) of a team, put before its name: the player's own, or the computer team's of that name
+  const teamLogoOf = name => (name && G?.team_logos?.[name]) ? G.team_logos[name] + ' ' : '';
+  const myLogo = () => (G?.team?.team_logo || '🦅') + ' ';
+  const LOGO_CHOICES = ['🦅','🐺','🦁','🐯','🦊','🐉','🦈','🐙','🦂','🦋','🐝','🦉','🐍','🐬','🦄','🐗','🔥','⚡','🌊','🌙','🌞','🌋','💎','👑','🏆','🚀','🎯','🪐','⭐','🍀','🔱','⚓','🗿','🥇','🛞','🏴'];
   function teamNameCard() {
-    return `<div class="ap-card"><h2>${esc(_t('ap_team_name'))}</h2><form data-team-name-form><label class="ap-teamname"><span>${esc(_t('ap_team_name'))}</span><input id="ap-team-name" maxlength="28" value="${esc(teamRoster().team_name||'')}" placeholder="${esc(_t('ap_your_team'))}" ${G.career.active_session?'disabled':''}></label><button type="submit" class="ap-btn" ${G.career.active_session?'disabled':''}>${esc(_t('ap_team_save'))}</button><p class="ap-hint" data-team-name-status role="status"></p></form></div>`;
+    return `<div class="ap-card"><h2>${esc(_t('ap_team_name'))}</h2><form data-team-name-form><label class="ap-teamname"><span>${esc(_t('ap_team_name'))}</span><input id="ap-team-name" maxlength="28" value="${esc(teamRoster().team_name||'')}" placeholder="${esc(_t('ap_your_team'))}" ${G.career.active_session?'disabled':''}></label><button type="submit" class="ap-btn" ${G.career.active_session?'disabled':''}>${esc(_t('ap_team_save'))}</button><p class="ap-hint" data-team-name-status role="status"></p></form>
+      <form data-team-logo-form class="ap-logoform"><label class="ap-teamname"><span>${esc(_t('ap_team_logo'))}</span><input id="ap-team-logo" maxlength="8" size="4" value="${esc(teamRoster().team_logo||'🦅')}" autocomplete="off"></label><button type="submit" class="ap-btn">${esc(_t('ap_team_save'))}</button>
+      <div class="ap-logochoices">${LOGO_CHOICES.map(e=>`<button type="button" class="ap-logochoice" data-logo-pick="${e}" aria-label="${e}">${e}</button>`).join('')}</div>
+      <p class="ap-hint">${esc(_t('ap_team_logo_hint'))}</p><p class="ap-hint" data-team-logo-status role="status"></p></form></div>`;
   }
   function bindTeamName(host) {
+    {const lf=host.querySelector('[data-team-logo-form]');
+      if(lf){const input=lf.querySelector('input'),status=lf.querySelector('[data-team-logo-status]');
+        lf.querySelectorAll('[data-logo-pick]').forEach(b=>b.onclick=()=>{input.value=b.dataset.logoPick;});
+        lf.onsubmit=async e=>{e.preventDefault();const button=lf.querySelector('button[type=submit]');button.disabled=true;
+          try{const r=await api('/team/logo',{logo:input.value});if(!r.ok){status.textContent=_t('ap_team_logo_error');return;}const keep=setups;adopt(r.d);setups=keep;paintStatus();input.value=teamRoster().team_logo;status.textContent=_t('ap_team_saved');}
+          catch(_){status.textContent=_t('ap_error');}finally{if(button.isConnected)button.disabled=false;}};}}
     host.querySelector('[data-team-name-form]').onsubmit=async e=>{
       e.preventDefault();const form=e.currentTarget,button=form.querySelector('button'),status=form.querySelector('[data-team-name-status]');button.disabled=true;
       try{const r=await api('/team/name',{name:form.querySelector('input').value});if(!r.ok){status.textContent=careerError(r.d.error);return;}const keep=setups;adopt(r.d);setups=keep;paintStatus();form.querySelector('input').value=teamRoster().team_name;status.textContent=_t('ap_team_saved');}
@@ -1203,7 +1218,7 @@
       ...characterTraits.map(key=>({key, label:'ap_trait_' + key, score:a=>a.character?.[key] ?? -1})),
     ];
     const score = sortOptions.find(option=>option.key === transferSort).score;
-    const teamName = name => name || _t('ap_your_team');
+    const teamName = name => teamLogoOf(name) + (name || _t('ap_your_team'));
     const bidStatus = a => [
       a.mine && _t('ap_transfer_yours'),
       a.closed && _t('ap_transfer_closed'),
@@ -1627,13 +1642,25 @@
       if (sid) taken.add(sid);
     });
   }
+  // the drivers who sit in no car and so can be lent for a practice
+  const reserveDrivers = () => { const team = teamRoster(); return team.pilots.filter(p => !team.cars.some(c => c.pilot_id === p.id)); };
+  function cleanCarDrivers() {
+    const free = new Set(reserveDrivers().map(p => p.id)), seen = new Set(), team = teamRoster();
+    for (const id of Object.keys(carDrivers)) {
+      if (!team.cars.some(c => c.id === id) || !free.has(carDrivers[id]) || seen.has(carDrivers[id])) delete carDrivers[id];
+      else seen.add(carDrivers[id]);
+    }
+  }
   function carsOverviewHtml(live) {
-    const team=teamRoster(),ids=markedIds(),locked=!!G.career.active_session,many=team.cars.length>1,cb=tinfo().bests?.car_bests||{};
+    cleanCarDrivers();
+    const team=teamRoster(),ids=markedIds(),locked=!!G.career.active_session,many=team.cars.length>1,cb=tinfo().bests?.car_bests||{},reserves=reserveDrivers();
     return `<h3>${esc(_t('ap_test_car'))}</h3><div class="ap-teamcars ap-trackcars">${team.cars.map(car=>{
-      const pilot=team.pilots.find(p=>p.id===car.pilot_id),on=ids.includes(car.id),t=live.find(x=>x.id===carSets[car.id]);
+      const titular=team.pilots.find(p=>p.id===car.pilot_id),lent=team.pilots.find(p=>p.id===carDrivers[car.id]),pilot=lent||titular,on=ids.includes(car.id),t=live.find(x=>x.id===carSets[car.id]);
+      const lendable=reserves, usedElsewhere=id=>Object.entries(carDrivers).some(([cid,d])=>d===id&&cid!==car.id);
+      const lendHtml=lendable.length?`<label class="ap-lend"><span>${esc(_t('ap_drv_label'))}</span><select data-lend-car="${esc(car.id)}" ${locked?'disabled':''}><option value="">${esc(personName(titular,_t('ap_no_assigned_driver')))} · ${esc(_t('ap_drv_titular'))}</option>${lendable.map(p=>`<option value="${esc(p.id)}" ${p.id===carDrivers[car.id]?'selected':''} ${usedElsewhere(p.id)?'disabled':''}>${esc(personName(p))} · ${Math.floor(p.energy)}%</option>`).join('')}</select></label>${lent?`<small class="ap-hint">${esc(_t('ap_drv_hint',{name:personName(titular,_t('ap_no_assigned_driver'))}))}</small>`:''}`:'';
       return `<div class="ap-teamcar${on?' on':''}">${many?`<label class="ap-markbox"><input type="checkbox" data-mark-car="${esc(car.id)}" ${on?'checked':''} ${locked?'disabled':''} aria-label="${esc(_t('ap_selected'))}"></label>`:''}<div class="ap-carwrap"><button class="ap-teamcar-body" data-test-car="${esc(car.id)}" ${locked?'disabled':''}><b>${esc(personName(pilot,_t('ap_no_assigned_driver')))}</b><span>${esc(carName(car))} · ${esc(_t('ap_car_level',{n:car.level}))}</span>
         <em class="ap-carcomp">${t?`<i class="ap-dot" style="background:${ICON[t.compound]}"></i>${esc(t.id)} · ${esc(_t('ap_c_'+t.compound))}`:esc(_t('ap_both_need_sets'))}</em>
-        <span class="ap-setupchips">${setupChips(carSetupOf(car.id))}</span>${pilot?'':`<small class="ap-warn">${esc(_t('ap_both_need_driver'))}</small>`}<small>${esc(_t('ap_setup'))} ▸</small></button>
+        <span class="ap-setupchips">${setupChips(carSetupOf(car.id))}</span>${pilot?'':`<small class="ap-warn">${esc(_t('ap_both_need_driver'))}</small>`}<small>${esc(_t('ap_setup'))} ▸</small></button>${lendHtml}
         <div class="ap-carfoot"><span>${esc(_t('ap_fastest_lap'))}<b>${lapStr(cb[car.id])}</b></span><button class="ap-btn ap-sm ap-ghost" data-car-stats="${esc(car.id)}" ${locked?'disabled':''}>${esc(_t('ap_tab_stats'))}</button></div></div></div>`;}).join('')}</div>`;
   }
   // The tyre sets of the open car, on its own setup page.
@@ -1660,7 +1687,8 @@
     const live=G.warehouse.tyres.filter(t=>Math.max(...t.wear)<.98);
     const ids=markedIds(),team=teamRoster();
     ensureCarSets(live,rec);
-    const ready=ids.length>0&&ids.every(id=>team.cars.find(c=>c.id===id)?.pilot_id&&carSets[id]);
+    cleanCarDrivers();
+    const ready=ids.length>0&&ids.every(id=>(team.cars.find(c=>c.id===id)?.pilot_id||carDrivers[id])&&carSets[id]);
     const weekendAway = !!G.division?.league?.team_weekend;   // during a race weekend the drivers have only the official sessions
     const canStart = ready && okMoney && d.has_car && !career.active_session && !G.division?.locked_setup && !weekendAway && !busy;
     const allowance = practiceStarts();
@@ -1699,6 +1727,7 @@
     };
     box.querySelectorAll('[data-test-car]').forEach(b=>b.onclick=()=>{b.disabled=true;openCarPage(b.dataset.testCar,'car').finally(()=>{if(b.isConnected)b.disabled=false;});});
     box.querySelectorAll('[data-car-stats]').forEach(b=>b.onclick=()=>{b.disabled=true;openCarPage(b.dataset.carStats,'stats').finally(()=>{if(b.isConnected)b.disabled=false;});});
+    box.querySelectorAll('[data-lend-car]').forEach(sel=>on(sel,'change',()=>{if(sel.value)carDrivers[sel.dataset.lendCar]=sel.value;else delete carDrivers[sel.dataset.lendCar];paintSession();}));
     box.querySelectorAll('[data-mark-car]').forEach(b=>on(b, 'change',()=>{const id=b.dataset.markCar,now=markedIds();markedCars=now.includes(id)?now.filter(x=>x!==id):[...now,id];paintSession();}));
         const laps=$('#ap-laps',box);
     if(laps){on(laps, 'input',()=>{cfg.laps=+laps.value;$('#ap-laps-v').textContent=cfg.laps;paintSession(true);});on(laps, 'change',()=>{mp.send({type:'ap_cfg',laps:cfg.laps,hour:cfg.hour});paintSession();});}
@@ -2035,7 +2064,7 @@
         <small>${esc(_t('ap_next_session'))}: ${esc(phase)}${last != null ? ' · ' + esc(lapStr(last)) : ''}</small>
         <small>${esc(_t('ap_setup'))} ▸</small></button></div>`;
     }).join('') : '';
-    const teamLabel=(name,mine)=>name||(mine?_t('ap_your_team'):'—');
+    const teamLabel=(name,mine)=>(mine?myLogo():teamLogoOf(name))+(name||(mine?_t('ap_your_team'):'—'));
     const countries = new Map([...s.roster.map(r => [r.id, r.country]), ...(s.slots || []).map(p => [p.key, p.country])]);
     const countryFlag = country => country && /^[A-Z]{2}$/.test(country)
       ? `<span title="${esc(new Intl.DisplayNames([window.mvmOS?.lang || 'en'],{type:'region'}).of(country))}">${String.fromCodePoint(...[...country].map(c=>c.charCodeAt(0)+127397))}</span> ` : '';
@@ -2054,7 +2083,7 @@
       const standings = new Map((currentDivision ? driversOf(currentDivision) : []).map(driver => [driver.id, driver]));
       return s.roster.map(driver => ({ ...driver, points: standings.get(driver.id)?.points ?? 0, wins: standings.get(driver.id)?.wins ?? 0 }))
         .sort((a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name, window.mvmOS?.lang))
-        .map(r => `<tr><td>${countryFlag(r.country)}${esc(r.name)}</td><td>${esc(r.team)}</td><td>${r.points}</td><td>${r.overall}</td>
+        .map(r => `<tr><td>${countryFlag(r.country)}${esc(r.name)}</td><td>${esc(teamLogoOf(r.team)+r.team)}</td><td>${r.points}</td><td>${r.overall}</td>
           <td>${Math.round(r.car)}</td><td>${r.pit != null ? r.pit.toFixed(1) + ' s' : '—'}</td>
           <td>${r.character ? esc(_t('ap_style_' + characterStyle(r.character))) : '—'}</td></tr>`).join('');
     };
@@ -2534,8 +2563,10 @@ ${league.divisions.map(div=>`<div class="ap-card">
     setups[curTrack] = leadSetup;
     queueSetupSave(curTrack, leadSetup);
     if (!await flushSetup()) { busy = false; paintSession(); return; }
+    cleanCarDrivers();
     mp.send({ type: 'ap_run', kind: 'practice', compound: G.warehouse.tyres.find(t => t.id === sets[leadId])?.compound, tyre_set: sets[leadId], setup: leadSetup, track: curTrack,
-      ...(otherId ? { both: true, tyre_set2: sets[otherId], setup2: otherSetup } : {}) });
+      ...(carDrivers[leadId] ? { driver: carDrivers[leadId] } : {}),
+      ...(otherId ? { both: true, tyre_set2: sets[otherId], setup2: otherSetup, ...(carDrivers[otherId] ? { driver2: carDrivers[otherId] } : {}) } : {}) });
   }
 
   async function onGo(msg) {
@@ -2548,7 +2579,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
       go('track');const host=$('#ap-track');render(host, `<div class="ap-load">${esc(_t('ap_preparing'))}</div>`);
       try{
         const M=await loadMods();track=useTrack(msg.track);if(!track)throw new Error('track');
-        divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist')),tyre_notes:kart?{}:Object.fromEntries((G.division?.slots||[]).map(x=>[x.key,x.tyre_notes||{}])),tyre_cliff:CLIFF},t:_t,money,time:lapStr,personName,recordDates,recordTrackName:trackName(msg.track),RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,enabled:sndOn,changed:value=>{sndOn=value;}},
+        divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,my_logo:G.team?.team_logo||'🦅',team_logos:G.team_logos||{},site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist')),tyre_notes:kart?{}:Object.fromEntries((G.division?.slots||[]).map(x=>[x.key,x.tyre_notes||{}])),tyre_cliff:CLIFF},t:_t,money,time:lapStr,personName,recordDates,recordTrackName:trackName(msg.track),RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,enabled:sndOn,changed:value=>{sndOn=value;}},
           confirmRetire:()=>confirmGame(_t('ap_pit_retire_confirm')),
           sendRetire:async command=>(await api('/race/retire',{session:msg.session, ...command})).ok,
           sendMode:command=>new Promise(resolve=>{modeAck=resolve;send({type:'ap_mode',mode:command.mode,at:command.t,car:command.car||'player'});}),
@@ -2597,6 +2628,8 @@ ${league.divisions.map(div=>`<div class="ap-card">
     const bar = host.querySelector('.ap-bar2 i');
     for (const m of mates) m.run = mk(m.msg);
     runGroup = new SIM.RunGroup(mates.map(m => m.run));
+    // in qualifying the two cars never meet on the track, like the rivals; only the selected one is shown
+    runGroup.isolated = qualSession = msg.kind === 'qualifying' || msg.weekend?.phase === 'qualifying';
     const ko = msg.weekend?.knockout && msg.timing_field?.length ? msg.weekend.knockout : null;
     koState = ko ? { ko, field: msg.timing_field, zero: mates[0].run.lightsOut, decided: [], told: 0 } : null;
     if (koState) runGroup.afterStep = () => mods.TIMING.knockoutStep(koState, mates);
@@ -2630,15 +2663,31 @@ ${league.divisions.map(div=>`<div class="ap-card">
     const field = pb.msg?.timing_field;
     return koState && field ? mods.TIMING.knockoutField(field, koState.ko, koState.decided, Math.max(0, pb.t - pb.lightsOut)) : field;
   };
+  // Each part starts from nothing: the records of the part are made by the laps begun in it, not by the part before.
+  function partFrom() {
+    if (!koState) return -Infinity;
+    const p = mods.TIMING.knockoutPart(koState.ko, koState.decided, Math.max(0, pb.t - pb.lightsOut));
+    return p.known ? pb.lightsOut + koState.ko.cuts[p.known - 1] : -Infinity;
+  }
+  const lapInPart = (start, from) => !(start < from - 1e-6);
+  function recordField() {
+    const field = koField(), from = partFrom();
+    return !field || from === -Infinity ? field : field.map(r => ({ ...r, laps: r.laps.filter(l => lapInPart((l.start ?? l.at - l.time) + pb.lightsOut, from)) }));
+  }
+  // between two parts the cars stand in the boxes and the clock waits for the first car to be released
+  const partBreak = () => !!koState && mods.TIMING.partBreak(koState, cars.map(c => ({ key: c.key, run: c.run })));
   // the clock of the session: in a qualifying in parts, the time left in the part that is being driven
   function sessionClock(t) {
     const elapsed = Math.max(0, t - pb.lightsOut);
+    // a car that is not on a timed lap does not wait for the end of the part: it is back in the box
+    const timedLap = end => !!run && !run.done && run.timedLapBefore(pb.lightsOut + end);
     if (koState) {
       const p = mods.TIMING.knockoutPart(koState.ko, koState.decided, elapsed), end = p.until ?? pb.msg.duration, left = Math.max(0, end - elapsed);
-      return 'Q' + p.part + ' · ' + (left > 0 ? _t('ap_time_left', { time: fmtClock(left) }) : _t('ap_finish_current_lap'));
+      if (partBreak()) return 'Q' + p.part + ' · ' + _t('ap_q_break');
+      return 'Q' + p.part + ' · ' + (left > 0 ? _t('ap_time_left', { time: fmtClock(left) }) : timedLap(end) ? _t('ap_finish_current_lap') : _t('ap_q_back_to_box'));
     }
     const remaining = pb.msg.duration == null ? null : Math.max(0, pb.msg.duration - elapsed);
-    return remaining == null ? '' : remaining > 0 ? _t('ap_time_left', { time: fmtClock(remaining) }) : _t('ap_finish_current_lap');
+    return remaining == null ? '' : remaining > 0 ? _t('ap_time_left', { time: fmtClock(remaining) }) : timedLap(pb.msg.duration) ? _t('ap_finish_current_lap') : _t('ap_q_back_to_box');
   }
   // When the replay reaches a cut: the team's cars that are out are said on the radio.
   function knockoutNews() {
@@ -2656,15 +2705,16 @@ ${league.divisions.map(div=>`<div class="ap-card">
 
   // ── the track view ──
   function sessionRecordEntries() {
+    const from = partFrom();
     const entries = cars.map(car => ({
       id: car.key,
       name: personName(car),
-      best: car.run.laps.reduce((best, lap) => lap.valid && !lap.out && !lap.pit && !lap.pen &&
+      best: car.run.laps.reduce((best, lap) => lap.valid && !lap.out && !lap.pit && !lap.pen && lapInPart(lap.t0, from) &&
         lap.t0 + lap.time <= pb.t + 1e-6 ? Math.min(best ?? Infinity, lap.time) : best, null),
       last: (lap => lap && { time: lap.time, valid: lap.valid && !lap.pit && !lap.pen })(car.run.laps.findLast(lap => !lap.out && lap.t0 + lap.time <= pb.t + 1e-6)),
     }));
     const elapsed = pb.t - pb.lightsOut;
-    for (const rival of koField() || []) {
+    for (const rival of recordField() || []) {
       const best = rival.laps.reduce((time, lap) => lap.valid && lap.at <= elapsed + 1e-6
         ? Math.min(time ?? Infinity, lap.time) : time, null);
       const last = rival.laps.filter(lap => lap.at <= elapsed + 1e-6).reduce((x, lap) => !x || lap.at > x.at ? lap : x, null);
@@ -2726,12 +2776,13 @@ ${league.divisions.map(div=>`<div class="ap-card">
           ${cars.length > 1 ? `<div class="ap-watch" id="h-cars">${cars.map((c, i) => `<button data-car="${i}" data-team-car="${esc(c.key)}" title="${esc(_t('ap_watch_car'))}">${esc(personName(c))}</button>`).join('')}</div>` : ''}
           <button class="ap-boxbtn" id="h-box"></button>
           <div class="ap-modewrap"><button class="ap-boxbtn ap-modebtn" id="h-mode" aria-haspopup="true" aria-expanded="false"></button><div class="ap-modemenu" id="h-modemenu" hidden>${['auto', 'push', 'easy', 'charge'].map(k => `<button type="button" data-mode="${k}">${esc(_t('ap_mode_' + k))}</button>`).join('')}</div></div>
-          <div class="ap-speeds" id="h-speeds"><button id="h-snd">${sndOn ? '🔊' : '🔇'}</button></div>
+          <div class="ap-speeds" id="h-speeds"><button id="h-rp"></button><button id="h-snd">${sndOn ? '🔊' : '🔇'}</button></div>
         </div>
       </div>`;
     M.DIVISION.bindTrackRecords(host.querySelector('.ap-view'), {
       t: _t, time: lapStr, name: trackName(pb.msg.track), trackRecords: pb.msg.track_records, entries: sessionRecordEntries, dates: recordDates,
     });
+    spectate = null; pendingWatch = null;
     if (view) { view.destroy(); view = null; }
     view = M.VIEW.createView(M.THREE, $('#ap-3d'), track, { low: matchMedia('(pointer:coarse)').matches, compound: pb.msg.compound, livery: pb.msg.livery, venue: pb.msg.venue, site: siteOf(pb.msg.track) });
     view.setConditions(M.SIM.condAt(pb.msg.forecast, pb.msg.hour_frac ?? pb.msg.hour), pb.msg.hour_frac ?? pb.msg.hour);
@@ -2759,18 +2810,27 @@ ${league.divisions.map(div=>`<div class="ap-card">
       const lapSec = w.lap > 0 ? w.t / w.lap : 95;
       M.DIVISION.openWeatherLaps($('#ap-track .ap-view'), M.DIVISION.weatherLapsHtml(M, pb.msg.forecast, w.hr, lapSec, Math.min(w.laps, w.lap + 1), w.laps, _t, wxH()));
     };
+    rpQueue = []; rpActive = null; rpBanner = null;
+    viewCar = carIdx; tvDir = new M.DIVISION.TvDirector(); tvTagEl = null; tvCar = null; tvWas = false; tvClock = 0; tvNext = 0;
+    M.DIVISION.bindReplayButton($('#h-rp'), _t, mode => { if (mode === 'off') { rpQueue = []; endReplay(); } });
     const paintSound=M.DIVISION.bindSoundButton($('#h-snd'),{engine:()=>snd,enabled:()=>sndOn,t:_t,set:value=>{sndOn=value;if(!value)sndStop();else sndStart();}});
     view.paintSound=paintSound;
     host.querySelectorAll('[data-car]').forEach(b => b.addEventListener('click', () => switchCar(+b.dataset.car)));
-    $('#h-order').addEventListener('click', e => { if (e.target.closest('.ap-order-row.teammate')) switchCar(1 - carIdx); });
+    $('#h-order').addEventListener('click', e => {
+      const row = e.target.closest('.ap-order-row');
+      if (!row) return;
+      if (row.classList.contains('teammate')) switchCar(1 - carIdx);
+      else if (row.classList.contains('mine')) { if (spectate) switchCar(carIdx); }
+      else if (row.classList.contains('watchable')) { if (spectate?.id === row.dataset.teamCar) stopWatching(); else watchRival(row.dataset.teamCar); }
+    });
     markCars();
-    $('#h-box').addEventListener('click', () => { if (run && !run.done && !run.pitState) { run.pitRequest = run.pitRequest === true ? false : true; paintBox(); } });
+    $('#h-box').addEventListener('click', () => { if (!spectate && run && !run.done && !run.pitState) { run.pitRequest = run.pitRequest === true ? false : true; paintBox(); } });
     const modeMenu = $('#h-modemenu'), modeBtn = $('#h-mode');
     const closeModeMenu = () => { modeMenu.hidden = true; modeBtn.setAttribute('aria-expanded', 'false'); };
     modeBtn.addEventListener('click', e => { e.stopPropagation(); const open = modeMenu.hidden; modeMenu.hidden = !open; modeBtn.setAttribute('aria-expanded', String(open)); paintMode(); });
     modeMenu.addEventListener('click', e => {
       const b = e.target.closest('[data-mode]'); if (!b) return;
-      e.stopPropagation(); if (run && !run.done && !run.pitState) run.setMode(b.dataset.mode);
+      e.stopPropagation(); if (!spectate && run && !run.done && !run.pitState) run.setMode(b.dataset.mode);
       closeModeMenu(); paintMode();
     });
     document.addEventListener('click', e => { if (!modeMenu.hidden && !e.target.closest('.ap-modewrap')) closeModeMenu(); });
@@ -2795,7 +2855,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
     if (b.textContent !== text) b.textContent = text;
     b.classList.toggle('pending', pending);
     b.classList.toggle('reverting', pending && !!run.modeAuto);
-    b.disabled = !!run.done || !!run.pitState || !!run.pitRequest;
+    b.disabled = !!spectate || !!run.done || !!run.pitState || !!run.pitRequest;
     if (b.disabled) { const mm = $('#h-modemenu'); if (mm) mm.hidden = true; }
     $('#h-modemenu')?.querySelectorAll('[data-mode]').forEach(o => {
       const k = o.dataset.mode === 'auto' ? null : o.dataset.mode;
@@ -2808,8 +2868,8 @@ ${league.divisions.map(div=>`<div class="ap-card">
     const b = $('#h-box'); if (!b || !run) return;
     const S = view ? view.S : { lap: 0 };
     const can = !run.done && !run.pitState && !pitModal && S.lap < run.pushLaps;
-    b.disabled = !can && !run.pitRequest;
-    b.classList.toggle('armed', run.pitRequest === true);
+    b.disabled = !!spectate || (!can && !run.pitRequest);
+    b.classList.toggle('armed', !spectate && run.pitRequest === true);
     b.textContent = run.pitState ? '🅿 ' + _t('ap_pit_lane') : run.pitRequest === true ? '🅿 ' + _t('ap_box_armed') : '🅿 ' + _t('ap_box');
   }
 
@@ -2853,11 +2913,18 @@ ${league.divisions.map(div=>`<div class="ap-card">
     }
     for (const k in peers) { const p = peers[k]; const [x, y] = mapXY(mapBase, p.x, p.y); g.fillStyle = '#7bb6ff'; g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); }
     // our car stands out: a bigger red dot with a white ring and a halo
-    const [x, y] = mapXY(mapBase, S.x, S.y);
+    let mine = S;
+    if (spectate) {
+      const o = cars[carIdx].run, n = o.frames.length / o.FRAME, a = Math.max(0, Math.min(n - 1, Math.floor(pb.t * 30))) * o.FRAME;
+      mine = n > 1 ? { x: o.frames[a + 1], y: o.frames[a + 2] } : S;
+      // the watched driver is marked on the map
+      const [wx, wy] = mapXY(mapBase, S.x, S.y); g.strokeStyle = '#ffd800'; g.lineWidth = 2; g.beginPath(); g.arc(wx, wy, 7, 0, 7); g.stroke();
+    }
+    const [x, y] = mapXY(mapBase, mine.x, mine.y);
     g.fillStyle = 'rgba(255,77,77,.28)'; g.beginPath(); g.arc(x, y, 9 + 2 * Math.sin(performance.now() / 260), 0, 7); g.fill();
     g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(x, y, 5.2, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
     // the teammate is drawn last so it stays visible when the two cars run side by side
-    if (cars.length > 1) {
+    if (cars.length > 1 && !qualSession) {
       const o = cars[1 - carIdx].run, n = o.frames.length / o.FRAME, a = Math.max(0, Math.min(n - 1, Math.floor(pb.t * 30))) * o.FRAME;
       if (n > 1 && !finished(o)) { const [mx, my] = mapXY(mapBase, o.frames[a + 1], o.frames[a + 2]); g.fillStyle = '#ffd166'; g.beginPath(); g.arc(mx, my, 4.2, 0, 7); g.fill(); g.strokeStyle = 'rgba(8,12,20,.9)'; g.lineWidth = 1.2; g.stroke(); }
     }
@@ -2892,13 +2959,15 @@ ${league.divisions.map(div=>`<div class="ap-card">
 
   // The car that is watched changes; everything that belongs to one car is kept with it.
   function switchCar(i) {
+    endReplay();
+    if (spectate || pendingWatch) { const was = carIdx, on = !!spectate; stopWatching(); if (on && i === was) return; }
     if (!cars.length || i === carIdx || pitModal || !cars[i]) return;
     const c = cars[carIdx];
     c.sec = sec; c.secColors = secColors;
     carIdx = i; const n = cars[i];
     run = n.run; pb.msg = n.msg; sec = n.sec; secColors = n.secColors;
     hud._n = -1; const order = $('#h-order'); if (order) order._timingTick = -1;
-    view.setRun(run.frames); view.setEvents(run.events); view.setCompound(compoundAt(n, pb.t)); view.setLivery(pb.msg.livery);
+    view.setRun(run.frames); view.setEvents(run.events); view.setCompound(compoundAt(n, pb.t)); view.setLivery(pb.msg.livery); viewCar = carIdx;
     view.removeGhost('mate');
     radioClear(true);
     const state = view.sample(pb.t);
@@ -2907,11 +2976,93 @@ ${league.divisions.map(div=>`<div class="ap-card">
     markCars(); paintBox();
     mods.DIVISION.fitHud($('#ap-track .ap-view'), _t);
   }
-  const markCars = () => root.querySelectorAll('[data-car]').forEach(b => b.classList.toggle('on', +b.dataset.car === carIdx));
+  const markCars = () => root.querySelectorAll('[data-car]').forEach(b => b.classList.toggle('on', !spectate && +b.dataset.car === carIdx));
+
+  // ── replay of incidents ──
+  // A spin, a contact, a crash or a failure of one of the team's cars is shown again a moment after it happened, from the car it
+  // happened to, from a few seconds before. The session goes on behind the picture and the live picture comes back as it was.
+  // The cars of the field are only timings in these sessions, so there is nothing to show of them.
+  const REPLAY_INCIDENTS = new Set(['spin', 'contact', 'crash', 'failure']);
+  let rpQueue = [], rpActive = null, rpBanner = null;
+  function noteReplays(previousTime) {
+    if (spectate || pb.skip || pb.sent || !mods?.DIVISION || mods.DIVISION.replayMode() === 'off') return;
+    (cars.length ? cars : [{ run }]).forEach((c, i) => {
+      for (const e of c.run.events) {
+        if (e.t > previousTime && e.t <= pb.t && REPLAY_INCIDENTS.has(e.type) && !rpQueue.some(x => x.car === i && Math.abs(x.t - e.t) < 3)) rpQueue.push({ car: i, t: e.t, type: e.type });
+      }
+    });
+  }
+  function endReplay() {
+    if (!rpActive) return;
+    rpActive = null;
+    rpBanner?.hide();
+    tvDir?.reset(); tvCar = null;
+    view?.setCamera(view.camera);
+  }
+  function stepReplay(dt) {
+    if (rpActive) {
+      rpActive.rt += dt;
+      if (rpActive.rt >= rpActive.to || pb.sent || spectate || pitModal) endReplay();
+      return;
+    }
+    while (rpQueue.length && pb.t - rpQueue[0].t > 40) rpQueue.shift();
+    if (!rpQueue.length || pb.skip || pb.sent || spectate || pitModal || !pb.playing || pb.t < rpQueue[0].t + mods.DIVISION.REPLAY_AFTER) return;
+    const it = rpQueue.shift(), car = cars[it.car] || cars[carIdx] || { run, msg: pb.msg, name: '' };
+    const from = Math.max(0, it.t - mods.DIVISION.REPLAY_BEFORE), to = Math.min(it.t + mods.DIVISION.REPLAY_AFTER, availOf(car.run));
+    if (to - from < 2) return;
+    rpActive = { car: cars[it.car] ? it.car : carIdx, rt: from, to };
+    rpBanner = rpBanner || mods.DIVISION.replayBanner($('#ap-track .ap-view'), _t);
+    rpBanner.show(_t('ap_rp_' + it.type, { a: car.name || '' }), endReplay);
+    view.setCamera(view.camera);
+    if (view.camera === 'tv') view.setTv('post');
+  }
+
+  // ── the television camera ──
+  // The picture is cut between the team's cars like a broadcast: the one with something happening (a spin, a crash, a stop in
+  // the pit lane) is shown, and otherwise they take turns from changing angles. A cut is at once; the director is in division.js.
+  const TV_HEAT = { crash: 110, spin: 90, failure: 80, contact: 70, slide: 30, offtrack: 25 };
+  let viewCar = 0, tvDir = null, tvTagEl = null, tvCar = null, tvWas = false, tvClock = 0, tvNext = 0;
+  // the car the picture is on may not be the watched one: its run is put in the view
+  function syncViewCar() {
+    const want = rpActive ? rpActive.car : tvCar != null && !pitModal ? tvCar : carIdx;
+    if (spectate || pendingWatch || !cars[want] || want === viewCar) return;
+    const c = cars[want]; viewCar = want;
+    view.setRun(c.run.frames); view.setEvents(c.run.events); view.setCompound(compoundAt(c, pb.t)); view.setLivery(c.msg.livery);
+  }
+  function tvCandidates() {
+    const list = cars.length ? cars : [{ run, msg: pb.msg, name: '' }], pitAt = Math.max(0, (mods.SIM.FRAME_FIELDS || []).indexOf('pit'));
+    const out = [];
+    list.forEach((c, i) => {
+      const r = c.run; if (finished(r) && list.some(x => !finished(x.run))) return;
+      let score = 10;
+      for (const e of r.events) { const age = pb.t - e.t; if (age >= 0 && age <= 8 && TV_HEAT[e.type]) score = Math.max(score, TV_HEAT[e.type] * (1 - age / 10)); }
+      const n = r.frames.length / r.FRAME, a = Math.max(0, Math.min(n - 1, Math.floor(pb.t * 30))) * r.FRAME;
+      const pit = n > 1 && (r.frames[a + pitAt] === 2 || r.frames[a + pitAt] === 3);
+      if (pit) score = Math.max(score, 25);
+      out.push({ key: i, score, shots: score >= 25 ? ['post', 'heli', 'side'] : ['chase', 'front', 'side', 'heli', 'post', 'nose'] });
+    });
+    return out;
+  }
+  function tvStep(dt) {
+    const on = !!view && view.camera === 'tv' && !spectate;
+    if (on !== tvWas) { tvWas = on; tvDir?.reset(); tvCar = null; if (!on) tvTagEl?.hide(); }
+    if (!on || rpActive || pitModal || !tvDir) return;
+    tvClock += dt;
+    if (tvClock < tvNext && tvCar != null) return;
+    tvNext = tvClock + .25;
+    const d = tvDir.update(tvClock, tvCandidates());
+    if (d.key == null) return;
+    if (d.cut) view.setTv(d.shot);
+    if (d.key !== tvCar) {
+      tvCar = d.key;
+      tvTagEl = tvTagEl || mods.DIVISION.tvTag($('#ap-track .ap-view'));
+      tvTagEl.set('📺 ' + (cars[tvCar]?.name || ''));
+    }
+  }
 
   const PRACTICE_INCIDENTS = new Set(['offtrack', 'slide', 'spin', 'contact', 'crash']);
   function followPracticeIncident(previousTime) {
-    if (cars.length !== 2 || pb.msg.kind !== 'practice' || pb.sent) return false;
+    if (spectate || cars.length !== 2 || pb.msg.kind !== 'practice' || pb.sent) return false;
     if (!pb.incident) {
       const car = 1 - carIdx;
       const event = cars[car].run.events.find(e =>
@@ -2927,6 +3078,68 @@ ${league.divisions.map(div=>`<div class="ap-card">
     if (pb.skip) { pb.skip = false; markSpeed(); }
     switchCar(car);
     return true;
+  }
+
+  // ── watching a computer driver ──
+  // The computer drivers of a session drove it with the same simulation as ours (session_field.mjs). The one that is
+  // picked is driven again here from what it decided, and is shown as the watched car; our own cars are not touched.
+  function paintSpectate() {
+    const host = $('#ap-track .ap-view'); if (!host) return;
+    host.classList.toggle('spectating', !!spectate);
+    let box = host.querySelector('#h-spectate');
+    if (!spectate && !pendingWatch) { box?.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.id = 'h-spectate'; box.className = 'ap-spectate'; host.appendChild(box); box.addEventListener('click', e => { if (e.target.closest('button')) stopWatching(); }); }
+    const rival = pb?.msg?.timing_field?.find(r => r.id === (pendingWatch || spectate).id);
+    const html = `<span>${pendingWatch ? esc(_t('ap_watch_loading')) : '👁 ' + esc(_t('ap_watching', { name: personName(rival || {}) }))}</span><button type="button">${esc(_t('ap_watch_stop'))}</button>`;
+    if (box._html !== html) { box.innerHTML = html; box._html = html; }
+  }
+  async function watchRival(id) {
+    endReplay();
+    if (!pb || pitModal || !mods?.SIM || !view || pendingWatch || spectate?.id === id) return;
+    const rival = pb.msg.timing_field?.find(r => r.id === id && r.replay);
+    if (!rival) return;
+    const rp = rival.replay, token = {};
+    pendingWatch = { id, token };
+    paintSpectate();
+    const spec = new mods.SIM.Run({ track, setup: rp.setup, skills: rp.skills, forecast: pb.msg.forecast, startHour: pb.msg.hour_frac ?? pb.msg.hour, laps: 80, compound: rp.compound, seed: rp.seed,
+      mods: rp.mods, character: rp.character || undefined, energy: 100, energyCost: 0, race: false, lockedSetup: pb.msg.weekend?.phase === 'qualifying', duration: pb.msg.duration, parts: {}, lazy: true, ersVersion: pb.msg.ers_version || 3 });
+    spec.launchAt += rp.launchAt;
+    spec.restoreBegin(rp.inputs);
+    // catch up with the replay: the driver is simulated from the lights to where the session is now
+    while (spec._rs && spec.t < pb.t - pb.lightsOut + spec.lightsOut + 3) {
+      spec.restoreStep(14);
+      await new Promise(r => setTimeout(r, 0));
+      if (pendingWatch?.token !== token || !view) return;      // the view was left, or the picking was cancelled
+    }
+    if (pendingWatch?.token !== token || !view) return;
+    pendingWatch = null;
+    // our own car's sector state is kept while another driver is on the screen
+    if (!spectate) { cars[carIdx].sec = sec; cars[carIdx].secColors = secColors; }
+    const car = { run: spec, msg: { ...pb.msg, compound: rp.compound }, key: 'rival:' + id };
+    spectate = { id, run: spec, car, shift: pb.lightsOut - spec.lightsOut };
+    run = spec; sec = { personal: [null, null, null], record: [null, null, null], run: [null, null, null], shown: 0 }; secColors = {};
+    hud._n = -1; const order = $('#h-order'); if (order) order._timingTick = -1;
+    view.setRun(spec.frames); view.setEvents(spec.events); view.setCompound(compoundAt(car, pb.t)); view.setTeamColor(rival.col ?? 1);
+    view.removeGhost('mate');
+    paintSpectate(); markCars(); paintBox();
+    const state = view.sample(pb.t - spectate.shift);
+    hud(state); drawMap(state);
+  }
+  function stopWatching() {
+    if (pendingWatch) { pendingWatch = null; if (!spectate) { paintSpectate(); return; } }
+    if (!spectate) return;
+    spectate = null;
+    view?.removeGhost('own');
+    paintSpectate();
+    if (!cars.length || !view) return;
+    const n = cars[carIdx];
+    run = n.run; sec = n.sec; secColors = n.secColors;
+    hud._n = -1; const order = $('#h-order'); if (order) order._timingTick = -1;
+    view.setRun(run.frames); view.setEvents(run.events); view.setCompound(compoundAt(n, pb.t)); view.setLivery(n.msg.livery); viewCar = carIdx;
+    radioClear(true);
+    const state = view.sample(pb.t);
+    hud(state); drawMap(state);
+    markCars(); paintBox();
   }
 
   // ── playback ──
@@ -2960,7 +3173,8 @@ ${league.divisions.map(div=>`<div class="ap-card">
     else if (pb.playing) pb.t = Math.min(pb.t + dt * (pb.skip ? 60 : pitModal ? 1 : pb.speed), avail);
     if (pitModal && run.waiting === 'service') {
       // the car stands at its box and the session clock keeps running at real speed, for the other car too
-      for (let k = 0, n = Math.min(480, Math.ceil(dt * 240)); k < n; k++) {
+      // (between two parts of the qualifying it does not run: the next part starts when a car is released)
+      for (let k = 0, n = Math.min(480, Math.ceil(dt * 240)); k < n && !partBreak(); k++) {
         for (const r of runs) if (r.waiting === 'decide') r.resolve();
         runGroup ? runGroup.step() : runs.filter(r => !r.done).forEach(r => r.step());
       }
@@ -2971,20 +3185,36 @@ ${league.divisions.map(div=>`<div class="ap-card">
     // out of the qualifying while standing at the box: the car's session is over, the box closes
     if (pitModal && run.knocked) { $('#ap-pitpanel')?.remove(); pitModal = false; pb.playing = true; paintBox(); }
     if (pb.skip && runs.every(r => r.done)) { pb.t = Math.max(...runs.map(availOf)); pb.skip = false; markSpeed(); }
+    // a watched driver is simulated a little ahead of the replay, in the time left between two frames
+    if (spectate?.run) {
+      if (spectate.run._rs) spectate.run.restoreStep(5);
+      if (spectate.run._rs) pb.t = Math.min(pb.t, availOf(spectate.run) + spectate.shift - 0.05);
+    }
     const followingIncident = followPracticeIncident(previousTime);
+    noteReplays(previousTime);
     // the car that stands at its box is shown, and the player may work on it
     const served = !followingIncident && runs.find(r => r.waiting === 'service' && pb.t >= availOf(r) - 0.05);
     if (served && !pitModal) { if (served !== run) switchCar(runs.indexOf(served)); }
-    const S = view.sample(pb.t);
+    stepReplay(dt);
+    tvStep(dt);
+    syncViewCar();
+    const S = view.sample(rpActive ? rpActive.rt : spectate ? pb.t - spectate.shift : pb.t);
+    if (spectate && spectate.run.done && !spectate.run._rs && S.t >= availOf(spectate.run) - 0.05) { stopWatching(); return; }
     if (served && !pitModal && served === run) openPit();
     if (runs.every(r => r.done) && pb.t >= avail - 1e-6 && !pb.sent) finishRun();
     // the watched car has finished and left the track: follow the one that is still running
-    if (cars.length > 1 && finished(run) && !finished(cars[1 - carIdx].run) && !mods.TIMING.heldLap(run.laps, pb.t)) switchCar(1 - carIdx);
+    if (!spectate && cars.length > 1 && finished(run) && !finished(cars[1 - carIdx].run) && !mods.TIMING.heldLap(run.laps, pb.t)) switchCar(1 - carIdx);
     // the other car is a ghost on the circuit
-    if (cars.length > 1) {
-      const o = cars[1 - carIdx], r = o.run, n = r.frames.length / r.FRAME, a = Math.max(0, Math.min(n - 1, Math.floor(pb.t * 30))) * r.FRAME;
+    if (qualSession) view.removeGhost('mate');
+    else if (cars.length > 1) {
+      const o = cars[1 - viewCar], r = o.run, n = r.frames.length / r.FRAME, a = Math.max(0, Math.min(n - 1, Math.floor((rpActive ? rpActive.rt : pb.t) * 30))) * r.FRAME;
       if (finished(r)) view.removeGhost('mate');
       else if (n > 1) view.ghost('mate', { x: r.frames[a + 1], y: r.frames[a + 2], psi: r.frames[a + 3], delta: r.frames[a + 7], col: 0, livery: o.msg.livery, name: o.name });
+    }
+    if (spectate) {
+      const o = cars[carIdx].run, n = o.frames.length / o.FRAME, a = Math.max(0, Math.min(n - 1, Math.floor(pb.t * 30))) * o.FRAME;
+      if (finished(o) || n < 2) view.removeGhost('own');
+      else view.ghost('own', { x: o.frames[a + 1], y: o.frames[a + 2], psi: o.frames[a + 3], delta: o.frames[a + 7], col: 0, livery: cars[carIdx].msg.livery, name: cars[carIdx].name });
     }
     // start lights
     const lo = pb.lightsOut, lights = $('#h-lights');
@@ -2997,11 +3227,11 @@ ${league.divisions.map(div=>`<div class="ap-card">
     hudAcc += dt;
     if (hudAcc > 0.05) { hudAcc = 0; hud(S); paintBox(); if (++fitN % 6 === 0) mods.DIVISION.fitHud($('#ap-track .ap-view'), _t); }
     posAcc += dt;
-    if (posAcc > 0.125 && pb.playing && !pb.sent) { posAcc = 0; send({type:'ap_pos', x: S.x, y: S.y, psi: S.psi, delta: S.delta, v: Math.hypot(S.u, S.v), lap: S.lap, col: myCol, best: mods.TIMING.qualifyingTiming(run,S.t,S.lap,timingBase()).bestLap }); }
+    if (posAcc > 0.125 && pb.playing && !pb.sent && !spectate && !rpActive) { posAcc = 0; send({type:'ap_pos', x: S.x, y: S.y, psi: S.psi, delta: S.delta, v: Math.hypot(S.u, S.v), lap: S.lap, col: myCol, best: mods.TIMING.qualifyingTiming(run,S.t,S.lap,timingBase()).bestLap }); }
     mods.DIVISION.updateDrivingMeters($('#ap-track'),S,_t);
     sndUpdate(S);view.paintSound?.();
     drawMap(S);
-    radioTick(S);
+    if (!spectate && !rpActive && viewCar === carIdx) radioTick(S);
     knockoutNews();
     const nm = $('#h-names');
     if (nm) nm.innerHTML = view.ghostList().map(g => { const p = view.project(g.x, g.y); return p.ok ? `<div class="ap-tag" style="left:${p.x}px;top:${p.y}px">${esc(personName(g))}</div>` : ''; }).join('');
@@ -3098,18 +3328,18 @@ ${league.divisions.map(div=>`<div class="ap-card">
     if (cars.length < 2) return { mine, mate: null };
     const o = cars[1 - carIdx], oLap = lapAtT(o.run, t);
     // Without a field (a private practice) the two cars are still judged together: one purple per sector between them.
-    const oBase = soloSession(pb.msg) ? {} : { ...o.sec, field: koField(), offset: pb.lightsOut, own: null };
+    const oBase = soloSession(pb.msg) ? {} : { ...o.sec, field: recordField(), offset: pb.lightsOut, own: null, from: partFrom() };
     const mate = mods.TIMING.qualifyingTiming(o.run, t, oLap, oBase);
     return { mine: mods.TIMING.qualifyingTiming(run, t, lp, { ...base, mates: [mate.marks] }), mate: mods.TIMING.qualifyingTiming(o.run, t, oLap, { ...oBase, mates: [mine.marks] }) };
   }
-  function timingBase() { return soloSession(pb.msg) ? {} : { ...sec, field: koField(), offset: pb.lightsOut, own: ownSectors() }; }
+  function timingBase() { return soloSession(pb.msg) ? {} : { ...sec, field: recordField(), offset: pb.lightsOut, own: ownSectors(), from: partFrom() }; }
   const splitTime = (time, sector) => time == null ? '—' : sector === 2 || time >= 60 ? lapStr(time) : time.toFixed(3);
 
   function hud(S) {
     const v = Math.hypot(S.u, S.v) * 3.6;
     $('#h-speed').textContent = Math.round(v);
     $('#h-gear').textContent = S.gear < 0 ? 'R' : v < 3 ? 'N' : S.gear;
-    const compound = compoundAt(cars[carIdx], S.t);
+    const compound = compoundAt(spectate ? spectate.car : cars[carIdx], S.t);
     view.setCompound(compound);
     const fr = S.fr || 0, F = run.frames, tC = mods.SIM.COMPOUNDS[compound].Topt;
     const temps = [F[fr + 12], F[fr + 13], F[fr + 14], F[fr + 15]];
@@ -3169,14 +3399,14 @@ ${league.divisions.map(div=>`<div class="ap-card">
     const showLapSplits = practice || pb.msg.kind === 'qualifying' || pb.msg.weekend?.phase === 'qualifying';
     // With a field (qualifying, league practice) the gaps are to the best lap of the session; alone, to the car's own best.
     const sessionBest = !solo && showLapSplits ? mods.TIMING.sessionBestLap(
-      koField(), S.t, pb.lightsOut, timing.bestLapData, mateTiming?.bestLapData
+      recordField(), S.t, pb.lightsOut, timing.bestLapData, mateTiming?.bestLapData
     ) : null;
     Object.assign(secColors,timing.colors);
     if ((lp >= 1 || race && lp >= 0) && timing.invalid && ownStatus !== 'charge') $('#h-lap').textContent += ' · ' + _t('ap_lap_deleted');
     const deltaText = d => d == null ? '—' : (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d).toFixed(3);
     const cumStr = x => x == null ? '—' : x >= 60 ? lapStr(x) : x.toFixed(3);
     const splitsOf = (cells, result) => mods.TIMING.lapSplits(
-      cells, solo ? result.bestLapData : sessionBest, result.completed.find(l => l.n === cells[2]?.lap)?.time
+      cells, mods.TIMING.bestSectorReference(cells, result.overallBests, sessionBest?.time ?? result.bestLap), result.completed.find(l => l.n === cells[2]?.lap)?.time
     );
     const buildSecs = (cells, live, result = timing) => {
       if (showLapSplits) return splitsOf(cells, result).map((split, i) => {
@@ -3209,7 +3439,13 @@ ${league.divisions.map(div=>`<div class="ap-card">
       const lastL = timing.completed.findLast(l => !l.out);
       last.textContent = lastL ? _t('ap_last')+' '+lapStr(lastL.time)+(!lastL.valid || lastL.pit || lastL.pen ? ' ✖' : '')+(lastL.pen ? ' +'+lastL.pen+'s' : '')+(!practice && timing.bestLap != null ? ' · '+_t('ap_best')+' '+lapStr(timing.bestLap) : '') : '';
     }
-    paintOrder(timing.bestLap,timing,S,sessionBest);
+    if (spectate) {
+      // the classification stays the one of our own car, whoever is watched
+      const own = cars[carIdx], ownLap = lapAtT(own.run, pb.t);
+      const ownBase = solo ? {} : { ...own.sec, field: recordField(), offset: pb.lightsOut, own: ownSectors(), from: partFrom() };
+      const ownTiming = mods.TIMING.qualifyingTiming(own.run, pb.t, ownLap, ownBase);
+      paintOrder(ownTiming.bestLap, ownTiming, { ...S, t: pb.t, lap: ownLap }, !solo && showLapSplits ? mods.TIMING.sessionBestLap(recordField(), pb.t, pb.lightsOut, ownTiming.bestLapData, mateTiming?.bestLapData) : null);
+    } else paintOrder(timing.bestLap,timing,S,sessionBest);
     const latest=timing.latest, bn=$('#h-banner');
     if (latest && latest.valid && S.t-latest.t < 3) {
       const split = showLapSplits ? splitsOf(timing.cells, timing)[latest.sec] : null;
@@ -3271,8 +3507,8 @@ ${league.divisions.map(div=>`<div class="ap-card">
       caption.hidden=false;const ownText=_t('ap_position',{n:own.position,m:rows.length})+' · '+delta(own.gap);if(caption.textContent!==ownText)caption.textContent=ownText;
       const head=host.closest('.ap-tower').querySelector('.ap-tower-head span'),heading=_t('ap_best')+' / '+_t('ap_gap');if(head.textContent!==heading)head.textContent=heading;
       const ownRow=rows.find(r=>r.mine);
-      const pit=run.pits.findLast(p=>p.t<=pb.t);
-      Object.assign(ownRow,{compound:pit?.compound||cars[carIdx]?.msg.compound||pb.msg.compound,status:ownRow.knocked?'knocked':trackStatusAt(run,pb.t),cells});
+      const ownRun=cars[carIdx]?.run||run,pit=ownRun.pits.findLast(p=>p.t<=pb.t);
+      Object.assign(ownRow,{compound:pit?.compound||cars[carIdx]?.msg.compound||pb.msg.compound,status:ownRow.knocked?'knocked':trackStatusAt(ownRun,pb.t),cells});
       const tyre=r=>`<i class="ap-tyre-badge tyre-${esc(r.compound||'M')}" title="${esc(_t('ap_c_'+(r.compound||'M')))}">${esc(r.compound||'M')}</i>`;
       const status=r=>_t('ap_status_'+(r.status||'pit'));
       const code=r=>r.status==='knocked'?'✕':r.status==='pit'?'P':r.status==='out'?'↗':r.status==='in'?'↘':'●';
@@ -3292,7 +3528,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
           if(i<el._i){el.classList.add('gain');clearTimeout(el._gain);el._gain=setTimeout(()=>el.classList.remove('gain'),Math.min(1.8,.45+.12*d)*1000+500);}
           el._i=i;el.style.setProperty('--i',i);
         }
-        el.dataset.teamCar=r.pid;el.dataset.trackStatus=r.status||'pit';el.classList.toggle('mine',!!r.mine);el.classList.toggle('teammate',!!r.teammate);
+        el.dataset.teamCar=r.pid;el.dataset.trackStatus=r.status||'pit';el.classList.toggle('mine',!!r.mine);el.classList.toggle('teammate',!!r.teammate);el.classList.toggle('watched',spectate?.id===r.pid);el.classList.toggle('watchable',!r.mine&&!r.teammate&&!!pb.msg.timing_field?.find(x=>x.id===r.pid&&x.replay));
         const html=rowHtml(r);if(el._html!==html){el.innerHTML=html;el._html=html;}
         const title=r.name+' · '+status(r);if(el.title!==title)el.title=title;
       });
@@ -3320,7 +3556,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
         const cumStr=x=>x==null?'—':x>=60?lapStr(x):x.toFixed(3),deltaText=d=>d==null?'—':(d>0?'+':d<0?'−':'±')+Math.abs(d).toFixed(3);
         const body=r=>{
           const cum=r.cells.reduce((sum,c)=>sum+(c?.time ?? 0),0);
-          const splits=mods.TIMING.lapSplits(r.cells,soloSession(pb.msg) ? r.bestLapData : sessionBest,r.lapTime).map((s,i)=>({
+          const splits=mods.TIMING.lapSplits(r.cells,mods.TIMING.bestSectorReference(r.cells,timing.overallBests,sessionBest?.time ?? timing.bestLap),r.lapTime).map((s,i)=>({
             color:s.color,time:splitTime(s.actual,i),ref:splitTime(s.best,i),
             gap:r.cells[i] ? (r.cells[i].valid ? deltaText(s.delta) : '✖') : ''
           }));
@@ -3337,7 +3573,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
           const timerHeader=`<div class="ap-ph-who" title="${name}">${r.position??''} ${shortName}</div><div class="ap-laptime">${r.cells?.[0]?cumStr(cum):'—'}</div>`;
           return `<div class="ap-rival-timer">${timerHeader}<div class="ap-sectors">${splits.map(s=>`<div class="sc ${s.color}"></div>`).join('')}</div></div>
             <div class="ap-rival-timer ap-rival-detail">${timerHeader}${tyre(r)}<div class="ap-sectors ap-sector-expanded">${splits.map((s,i)=>`<div class="sc ${s.color}"><small>S${i+1}</small><b>${s.ref}</b><em>${s.gap?s.time+' '+s.gap:''}</em></div>`).join('')}</div></div>
-            <div class="ap-rival-card-head"><b>${r.position??''} ${name}</b>${tyre(r)}</div><div class="ap-rival-splits">${splits.map((s,i)=>`<div class="${s.color}"><small>S${i+1}</small><b>${s.time}</b><em>${s.gap}</em></div>`).join('')}</div>`;
+            <div class="ap-rival-card-head"><b>${r.position??''} ${name}</b>${tyre(r)}</div><div class="ap-rival-splits">${splits.map((s,i)=>`<div class="${s.color}"><small>S${i+1}</small><b>${s.ref}</b><em>${s.gap?s.time+' '+s.gap:''}</em></div>`).join('')}</div>`;
         };
         if(!active._tap){
           active._tap=true;
@@ -3546,6 +3782,8 @@ ${league.divisions.map(div=>`<div class="ap-card">
   // ── the run is over: report, then read the result ──
   function finishRun() {
     if (pb.sent) return;
+    endReplay();
+    stopWatching();
     pb.sent = true;
     if (allRuns().some(r => mods.TIMING.heldLap(r.laps, pb.t))) {
       pb.summaryAt = performance.now() + mods.TIMING.SECTOR_HOLD_SECONDS * 1000;

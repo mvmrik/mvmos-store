@@ -44,6 +44,12 @@ Under parc fermé the race uses the setup locked in qualifying. Only the startin
 
 The timing tower can be widened to show every car's last lap. Clicking a rival in the classification makes the camera follow that car; the camera label returns it to your car.
 
+The classification shows each team's logo in its own column, followed by the position and a three-letter driver name; the full name appears when the mouse rests on it. Your team logo is chosen under the team name in the team settings, and every computer team has its own.
+
+After an incident the race can show it again as a replay. The replay button cycles between replays of all cars, of your cars only and off. The TV camera works as a director: it follows your car and the closest fight, shows the pit stops from above, and after a minute without anything interesting it tours a few other cars before returning. If you take over a car from the TV view, the TV button blinks and the camera returns to TV after a minute without touching it. The radio reports the time spent in the pit lane when a car leaves it.
+
+A faster car moves out to overtake even when it is a little further back, and follows the car ahead closer than before. This applies to computer cars and to karting alike; races already started keep the earlier rules.
+
 Computer teams run their teams by the same rules as the player. They research and produce parts in the lab, keep a warehouse, train in the hall, pay specialists and pit crews, sign sponsors and take bank loans, at the same prices and limits and with no free shortcuts. Older computer teams are converted once to this model, with what they had bought under the old rules settled at the player's prices.
 
 ## Bank loan

@@ -11,26 +11,21 @@
   min-height: 100%;
   color: var(--wx-text);
   background: var(--wx-bg);
-  padding: clamp(8px, 2.2vw, 22px);
+  padding: 0;
+  position: relative;
   font: 400 .9375rem/1.45 system-ui, sans-serif;
   container-type: inline-size;
 }
 .wx-app *, .wx-app *::before, .wx-app *::after { box-sizing: border-box; }
 .wx-app [hidden] { display: none !important; }
-.wx-shell { max-width: 1280px; margin-inline: auto; }
+.wx-shell { margin-inline: auto; }
 .wx-app button, .wx-app input { font: inherit; }
 .wx-app button { color: inherit; cursor: pointer; }
 .wx-app button:disabled { cursor: default; opacity: .48; }
 .wx-app :focus-visible { outline: 2px solid var(--wx-focus); outline-offset: 3px; }
-.wx-toolbar {
-  position: relative;
-  z-index: 3;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(160px, 360px) auto;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
+/* The old top row is gone: search and favourites live on the town sign. Only the settings panel is still opened from it. */
+.wx-toolbar { position: absolute; inset: 0 0 auto 0; height: 0; z-index: 7; }
+.wx-toolbar > :not(.wx-settings) { display: none; }
 .wx-brand {
   display: flex; align-items: center; gap: .55rem; min-width: 0; font-size: 1.15em;
   padding: 0; border: 0; background: transparent; text-align: start; font-weight: 700;
@@ -109,6 +104,28 @@
 .wx-result-message { padding: .6rem; }
 .wx-result:hover, .wx-result:focus-visible { background: var(--wx-bg); outline-offset: -2px; }
 
+.wx-sign-search {
+  position: absolute;
+  inset: .8rem .8rem auto auto;
+  z-index: 6;
+  display: grid;
+  gap: .4rem;
+  width: min(22rem, calc(100% - 1.6rem));
+  padding: .4rem;
+  border: 1px solid var(--wx-line);
+  border-radius: .8rem;
+  color: var(--wx-text);
+  background: var(--wx-panel);
+  box-shadow: 0 12px 30px #05131e66;
+  touch-action: auto;
+  -webkit-user-select: auto;
+  user-select: auto;
+}
+.wx-sign-bar { display: flex; gap: .4rem; }
+.wx-sign-bar .wx-search input::placeholder { color: var(--wx-text); font-weight: 600; }
+.wx-sign-bar .wx-search { flex: 1; min-width: 0; height: 2.65rem; }
+.wx-sign-bar .wx-saved { flex: none; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.wx-sign-results { max-height: min(18rem, 50cqw); overflow-y: auto; }
 .wx-stage {
   position: relative;
   isolation: isolate;
@@ -120,7 +137,7 @@
   -webkit-touch-callout: none;
   color: #fff3e1;
   background: #142a40;
-  border-radius: 1.15rem;
+  border-radius: 0;
 }
 .wx-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wx-stage > canvas { transition: filter .35s ease; }
@@ -144,6 +161,7 @@
 .wx-stage.wx-loading .wx-spinner { opacity: 1; }
 @keyframes wx-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wx-spinner { animation-duration: 3s; } }
+.wx-stage > .wx-clouds { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
 .wx-sky { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .wx-app .wx-orb {
   position: absolute;
@@ -287,7 +305,23 @@
 .wx-drive button[data-step="1"]:enabled { background: #ffe2b1; color: #261b14; border-color: #ffe2b1; }
 .wx-drive button[data-step="1"]:enabled:hover { background: #ffefce; }
 
-.wx-status { display: flex; align-items: center; gap: .7rem; padding: .8rem .25rem 0; }
+.wx-status {
+  display: none !important;
+  position: absolute;
+  left: .8rem;
+  bottom: .8rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  max-width: min(22rem, calc(100% - 1.6rem));
+  padding: .4rem .7rem;
+  font-size: .8rem;
+  line-height: 1.3;
+  border: 1px solid var(--wx-line);
+  border-radius: .7rem;
+  background: var(--wx-panel);
+}
 .wx-status button { border: 1px solid var(--wx-line); background: var(--wx-panel); padding: .32rem .62rem; border-radius: .45rem; }
 .wx-metrics {
   display: flex;
@@ -305,7 +339,6 @@
 .wx-wind { display: inline-block; }
 
 @container (max-width: 560px) {
-  .wx-toolbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: .42rem; }
   .wx-brand strong { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
   .wx-summary, .wx-metrics { transform: none; }
   .wx-summary { width: 100%; margin-bottom: .3rem; column-gap: .45rem; }
@@ -341,9 +374,9 @@
 
 .wx-settings {
   position: absolute;
-  inset: calc(100% + 6px) auto auto 0;
+  inset: .8rem .8rem auto auto;
   z-index: 6;
-  width: min(430px, 100%);
+  width: min(430px, calc(100% - 1.6rem));
   max-height: min(28rem, 75vh);
   overflow-y: auto;
   padding: .8rem;
