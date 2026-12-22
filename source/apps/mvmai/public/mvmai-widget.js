@@ -618,7 +618,9 @@
       .mvmai-mcp-row button[disabled],.mvmai-mcp-actions button[disabled]{opacity:.55;cursor:default}
       .mvmai-mcp-on{display:inline-flex;align-items:center;gap:.3rem;font-size:.92rem;color:var(--pub-fg2,#a6adc8)}
       .mvmai-mcp-meta{font-size:.9rem;color:var(--pub-fg2,#a6adc8);margin-top:.3rem;overflow-wrap:anywhere}
-      .mvmai-mcp-err{font-size:.92rem;color:var(--pub-red,#f38ba8);margin-top:.3rem;overflow-wrap:anywhere}
+      .mvmai-mcp-err,.mvmai-mcp-warn{font-size:.92rem;line-height:1.4;color:var(--pub-fg,#cdd6f4);margin-top:.4rem;padding:.4rem .6rem;border-radius:.4rem;border-left:3px solid var(--pub-red,#e05555);background:color-mix(in srgb,var(--pub-red,#e05555) 14%,transparent);overflow-wrap:anywhere}
+      .mvmai-mcp-err:empty{display:none}
+      .mvmai-mcp-warn{border-left-color:var(--pub-yellow,#e0a040);background:color-mix(in srgb,var(--pub-yellow,#e0a040) 16%,transparent)}
       .mvmai-mcp-card details{margin-top:.45rem;font-size:.92rem}
       .mvmai-mcp-card summary{cursor:pointer;color:var(--pub-fg2,#a6adc8)}
       .mvmai-mcp-instr{white-space:pre-wrap;margin:.35rem 0;color:var(--pub-fg2,#a6adc8);line-height:1.4;overflow-wrap:anywhere}
@@ -2755,7 +2757,7 @@
           var id = 'mvmos-' + (keys.length === 1 ? keys[0].replace(/^c:/, '') : 'apps');
           var card = el('div', 'mvmai-mcp-card');
           card.appendChild(el('div', 'mvmai-mcp-name', '✓ ' + name));
-          card.appendChild(el('div', 'mvmai-mcp-err', t('mvmai_mcp_out_once')));
+          card.appendChild(el('div', 'mvmai-mcp-warn', t('mvmai_mcp_out_once')));
           var form = el('div', 'mvmai-mcp-form');
           form.appendChild(copyBox(t('mvmai_mcp_out_address'), url));
           form.appendChild(copyBox(t('mvmai_mcp_out_token'), created.token));
@@ -2840,12 +2842,13 @@
               var full = accSel.value === 'full', scopes = {}, keys;
               if (appSel.value.indexOf('c:') === 0) {
                 var cd = names[appSel.value].custom;
-                scopes[appSel.value] = cd.tools.filter(function (tl) { return full || tl.read; }).map(function (tl) { return tl.name; });
+                // The token follows the app: tools added or removed later apply to it at once.
+                if (full || cd.tools.some(function (tl) { return tl.read; })) scopes[appSel.value] = full ? '*' : 'read';
                 keys = [appSel.value];
               } else {
                 var chosen = appSel.value !== '*' ? [names[appSel.value]] : apps;
                 chosen.forEach(function (a) {
-                  scopes[a.id] = a.functions.filter(function (fn) { return full || fn.access === 'read'; }).map(function (fn) { return fn.name; });
+                  if (full ? a.functions.length : a.functions.some(function (fn) { return fn.access === 'read'; })) scopes[a.id] = full ? '*' : 'read';
                 });
                 keys = chosen.map(function (a) { return a.id; });
               }

@@ -91,6 +91,33 @@ class AppsToolTests(unittest.TestCase):
             t.call("a1", t.SAVE, {"id": cid, "limits_set": {"tools_max": 9999}}, True)
         t.call("a1", t.DELETE, {"id": cid}, True)
 
+    def test_token_follows_the_app(self):
+        mod = sys.modules["extapi_under_test"]
+        tool = {"name": "ls", "description": "List", "kind": "command", "argv": ["ls"], "read": True}
+        out = json.loads(t.call("a1", t.SAVE, {"name": "Follow", "project_path": "/tmp", "tools": [tool]}, True))
+        cid, key = out["app"]["id"], "c:follow"
+        everything = mod.create_token("hub", "a1", "all", {key: "*"})
+        reads = mod.create_token("hub", "a1", "reads", {key: "read"})
+        snapshot = mod.create_token("hub", "a1", "snap", {key: ["ls"]})
+        self.assertEqual(everything["scopes"][key], "*")
+        self.assertEqual(reads["scopes"][key], "read")
+        self.assertEqual(snapshot["scopes"][key], ["ls"])
+        with self.assertRaises(ValueError):
+            mod.create_token("hub", "a1", "bad", {key: "everything"})
+        # What an older editor sends back after opening a token that follows the app.
+        self.assertEqual(mod.update_token("hub", "a1", everything["id"], None, {key: ["*"]})["scopes"][key], "*")
+        self.assertEqual(mod.update_token("hub", "a1", reads["id"], None, {key: list("read")})["scopes"][key], "read")
+        write = {"name": "rm", "description": "Remove", "kind": "command", "argv": ["rm"], "read": False}
+        t.call("a1", t.SAVE, {"id": cid, "tools": json.dumps([tool, write])}, True)
+
+        def names(token):
+            with mod._conn() as conn:
+                row = conn.execute("SELECT * FROM extapi_tokens WHERE id = ?", (token["id"],)).fetchone()
+            return sorted(x["name"] for x in mod._granted_custom(dict(row)).get("follow", {}).get("tools", []))
+        self.assertEqual(names(everything), ["ls", "rm"])
+        self.assertEqual(names(reads), ["ls"])
+        self.assertEqual(names(snapshot), ["ls"])
+
     def test_non_admin_and_bad_input_are_refused(self):
         with self.assertRaises(t.AppsToolError):
             t.call("u2", t.LIST, {})
