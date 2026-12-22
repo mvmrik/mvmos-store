@@ -53,7 +53,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from apps.mvmai.browser_bridge import TOOL as BROWSER_TOOL, create_bridge
-from apps.mvmai import mcp_client, mcp_generate
+from apps.mvmai import mcp_apps_tool, mcp_client, mcp_generate
 from backend.assets import versioned_html
 
 router = APIRouter()
@@ -2257,6 +2257,9 @@ async def _chat_unlocked(body: ChatRequest, x_pub_token, x_mvmai_surface, os_ses
         if mcp_tools:
             tools = tools + mcp_tools
             app_prompt = (app_prompt + " " + mcp_prompt).strip()
+        if mcp_apps_tool.available(is_admin):
+            tools = tools + mcp_apps_tool.TOOLS
+            app_prompt = (app_prompt + " " + mcp_apps_tool.PROMPT).strip()
     prem = _premium()
     if prem and prem.is_available():
         if cfg.get("pub_data_bridge_enabled") and body.app_id and not body.no_persist:
@@ -3292,6 +3295,13 @@ async def tool_preview(body: ToolCallRequest, x_pub_token: str = Header(default=
     if body.name == "generate_image":
         me = _resolve(x_pub_token)
         return JSONResponse({"write": False}) if me else JSONResponse({"error": "unauthorized"}, status_code=401)
+    if mcp_apps_tool.is_apps_tool(body.name):
+        me = _resolve(x_pub_token)
+        if not me or not me.get("is_admin"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        if not mcp_apps_tool.needs_review(body.name):
+            return JSONResponse({"write": False})
+        return JSONResponse(mcp_apps_tool.preview(body.name, body.arguments or {}))
     if mcp_client.is_mcp(body.name):
         me = _resolve(x_pub_token)
         if not me:
@@ -3330,6 +3340,18 @@ async def tool_call(body: ToolCallRequest, x_pub_token: str = Header(default=Non
         if result.get("error"):
             return JSONResponse({"error": result["error"], **{k: v for k, v in result.items() if k != "error"}}, status_code=402 if result["error"] == "insufficient_credits" else 429 if result["error"] == "daily_limit" else 400)
         return JSONResponse({"result": result})
+    if mcp_apps_tool.is_apps_tool(body.name):
+        me = _resolve(x_pub_token)
+        if not me or not me.get("is_admin"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        try:
+            result = await asyncio.to_thread(mcp_apps_tool.call, me["id"], body.name, body.arguments or {},
+                                             body.confirmed)
+            return JSONResponse({"result": result})
+        except mcp_apps_tool.AppsToolError as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        except Exception:
+            return JSONResponse({"error": "failed"}, status_code=400)
     if mcp_client.is_mcp(body.name):
         me = _resolve(x_pub_token)
         if not me:
