@@ -204,6 +204,8 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
     v4=top>0
     ch=c['e'].get('character') or {};attack=ch.get('aggression',50)/100;defence=ch.get('defence',50)/100;patience=ch.get('patience',50)/100;craft=max(0,min(1,c['e'].get('racecraft',.5)))
     own=c['e']['id']
+    # karts are all alike and the juniors close in skill: a smaller speed edge is enough to try a pass
+    KART_EAGER=.4 if c['e'].get('kart') else 1
     peers=[a for a in states if a['id']!=c['e']['id'] and not a['dnf'] and a['finish'] is None and a['pit']==c['pit']]
     def longitudinal(a):return (a['p']-c['p']+L/2)%L-L/2
     # Traffic version 5: a car far below its own pace (a bad launch, after a spin, crawling) with nobody in front of it
@@ -253,13 +255,14 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
         # How it judges is his own: a bold driver accepts less room, a patient one more, and the less racecraft he has the
         # worse his estimate. The judgement can be wrong, and then the pass fails and he drops back in line.
         reach=(45+attack*30 if personal else 60) if v4 else (30+attack*25 if personal else 45)
+        if KART_EAGER<1:reach=min(reach,24)   # a kart pulls out only when it has caught up with the one ahead
         def pace(a):return a['v'] if slow(a) else a['kp']*base   # otherwise what the other car could do here, not what a car in front of it lets it do now
         def judge(a):
             crawling=slow(a);closing=target-pace(a)
-            if not (base>30 or crawling) or closing<=((.6-.3*attack*craft+.15*patience if personal else .3) if v4 else (1.2-.5*attack*craft+.2*patience if personal else .4)):return False
+            if not (base>30 or crawling) or closing<=((.6-.3*attack*craft+.15*patience if personal else .3) if v4 else (1.2-.5*attack*craft+.2*patience if personal else .4))*KART_EAGER:return False
             needed=(longitudinal(a)+(5 if v4 else 14))*target/closing;error=(hash01(own+'>'+a['id']+':'+str(math.floor(c['p']/L)))-.5)*1.2*(1-craft)
             limit=(room+BRAKE_ZONE if room>0 else 0) if v4 else room
-            return needed*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=(max(limit,60) if crawling else limit)*(CHASE_REACH if v8 else 1)
+            return needed*KART_EAGER*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=(max(limit,60) if crawling else limit)*(CHASE_REACH if v8 else 1)
         passed=next((a for a in peers if a['id']==c['pass_id']),None)
         if passed:
             d=longitudinal(passed)
@@ -270,14 +273,14 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
                 if personal and nxt and judge(nxt) and safe(c['pass_lane']):c['pass_id']=nxt['id'];lane=c['pass_lane']
                 else:c['pass_id']=None
             # carry on while level or behind the other car and still quicker than it; if not, back to the line
-            elif abs(d)<70 and (d<6 or target>pace(passed)+.2):lane=c['pass_lane']
+            elif abs(d)<70 and (d<6 or target>pace(passed)+(-.5 if KART_EAGER<1 else .2)):lane=c['pass_lane']
             else:c['pass_id']=None
         if not c['pass_id']:
             obstruction=sorted([a for a in peers if 0<longitudinal(a)<reach and abs(a['lane']-c['lane'])<2.2],key=lambda a:(round(longitudinal(a)*1e6),a['id']))
             ahead=obstruction[0] if obstruction else None
             if ahead and judge(ahead):
                 preferred=-ahead['yield_lane'] if personal and ahead.get('blue_for')==c['e']['id'] else c['lane']
-                choices=sorted([v for v in (-2.8,2.8) if lim[0]<=v<=lim[1]],key=lambda v:abs(v-preferred))
+                choices=sorted([v for v in (-2.8,2.8) if lim[0]<=v<=lim[1]],key=(lambda v:(-round(lim[1]-v if v>0 else v-lim[0],1),abs(v-preferred))) if KART_EAGER<1 else (lambda v:abs(v-preferred)))   # a kart takes the side with more free track
                 choice=next((v for v in choices if abs(v-ahead['lane'])>=2.4 and safe(v)),None)
                 if choice is not None:c['pass_id']=ahead['id'];c['pass_lane']=choice;lane=choice
         # A car that is being chased keeps to its line: it neither gives way nor moves across to block.

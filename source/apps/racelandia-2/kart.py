@@ -75,6 +75,7 @@ def configuration(data, roster, profile, circuit, seed, weather):
     for entry in cfg['entries']:
         entry['target'] *= 1.42
         entry['grid'] = positions[entry['id']]
+        entry['kart'] = True
         entry['fuel'] = 1
         entry['energy_cost'] = 26
     return cfg, tyres

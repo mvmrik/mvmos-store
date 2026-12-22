@@ -200,7 +200,7 @@ class PlayerTests(unittest.TestCase):
                 self.assertEqual(charges[-1], segments)
                 translated = self.pub('GET', endpoint + '/subtitles/' + result['subtitle_id']).content
                 if strip:
-                    self.assertIn('grammatical gender', prompts[-1])
+                    self.assertIn('Never mark the gender', prompts[-1])
                     self.assertIn('Do not copy these labels: 1: Alex', prompts[-1])
                     self.assertNotIn('[sighs]', prompts[-1])
                     self.assertEqual(premium.S.parse_file(translated), [
@@ -220,6 +220,52 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual(charges, [2, 1])
             self.assertEqual(len(prompts), 3)
         self.assertEqual(self.pub('GET', endpoint + '/subtitles/' + subtitle).text, original)
+
+    def test_translation_looks_up_the_production_once_and_reuses_the_notes(self):
+        first = self.upload('Example.webm')
+        second = self.upload('Example.webm')
+        with self.mod.db() as c:
+            c.execute("UPDATE media SET series='The Chosen',season=2,episode=8,year='2019',title='Homecoming' WHERE id IN (?,?)", (first, second))
+        srt = '1\n00:00:01,000 --> 00:00:02,000\nHello.\n\n'
+        spec = importlib.util.spec_from_file_location('test_player_premium_context', SOURCE / 'premium/backend.py')
+        premium = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(premium)
+        premium._base = lambda: self.mod
+        asked = []
+        notes = 'Set in first-century Galilee. Characters: Simon Peter - male, fisherman. Terms: Rabbi.'
+
+        def api(app, method, *args, units=1, web=False):
+            if method == 'credit_quote':
+                return {'price': 1, 'balance': 9}
+            if method == 'credit_charge':
+                return units
+            if method == 'ask':
+                asked.append((args[1], web))
+                return {'text': notes}
+
+        premium._hub = lambda: types.SimpleNamespace(call_app_api=api)
+        with self.mod.db() as c:
+            key, about, hints = premium._about(self.mod.media(c, first), None)
+        self.assertEqual((key, about), ('series:the chosen|2019', 'The Chosen (TV series), season 2, episode 8, episode title "Homecoming"'))
+        self.assertEqual(premium._context('u', None, key, about, hints), notes)
+        self.assertEqual(premium._context('u', None, key, about, hints), notes)
+        self.assertEqual(len(asked), 1)
+        self.assertTrue(asked[0][1])
+        self.assertIn('The Chosen (TV series)', asked[0][0])
+        prompt = premium.S.build_prompt([(0, 1, 'Hello.')], {}, [0], 'Bulgarian', None, notes, about)
+        card = 'Set in Galilee.\nCharacters:\nSimon Peter - male, fisherman.\nMary - female.\nTerms: Rabbi.\nTone: warm.'
+        named = premium.S.build_prompt([(0, 1, 'Simon, come.')], {}, [0], 'Bulgarian', None, card, about)
+        self.assertIn('Simon Peter - male', named)
+        self.assertNotIn('Mary', named)
+        self.assertNotIn('Galilee', named)
+        self.assertNotIn('Rabbi', named)
+        self.assertNotIn('Characters named below', premium.S.build_prompt([(0, 1, 'Hello.')], {}, [0], 'Bulgarian', None, card, about))
+        self.assertIn('These subtitles are from: ' + about, prompt)
+        self.assertIn('Never mark the gender', prompt)
+        premium._hub = lambda: types.SimpleNamespace(call_app_api=lambda *a, **k: {'text': 'UNKNOWN'})
+        self.assertEqual(premium._context('u', None, 'film:x|', 'X', ''), '')
+        premium._hub = lambda: types.SimpleNamespace(call_app_api=lambda *a, **k: 1 / 0)
+        self.assertEqual(premium._context('u', None, 'film:x|', 'X', ''), '')
 
     def test_subtitle_reading_time_preserves_order_and_handles_overlaps(self):
         spec = importlib.util.spec_from_file_location('subtitle_reader', SOURCE / 'premium/subtitles.py')

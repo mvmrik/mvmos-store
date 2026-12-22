@@ -35,6 +35,7 @@ crew_training = _local_module('crew_training')
 specialists = _local_module('specialists')
 training_rules = _local_module('training_rules')
 drive_training = _local_module('drive_training')
+practice_goals = _local_module('practice_goals')
 pilot_games = _local_module('pilot_games')
 sponsors = _local_module('sponsors')
 loans = _local_module('loans')
@@ -275,8 +276,11 @@ def _connect():
         conn.execute("ALTER TABLE training ADD COLUMN mechanic TEXT")
     if "subject" not in training_cols:
         conn.execute("ALTER TABLE training ADD COLUMN subject TEXT")
-    if "who" not in {r[1] for r in conn.execute("PRAGMA table_info(lap_log)")}:
+    lap_cols = {r[1] for r in conn.execute("PRAGMA table_info(lap_log)")}
+    if "who" not in lap_cols:
         conn.execute("ALTER TABLE lap_log ADD COLUMN who TEXT")
+    if "compound" not in lap_cols:
+        conn.execute("ALTER TABLE lap_log ADD COLUMN compound TEXT")
     run_cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
     for key in ("qualification", "pilot_id", "session_token", "weekend", "profile", "tickets"):
         if key not in run_cols:
@@ -1470,9 +1474,9 @@ def record_run(player_id, track, kind, compound, hour, cond, laps, rows, best, p
         for r in rows:
             sec = (r.get("sectors") or [])
             ok_sec = len(sec) == 3 and abs(sum(sec) - r["time"]) < 0.08
-            conn.execute("INSERT INTO lap_log (run_id,player_id,track,n,lap_time,s1,s2,s3,valid,pen,pit,who) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            conn.execute("INSERT INTO lap_log (run_id,player_id,track,n,lap_time,s1,s2,s3,valid,pen,pit,who,compound) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          (rid, player_id, track, r["n"], r["time"], sec[0] if ok_sec else None, sec[1] if ok_sec else None,
-                          sec[2] if ok_sec else None, 1 if r["valid"] else 0, r.get("pen", 0), 1 if r.get("pit") else 0, who))
+                          sec[2] if ok_sec else None, 1 if r["valid"] else 0, r.get("pen", 0), 1 if r.get("pit") else 0, who, r.get("compound") or compound))
         if _conn is None: conn.commit()
         return rid
     finally:
@@ -2649,6 +2653,11 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
                 payload['other']=dict(livery=team.livery_of(conn,player_id,oview['car_id']),key=pair['key'],name=pair['name'],setup=setup2,compound=chosen2['compound'],tyre_set=chosen2,tyres=current["warehouse"]["tyres"],mounted=[],
                                       skills=oview['skills'],parts=oview['parts'],mods=oview['car_mods']['sim'],car_mods=oview['car_mods'],character=dict(oview['character']),car_id=oview['car_id'],
                                       pilot_id=oview['pilot_id'],start_energy=oview['energy'],energy=training_rules.driving_energy(energy_cost(kind,laps),oview['skills']['fitness']),crash=ocrash,fail=ofail,seed=random.getrandbits(31),cost=0)
+        if practice_goals.is_practice(kind):
+            # what the driver of each car has to beat, fixed for the whole session
+            wet=fc[hour]["water"]>=drive_training.WET_WATER;tk=tkey(player_id,track)
+            payload['practice_ref']=practice_goals.reference(conn,player_id,tk,current["pilot_id"],fc[hour]["air"],wet)
+            if payload.get('other'):payload['other']['practice_ref']=practice_goals.reference(conn,player_id,tk,payload['other']['pilot_id'],fc[hour]["air"],wet)
         conn.execute("INSERT INTO career_session(id,player_id,pilot_id,kind,payload,started) VALUES(?,?,?,?,?,?)",
                      (token,player_id,current["pilot_id"],kind,json.dumps(payload),time.time()))
         if cost:
@@ -2842,12 +2851,12 @@ def _settle_pair(conn,player_id,token,session,run,d,msg):
     team.switch(conn,d1,o['car_id'],o['pilot_id'])
     d2=_row(conn.execute("SELECT * FROM driver WHERE player_id=?",(player_id,)).fetchone())
     orun=dict(run,setup=o['setup'],compound=o['compound'],tyre_set=o['tyre_set'],tyres=o['tyres'],mounted=o['mounted'],car_mods=o['car_mods'],cost=o['cost'] if 'cost' in o else run['cost']-run['cost']//2,pit_cost=0,
-              parts=o['parts'],skills=o['skills'],weekend=dict(run['weekend'],key=o['key'],tyre_set=o['tyre_set']) if run.get('weekend') else {},car_id=o['car_id'],pilot_id=o['pilot_id'])
+              parts=o['parts'],skills=o['skills'],weekend=dict(run['weekend'],key=o['key'],tyre_set=o['tyre_set']) if run.get('weekend') else {},car_id=o['car_id'],pilot_id=o['pilot_id'],practice_ref=o.get('practice_ref'))
     second=_settle_car(conn,player_id,token,session["started"],orun,d2,om,record_token=token+':2',key=o['key'])
     if second is None:return None
     d3=_row(conn.execute("SELECT * FROM driver WHERE player_id=?",(player_id,)).fetchone())
     team.switch(conn,d3,run['car_id'],run['pilot_id'])
-    keep=('key','run_id','laps','best','qualification','cheat','gains','gains_lost','wear','damage','dnf','failed','reward','cost','refund','sponsor_bonus')
+    keep=('key','run_id','laps','best','qualification','cheat','gains','gains_lost','goal','wear','damage','dnf','failed','reward','cost','refund','sponsor_bonus')
     first['other']={f:second.get(f) for f in keep};first['other']['key']=o['key'];first['other']['name']=o['name']
     first['weekend']=second['weekend'] or first['weekend']
     if run.get('weekend', {}).get('league_week'):
@@ -2920,7 +2929,8 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
         valid=bool(l.get("valid")) and not out and not l.get("invalidated") and not l.get("pit") and not pen
         if len(sectors)!=3 or min(sectors or [0])<=0 or abs(sum(sectors)-tm)>.08:valid=False
         if not out and tm<floor:valid=False;cheat=cheat or (tm<floor*.9 and not l.get("pit") and not l.get("invalidated"))
-        rows.append(dict(n=len(rows),time=round(tm,3),valid=valid,out=out,pen=pen,pit=bool(l.get("pit")),sectors=sectors,points=0))
+        lap_compound=l.get("compound") if l.get("compound") in COMPOUNDS else run["compound"]
+        rows.append(dict(n=len(rows),time=round(tm,3),valid=valid,out=out,pen=pen,pit=bool(l.get("pit")),sectors=sectors,points=0,compound=lap_compound))
     elapsed=time.time()-started;total=sum(l["time"] for l in rows)
     if not run.get("weekend") and total/90>elapsed+2:cheat=True
     dnf=msg.get("dnf") if msg.get("dnf") in ("crash","failure","recovery","fuel","retired") else None
@@ -3006,7 +3016,13 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
         for k,v in {"suspension":.35,"floor":.4,"frontWing":.7,"rearWing":.35,"brakes":.1,"engine":.08}.items():
             before=parts[k];parts[k]=min(1,before+v*factor*run.get("car_mods",{}).get("crash",{}).get(k,1));damage[k]=round(parts[k]-before,3)
     # Driving turns the potential prepared in the hall into skill: what the laps earned, as far as the potential goes.
-    gains={};lost={};sk=dict(d["skills"])
+    gains={};lost={};sk=dict(d["skills"]);goal=None
+    if practice_goals.is_practice(kind):
+        # the practice is a goal to beat one's own times: the driver keeps the share of what he earned that he reached
+        wet=water>=drive_training.WET_WATER
+        pilot=run.get("pilot_id") or d["pilot_id"]
+        ref=run.get("practice_ref") or practice_goals.reference(conn,player_id,tkey(player_id,trk),pilot,run["forecast"][run["hour"]]["air"],wet)
+        goal=practice_goals.score(rows,ref,wet)
     if not cheat and rows and d.get("has_driver"):
         race_result=run.get("race_result") or {}
         entry=next((e for e in ((run.get("race_config") or {}).get("entries") or []) if e.get("id")==key),None) if kind=="d5_race" else None
@@ -3015,6 +3031,7 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
         earned=drive_training.earned(driven_rows,specialists.coach_bonus(conn,player_id),race=kind=="d5_race",
                                      spins=int(_f(msg.get("spins"),0,20)),crash=dnf=="crash",contacts=contacts,
                                      reaction=entry.get("reaction") if entry else None,water=water)
+        if goal:earned={k:round(v*goal["share"],3) for k,v in earned.items()}
         learner=dict(skills=sk,reach=training_rules.reach(d))
         gains,lost=drive_training.realize(learner,earned)
     licences=list(d["licences"]);licence_new=None
@@ -3056,7 +3073,7 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
                    fuel_lap=_f(msg.get("fuel_lap"),0,110) or None)
     if weekend_result:conn.execute("UPDATE runs SET weekend=? WHERE id=?",(json.dumps(weekend_result),rid))
     return dict(run_id=rid,kind=kind,weekend=weekend_result,laps=rows,best=best,qualification=q,reward=reward,sponsor_bonus=bonus,refund=refund,
-                cost=cost,wear=wear,damage=damage,gains=gains,gains_lost=lost,dnf=dnf,failed=failed,cheat=cheat,water=water,track=trk,licence_new=licence_new,
+                cost=cost,wear=wear,damage=damage,gains=gains,gains_lost=lost,goal=goal,dnf=dnf,failed=failed,cheat=cheat,water=water,track=trk,licence_new=licence_new,
                 air=cond["air"],track_temp=cond["track"],spins=int(_f(msg.get("spins"),0,100)),pits=len(msg["pits"]) if isinstance(msg.get("pits"),list) else 0)
 
 

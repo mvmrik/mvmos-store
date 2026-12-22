@@ -165,6 +165,8 @@ function trafficPlan(c,states,L,target,base,neutral,launch,personal=false,room=1
   const v4=top>0;
   const ch=c.e.character||{},attack=(ch.aggression??50)/100,defence=(ch.defence??50)/100,patience=(ch.patience??50)/100,craft=Math.max(0,Math.min(1,c.e.racecraft??.5));
   const own=c.e.id,peers=states.filter(a=>a.id!==own&&!a.dnf&&a.finish===null&&a.pit===c.pit);
+  // karts are all alike and the juniors close in skill: a smaller speed edge is enough to try a pass
+  const KART_EAGER=c.e.kart?.4:1;
   const longitudinal=a=>mod(a.p-c.p+L/2,L)-L/2;
   // Traffic version 5: a car far below its own pace (a bad launch, after a spin, crawling) with nobody in front of it
   // holding it up is judged by how fast it really goes, anywhere on the track, there is room to drive round it, and a
@@ -202,14 +204,15 @@ function trafficPlan(c,states,L,target,base,neutral,launch,personal=false,room=1
     // ahead is clearly slower, there is enough straight left to get by, and the side is free and inside the track.
     // How it judges is his own: a bold driver accepts less room, a patient one more, and the less racecraft he has the
     // worse his estimate. The judgement can be wrong, and then the pass fails and he drops back in line.
-    const reach=v4?(personal?45+attack*30:60):personal?30+attack*25:45;
+    let reach=v4?(personal?45+attack*30:60):personal?30+attack*25:45;
+    if(KART_EAGER<1)reach=Math.min(reach,24);   // a kart pulls out only when it has caught up with the one ahead
     const pace=a=>slow(a)?a.v:a.kp*base;   // otherwise what the other car could do here, not what a car in front of it lets it do now
     const judge=a=>{
       const crawling=slow(a),closing=target-pace(a);
-      if(!(base>30||crawling)||closing<=(v4?(personal?.6-.3*attack*craft+.15*patience:.3):personal?1.2-.5*attack*craft+.2*patience:.4))return false;
+      if(!(base>30||crawling)||closing<=(v4?(personal?.6-.3*attack*craft+.15*patience:.3):personal?1.2-.5*attack*craft+.2*patience:.4)*KART_EAGER)return false;
       const needed=(longitudinal(a)+(v4?5:14))*target/closing,error=(hash01(own+'>'+a.id+':'+Math.floor(c.p/L))-.5)*1.2*(1-craft);
       const limit=v4?(room>0?room+BRAKE_ZONE:0):room;
-      return needed*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=(crawling?Math.max(limit,60):limit)*(v8?CHASE_REACH:1);
+      return needed*KART_EAGER*(1.15-.5*(attack-.5)-.2*(patience-.5))*(1+error)<=(crawling?Math.max(limit,60):limit)*(v8?CHASE_REACH:1);
     };
     const passed=peers.find(a=>a.id===c.pass_id);
     if(passed){
@@ -221,14 +224,14 @@ function trafficPlan(c,states,L,target,base,neutral,launch,personal=false,room=1
         else c.pass_id=null;
       }
       // carry on while level or behind the other car and still quicker than it; if not, back to the line
-      else if(Math.abs(d)<70&&(d<6||target>pace(passed)+.2))lane=c.pass_lane;
+      else if(Math.abs(d)<70&&(d<6||target>pace(passed)+(KART_EAGER<1?-.5:.2)))lane=c.pass_lane;
       else c.pass_id=null;
     }
     if(!c.pass_id){
       const obstructing=peers.filter(a=>longitudinal(a)>0&&longitudinal(a)<reach&&Math.abs(a.lane-c.lane)<2.2).sort((a,b)=>(Math.round(longitudinal(a)*1e6)-Math.round(longitudinal(b)*1e6))||(a.id<b.id?-1:a.id>b.id?1:0))[0];
       if(obstructing&&judge(obstructing)){
         const preferred=personal&&obstructing.blue_for===own?-obstructing.yield_lane:c.lane;
-        const choices=[-2.8,2.8].filter(v=>v>=lim[0]&&v<=lim[1]).sort((a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred));
+        const choices=[-2.8,2.8].filter(v=>v>=lim[0]&&v<=lim[1]).sort(KART_EAGER<1?((a,b)=>{const m=v=>Math.round((v>0?lim[1]-v:v-lim[0])*10)/10;return m(b)-m(a)||Math.abs(a-preferred)-Math.abs(b-preferred);}):((a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred)));   // a kart takes the side with more free track
         const choice=choices.find(v=>Math.abs(v-obstructing.lane)>=2.4&&safe(v));
         if(choice!==undefined){c.pass_id=obstructing.id;c.pass_lane=choice;lane=choice;}
       }

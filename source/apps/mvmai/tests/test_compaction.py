@@ -118,13 +118,13 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_owned_current_session_only_and_failure_keeps_state(self):
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
-        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '', reasoning_effort DEFAULT '')")
+        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '', reasoning_effort DEFAULT '', preset_id)")
         conn.execute("CREATE TABLE pub_messages (session_id, role, content, tool_calls, seq)")
         ns = {"ChatRequest": object, "asyncio": asyncio, "json": json, "hashlib": hashlib,
               "re": re, "time": time, "uuid": uuid, "JSONResponse": JSONResponse,
               "_CHART_PROMPT": "", "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
               "_archive_stale": lambda *args: None, "_hub": lambda: None,
-              "APP_ID": "mvmai", "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
+              "APP_ID": "mvmai", "mcp_client": types.SimpleNamespace(chat_tools=lambda user_id, chat_id=None: ([], ""), state_signature=lambda *a: ""), "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
               "_language_prompt": lambda lang: "Keep the user's language."}
         functions("apps/mvmai/api.py", {"_chat_unlocked", "_parse_cli_state", "_msg_fingerprint",
                   "_summary_fingerprint", "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply",
@@ -173,13 +173,13 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_cli_session_restarts_after_cache_time_or_summary_change(self):
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
-        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '', reasoning_effort DEFAULT '')")
+        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '', reasoning_effort DEFAULT '', preset_id)")
         conn.execute("CREATE TABLE pub_messages (session_id, role, content, tool_calls, seq)")
         ns = {"ChatRequest": object, "asyncio": asyncio, "json": json, "hashlib": hashlib,
               "re": re, "time": time, "uuid": uuid, "JSONResponse": JSONResponse,
               "_CHART_PROMPT": "", "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
               "_archive_stale": lambda *args: None, "_hub": lambda: None,
-              "APP_ID": "mvmai", "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
+              "APP_ID": "mvmai", "mcp_client": types.SimpleNamespace(chat_tools=lambda user_id, chat_id=None: ([], ""), state_signature=lambda *a: ""), "_premium": lambda: None, "_safe_download_content": lambda user, text: text,
               "_language_prompt": lambda lang: "", "_image_allowed": lambda *args: False,
               "_native_images": lambda *args: False,
               "_clean_images": lambda m: [], "_persist_turn": lambda *a, **k: "a" * 32, "_queue_session_title": lambda *a, **k: None}
@@ -223,6 +223,59 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(calls[0]["cfg"]["reasoning_effort"], "low")
             if not resumes:
                 self.assertEqual(calls[0]["messages"][0]["content"], "[Conversation summary]:\nBefore")
+        conn.close()
+
+    async def test_connector_tools_reach_the_model(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute("CREATE TABLE pub_sessions (id, user_id, project_id, section_id, provider, model, cli_state, archived_at, kind, connection_id, branch DEFAULT '', reasoning_effort DEFAULT '', preset_id)")
+        conn.execute("CREATE TABLE pub_messages (session_id, role, content, tool_calls, seq)")
+        tool = {"type": "function", "function": {"name": "mcp__cam__snap", "description": "[Cam] A picture.",
+                                                  "parameters": {"type": "object", "properties": {}}}}
+        asked, pinned = [], []
+
+        def chat_tools(user_id, chat_id=None):
+            asked.append(user_id)
+            return ([tool], "Connector prompt.") if user_id == "owner" else ([], "")
+        ns = {"ChatRequest": object, "asyncio": asyncio, "json": json, "hashlib": hashlib,
+              "re": re, "time": time, "uuid": uuid, "JSONResponse": JSONResponse,
+              "_CHART_PROMPT": "", "_CLI_REPLAY_CHARS": 60000, "_CLI_CACHE_MINUTES_DEFAULT": 60, "_sdb": lambda: conn,
+              "_archive_stale": lambda *args: None, "_hub": lambda: None,
+              "APP_ID": "mvmai", "mcp_client": types.SimpleNamespace(chat_tools=chat_tools, state_signature=lambda *a: "", set_pins=lambda *a: pinned.append(a), McpError=Exception), "_premium": lambda: None,
+              "_CLI_TOOL_CALL_RE": re.compile(r"```mvmai_tool_call\s*\n(.*?)```", re.DOTALL),
+              "_safe_download_content": lambda user, text: text,
+              "_language_prompt": lambda lang: "", "_image_allowed": lambda *args: False,
+              "_native_images": lambda *args: False,
+              "_clean_images": lambda m: [], "_persist_turn": lambda *a, **k: "a" * 32, "_queue_session_title": lambda *a, **k: None}
+        functions("apps/mvmai/api.py", {"_chat_unlocked", "_parse_cli_state", "_msg_fingerprint",
+                  "_summary_fingerprint", "_unseen_messages", "_cli_flatten_messages", "_cap_conversation", "_chat_reply",
+                  "_connection", "_connection_revision", "_credit_price", "_credit_quote", "_credit_check", "_credit_spend"}, ns)
+        calls = []
+
+        async def run(body, **kwargs):
+            calls.append(kwargs)
+            return JSONResponse({"content": "Reply"})
+        desk = types.SimpleNamespace(
+            _read_cfg=lambda: {"provider": "claude-cli", "model": "haiku"},
+            CLI_PROVIDERS=[{"id": "claude-cli"}], CliChatRequest=lambda **kw: types.SimpleNamespace(**kw),
+            _run_cli_chat=run, _SESSION_ID_RE=re.compile(r"[0-9a-fA-F-]{8,64}"), _server_tools=lambda *args: [])
+        ns["_desktop"] = lambda: desk
+        for user, names, prompt in (("owner", ["mcp__cam__snap"], "Connector prompt."), ("other", [], "")):
+            body = types.SimpleNamespace(session_id=None, no_persist=False, compact_cli=False, compact_last=None,
+                                         project_id=None, section_id=None, project_model=None, app_id=None, lang="en",
+                                         elapsed_ms=0, connectors=["c1"], messages=[{"role": "user", "content": "Hi"}])
+            calls.clear()
+            pinned.clear()
+            await ns["_chat_unlocked"](body, None, "", None, {"id": user, "is_admin": False})
+            # A new chat takes the connectors pinned before its first message.
+            self.assertEqual(pinned, [(user, pinned[0][1], ["c1"])])
+            self.assertEqual([t["function"]["name"] for t in calls[0]["tools"]], names)
+            self.assertEqual("Connector prompt." in calls[0]["extra_prompt"], bool(prompt))
+        # A request that must not use tools (a one-off question) never asks for connectors.
+        asked.clear()
+        body.no_persist = True
+        await ns["_chat_unlocked"](body, None, "", None, {"id": "owner", "is_admin": False})
+        self.assertEqual(asked, [])
         conn.close()
 
 

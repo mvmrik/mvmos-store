@@ -31,6 +31,29 @@ const fasterLap = (best, lap) => !lap ? best
 
 export const SECTOR_HOLD_SECONDS = 5;
 
+// A practice is judged against the driver himself: `practice.ref` is what he had to beat when the session began
+// (fixed by the server) and `practice.compoundAt(t)` the tyre on the car at a time. Every sector is compared with the
+// best time of the same sector on the same tyre (the rain tyres share one), the lap with the best lap on any tyre.
+const RAIN_TYRES = ['I', 'W'];
+const tyreGroup = compound => RAIN_TYRES.includes(compound) ? 'wet' : compound;
+export function practiceRefSector(ref, compound, sec) {
+  const list = RAIN_TYRES.includes(compound) ? ref?.wetref?.sectors : ref?.dry?.[compound]?.sectors;
+  return Number.isFinite(list?.[sec]) && list[sec] > 0 ? list[sec] : null;
+}
+export function practiceRefLap(ref, compound) {
+  const lap = RAIN_TYRES.includes(compound) ? ref?.wetref?.lap : ref?.lap;
+  return Number.isFinite(lap) && lap > 0 ? lap : null;
+}
+// purple: better than the reference (or than anything before it when there is no reference); green: the best of this
+// session on that tyre; yellow: slower than that.
+function practiceMark(marks, m, ref) {
+  const before = marks.filter(x => x.valid && x.sec === m.sec && tyreGroup(x.compound) === tyreGroup(m.compound) && x.t < m.t - 1e-9).map(x => x.time);
+  const prev = before.length ? Math.min(...before) : null;
+  const target = practiceRefSector(ref, m.compound, m.sec) ?? prev;
+  const color = target == null || m.time < target - 1e-9 ? 'purple' : prev == null || m.time < prev - 1e-9 ? 'green' : 'yellow';
+  return { color, delta: target == null ? null : m.time - target };
+}
+
 export function heldLap(laps, time) {
   // a lap that did not count (out lap, deleted, into the box) is not held up for reading
   return laps.findLast(lap => !lap.out && lap.valid !== false && lapFinish(lap) <= time + 1e-6 && time < lapFinish(lap) + SECTOR_HOLD_SECONDS);
@@ -83,8 +106,15 @@ export function qualifyingTiming(run, time, lap, baseline = {}) {
   const overall = withOwn(overallBests(baseline.field, marks, time, baseline.offset || 0, (baseline.mates || []).flat(), from), own);
   const personal = [0, 1, 2].map(i => marks.filter(m => m.valid && m.sec === i && !(m.lapStart < from - 1e-6)).reduce((b, m) => !b || m.time < b.time - 1e-9 || (Math.abs(m.time - b.time) <= 1e-9 && m.t < b.t) ? m : b, null));
   const colors = {};
+  const practice = baseline.practice || null;
+  if (practice) for (const m of marks) m.compound = practice.compoundAt(m.t);
   for (const m of marks) {
     let color = 'grey';
+    if (practice) {
+      const mark = m.valid ? practiceMark(marks, m, practice.ref) : { color: 'grey', delta: null };
+      m.color = mark.color; m.delta = mark.delta; colors[m.lap + ':' + m.sec] = mark.color;
+      continue;
+    }
     if (m.valid) {
       const o = overall[m.sec], p = personal[m.sec];
       color = o && o.who === 'player' && o.key === m.lap ? 'purple'
@@ -128,6 +158,18 @@ export function lapSplits(cells, reference, lapTime) {
 export function bestSectorReference(cells, overall, bestLap = null) {
   const sectors = [0, 1, 2].map(i => Number.isFinite(overall?.[i]) && overall[i] > 0 ? overall[i] : null);
   return { sectors, lap: Number.isFinite(bestLap) && bestLap > 0 ? bestLap : null };
+}
+
+// The colours of a finished practice, by the same rule as while driving: `laps` are the laps of the session with their
+// sectors and tyre, `ref` what the driver had to beat when it began.
+export function practiceFinalColours(laps, ref) {
+  const marks = [], out = {};
+  let at = 0;
+  laps.forEach((lap, n) => (lap.sectors || []).forEach((time, sec) => {
+    marks.push({ lap: n, sec, time, t: ++at, valid: !!lap.valid && !lap.out && !lap.pit && !lap.pen, compound: lap.compound });
+  }));
+  for (const m of marks) out[m.lap + ':' + m.sec] = m.valid ? practiceMark(marks, m, ref).color : '';
+  return out;
 }
 
 // The colours of finished laps (summary, statistics) with every time already known.

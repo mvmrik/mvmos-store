@@ -549,10 +549,13 @@ def _bot_home_sessions(conn, d, world, team_id, team, senior, at, day, rnd):
         team.update(practice_starts=starts, practice_stamp=stamp)
 
 
-def _bot_drive(team, pilot, rnd, at, *, race=False, wet=False, crash=False, share=1.0):
-    """A bot's session on the circuit: the driving earns points, the hall's potential decides how many become skill."""
+def _bot_drive(team, pilot, rnd, at, *, race=False, wet=False, crash=False, share=1.0, practice=False):
+    """A bot's session on the circuit: the driving earns points, the hall's potential decides how many become skill.
+    In a practice it keeps only the share of its goals it reached, as the player does."""
     dt = D['drive_training']
     q = dt.bot_quality(pilot['skills'], rnd, race=race, wet=wet, crash=crash)
+    if practice:
+        share *= D['practice_goals'].bot_share(rnd, q.get('pace', .5), wet)
     pilot['reach'] = D['training_rules'].reach(pilot)
     return dt.realize(pilot, dt.points(q, share, D['bot_manager'].coach(team, at)))
 
@@ -573,7 +576,7 @@ def _bot_session_learning(world, weekend, level, key, rows, at):
         crash = row.get('dnf') == 'crash'
         share = 1.0 if not row.get('dnf') else min(1.0, row.get('laps', 0) / max(1, weekend.get('laps', 1)))
         for _ in range(sessions):
-            _bot_drive(team, pilot, rnd, at, race=key == 'race', crash=crash, share=share)
+            _bot_drive(team, pilot, rnd, at, race=key == 'race', crash=crash, share=share, practice=key == 'practice')
         laps = (row.get('laps', 0) if key == 'race' else
                 sum(_billed_timed_laps(stage, weekend['laps'], row.get('time') or D['tracks'].ai_lap(50, 20) * weekend['pace'])
                     for stage in (range(3) if key == 'practice' else (3,))))
@@ -622,7 +625,7 @@ def _bot_private_practice(conn, d, world, team_id, team, senior, venue, conditio
         car.setdefault('practice_tyres', {})[compound] = min(1, (0 if replace else wear) + used)
         bots.wear_car(team, index, distance / 1000)
         bots.spend_energy(team, pilot, need, at)
-        _bot_drive(team, pilot, rng(world, 'practice learning', team_id, at), at, wet=conditions['water'] >= .3)
+        _bot_drive(team, pilot, rng(world, 'practice learning', team_id, at), at, wet=conditions['water'] >= .3, practice=True)
     _money(conn, d, world, team_id, sales['income'], 'tickets')
     activity(conn, d, world, team_id, at, 'training', laps=economy.PRACTICE_LAPS, tickets=sales)
     return True

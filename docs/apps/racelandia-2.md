@@ -63,3 +63,9 @@ Open **Notifications** from the menu in the upper-right corner to see your team'
 ## Kart results and timing
 
 A watched academy kart race is settled from the lap times and telemetry the browser reports, after the server checks that they are consistent with the race configuration, so the recorded result matches what was on screen. The classification keeps each driver's last sector bars until a new split is crossed, and the second timing line shows the elapsed lap time.
+
+## Practice goals
+
+A practice, either private or one of the league's free practices, is a goal to beat the driver's own times. When a session starts, the driver's best valid sectors on each dry tyre and the best whole lap on that circuit, at the air temperature nearest to today's, are fixed for the whole session, each plus a tolerance of one second. That makes ten goals on a dry track, three sectors for each of soft, medium and hard tyres and one lap, and four on a wet track, where only the rain tyres count. A goal is reached by a valid lap that beats its reference, and with nothing driven before, any valid lap on that tyre reaches it. The timing shows purple for a better time than the goal, green for the best of the session on that tyre and yellow for slower. The report shows the goals and the driver keeps the share of what the driving earned that equals the share of goals reached. Computer teams keep the same kind of share in their practices. Qualifying, races and the kart never use goals.
+
+In karting, a kart tries to pass when it has caught up with the kart ahead and takes the side with more free track.

@@ -988,7 +988,10 @@ class ModelsRequest(BaseModel):
 @router.post("/models")
 async def list_models(body: ModelsRequest, session=Depends(get_current_session)):
     """Fetch available models from the configured (or provided) provider."""
-    cfg = _read_cfg()
+    return await _list_provider_models(body, _read_cfg())
+
+
+async def _list_provider_models(body: ModelsRequest, cfg: dict):
     pid = body.provider or cfg.get("provider", "gemini")
     meta = PROVIDERS.get(pid, PROVIDERS["custom"])
     base_url = body.base_url or cfg.get("base_url") or meta["base_url"]
@@ -1704,7 +1707,7 @@ def _read_cli_usage(provider: str, user: str, home: str, cmd_bin: str,
 
 def _discover_cli_models(provider: dict, cmd_bin: str, eu: str, home: str,
                          reasoning_by_model: dict[str, list[str]] | None = None,
-                         model_aliases: dict[str, str] | None = None) -> list[str]:
+                         model_aliases: dict[str, str] | None = None, *, require_catalog: bool = False) -> list[str] | None:
     discovery = provider.get("model_discovery")
     env = {**os.environ, "HOME": home, "USER": eu, "LOGNAME": eu, "PATH": _cli_search_path(home)}
     try:
@@ -1756,7 +1759,7 @@ def _discover_cli_models(provider: dict, cmd_bin: str, eu: str, home: str,
                 capture_output=True, text=True, timeout=15, env=env,
             )
             if proc.returncode != 0:
-                return []
+                return None if require_catalog else []
             data = json.loads(proc.stdout)
             models = {
                 model["slug"]: model for model in data.get("models", [])
@@ -1777,12 +1780,12 @@ def _discover_cli_models(provider: dict, cmd_bin: str, eu: str, home: str,
                 capture_output=True, text=True, timeout=10, env=env,
             )
             if proc.returncode != 0:
-                return []
+                return None if require_catalog else []
             lines = [line.split() for line in proc.stdout.splitlines() if line.strip()]
             return list(dict.fromkeys(parts[0] for parts in lines if parts and parts[0].upper() != "NAME"))
     except Exception:
         pass
-    return list(provider.get("model_choices") or [])
+    return None if require_catalog else list(provider.get("model_choices") or [])
 
 
 def _detected_cli_providers(eu: str):
@@ -2397,3 +2400,131 @@ def _workspace_inventory(token: str, location: str = "", relative_file: str = ""
             except OSError:
                 continue
         return {"location": root, "entries": entries, "limited": len(entries) >= 200}
+
+
+# ── Reading a project folder for the connector generator ──────────
+# The public API (apps/mvmai/api.py) is confined to its own folder, so the
+# folder of the administrator's project is read here.
+MCP_CONTEXT_CHARS = 60000
+MCP_FILE_CHARS = 12000
+MCP_TREE_LINES = 150
+MCP_MAX_FILE_BYTES = 400000
+MCP_MAX_DEPTH = 6
+
+_MCP_SKIP_DIRS = {".git", "node_modules", "vendor", "storage", "cache", "venv", ".venv", "__pycache__", "build",
+              "dist", ".idea", ".vscode", "tests", "test", "public", "bootstrap", "migrations", "lang", "resources"}
+_MCP_SKIP_FILES = re.compile(r"(^\.env|\.pem$|\.key$|\.p12$|\.sqlite3?$|\.db$|\.lock$|id_rsa|secret|credential|password|"
+                         r"\.min\.js$|\.map$)", re.I)
+_MCP_EXTS = {".php", ".py", ".js", ".ts", ".rb", ".go", ".java", ".kt", ".cs", ".json", ".yaml", ".yml", ".md"}
+_MCP_SCORES = [
+    (re.compile(r"(openapi|swagger)", re.I), 100),
+    (re.compile(r"(^|/)routes?/", re.I), 90),
+    (re.compile(r"(^|/)(urls|routes|router|api)\.(py|js|ts|rb|php)$", re.I), 85),
+    (re.compile(r"controller", re.I), 60),
+    (re.compile(r"(^|/)(readme|api)\.md$", re.I), 50),
+    (re.compile(r"(^|/)(composer|package)\.json$", re.I), 20),
+]
+
+
+def _mcp_score(rel: str) -> int:
+    return max([pts for rx, pts in _MCP_SCORES if rx.search(rel)] or [0])
+
+
+def mcp_project_context(session, folder: str = "", shared: dict | None = None) -> str:
+    """The text of the files that most likely describe a project's routes.
+
+    The folder is read as the signed-in Linux person (they must be able to read
+    it, as in File Manager), either on this server or in a shared folder
+    connected to it. Called from an app's request, so it lifts the app's
+    confinement first: this is the system access the generator exists for."""
+    from backend.app_isolation import release
+    with release():
+        fp = sys.modules.get("backend.filepicker")
+        if fp is None:
+            import backend.filepicker as fp
+        if shared:
+            return _mcp_shared_context(fp, session, shared)
+        return _mcp_server_context(fp, session, folder)
+
+
+def _mcp_server_context(fp, session, folder: str) -> str:
+    real = fp.resolve_server_path(session, folder, roots=["/"], kind="dir")
+    user = session["effective_user"]
+    skip = []
+    for name in sorted(_MCP_SKIP_DIRS):
+        skip += ["-o", "-name", name] if skip else ["-name", name]
+    raw = fp.run_as_bytes(user, ["find", real, "-mindepth", "1", "-maxdepth", str(MCP_MAX_DEPTH + 1),
+                                 "(", "-type", "d", "(", *skip, "-o", "-name", ".*", ")", "-prune", ")",
+                                 "-o", "(", "-type", "f", "-printf", "%P\\0%s\\0", ")"]).split(b"\0")
+    entries = []
+    for i in range(0, len(raw) - 1, 2):
+        try:
+            entries.append((raw[i].decode("utf-8", "replace"), int(raw[i + 1])))
+        except ValueError:
+            continue
+
+    def read(rel):
+        handle, _size = fp.open_server_file(user, real, rel)
+        try:
+            return handle.read(MCP_FILE_CHARS * 4).decode("utf-8", "replace")
+        finally:
+            handle.close()
+    return _mcp_assemble(entries, read)
+
+
+def _mcp_shared_context(fp, session, shared: dict) -> str:
+    owner = session["effective_user"]
+    try:
+        folder_id = int(shared.get("folderId"))
+    except (TypeError, ValueError):
+        raise ValueError("folder_not_found")
+    base = str(shared.get("path") or "").strip("/")
+    entries, queue, calls = [], [("", 0)], 0
+    while queue and calls < 80:
+        rel, depth = queue.pop(0)
+        calls += 1
+        listing, permissions = fp.shared_listing(owner, folder_id, "/".join(x for x in (base, rel) if x))
+        if calls == 1 and "read" not in permissions:
+            raise ValueError("folder_not_found")
+        for item in listing:
+            name = item.get("name") if isinstance(item, dict) else None
+            if not isinstance(name, str) or not name or "/" in name or name in (".", ".."):
+                continue
+            child = f"{rel}/{name}" if rel else name
+            if item.get("type") == "dir":
+                if depth < MCP_MAX_DEPTH and name not in _MCP_SKIP_DIRS and not name.startswith("."):
+                    queue.append((child, depth + 1))
+            elif item.get("type") == "file":
+                entries.append((child, int(item.get("size") or 0)))
+
+    def read(rel):
+        data = fp.shared_read_head(owner, folder_id, "/".join(x for x in (base, rel) if x), MCP_FILE_CHARS * 4)
+        return data.decode("utf-8", "replace")
+    return _mcp_assemble(entries, read)
+
+
+def _mcp_assemble(entries, read) -> str:
+    """Pick the files worth reading from (relative path, size) pairs."""
+    found = []
+    for rel, size in entries:
+        name = os.path.basename(rel)
+        if _MCP_SKIP_FILES.search(name) or os.path.splitext(name)[1].lower() not in _MCP_EXTS or size > MCP_MAX_FILE_BYTES:
+            continue
+        if any(part in _MCP_SKIP_DIRS or part.startswith(".") for part in rel.split("/")[:-1]):
+            continue
+        found.append((_mcp_score(rel), rel))
+    found.sort(key=lambda x: (-x[0], x[1]))
+    tree = [rel for _score, rel in sorted(found, key=lambda x: x[1])][:MCP_TREE_LINES]
+    parts = ["Files of the project (excerpt):\n" + "\n".join(tree)]
+    used = len(parts[0])
+    for score, rel in found:
+        if score <= 0 or used >= MCP_CONTEXT_CHARS:
+            break
+        try:
+            text = read(rel)[:MCP_FILE_CHARS]
+        except Exception:
+            continue
+        block = f"\n\n=== {rel} ===\n{text}"
+        used += len(block)
+        parts.append(block)
+    return "".join(parts)[:MCP_CONTEXT_CHARS + 20000]

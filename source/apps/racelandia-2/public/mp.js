@@ -3322,13 +3322,18 @@ ${league.divisions.map(div=>`<div class="ap-card">
     });
   }
   const lapAtT = (r, t) => r.frames[Math.max(0, Math.min(r.frames.length / r.FRAME - 1, Math.floor(t * 30))) * r.FRAME + Math.max(0, (simMod?.FRAME_FIELDS || []).indexOf('lap'))] || 0;
+  // A practice is judged against the driver himself: the car's reference is fixed by the server for the session
+  function withPractice(base, car) {
+    const ref = car?.msg?.practice_ref;
+    return ref && isPracticeSession(car.msg) ? { ...base, practice: { ref, compoundAt: t => compoundAt(car, t) } } : base;
+  }
   function bothTiming(t, lp) {
-    const base = timingBase();
+    const base = withPractice(timingBase(), cars[carIdx]);
     const mine = mods.TIMING.qualifyingTiming(run, t, lp, base);
     if (cars.length < 2) return { mine, mate: null };
     const o = cars[1 - carIdx], oLap = lapAtT(o.run, t);
     // Without a field (a private practice) the two cars are still judged together: one purple per sector between them.
-    const oBase = soloSession(pb.msg) ? {} : { ...o.sec, field: recordField(), offset: pb.lightsOut, own: null, from: partFrom() };
+    const oBase = withPractice(soloSession(pb.msg) ? {} : { ...o.sec, field: recordField(), offset: pb.lightsOut, own: null, from: partFrom() }, o);
     const mate = mods.TIMING.qualifyingTiming(o.run, t, oLap, oBase);
     return { mine: mods.TIMING.qualifyingTiming(run, t, lp, { ...base, mates: [mate.marks] }), mate: mods.TIMING.qualifyingTiming(o.run, t, oLap, { ...oBase, mates: [mine.marks] }) };
   }
@@ -3398,15 +3403,24 @@ ${league.divisions.map(div=>`<div class="ap-card">
     const practice = isPracticeSession(pb.msg), solo = soloSession(pb.msg);
     const showLapSplits = practice || pb.msg.kind === 'qualifying' || pb.msg.weekend?.phase === 'qualifying';
     // With a field (qualifying, league practice) the gaps are to the best lap of the session; alone, to the car's own best.
-    const sessionBest = !solo && showLapSplits ? mods.TIMING.sessionBestLap(
+    const sessionBest = showLapSplits ? mods.TIMING.sessionBestLap(
       recordField(), S.t, pb.lightsOut, timing.bestLapData, mateTiming?.bestLapData
     ) : null;
     Object.assign(secColors,timing.colors);
     if ((lp >= 1 || race && lp >= 0) && timing.invalid && ownStatus !== 'charge') $('#h-lap').textContent += ' · ' + _t('ap_lap_deleted');
     const deltaText = d => d == null ? '—' : (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d).toFixed(3);
     const cumStr = x => x == null ? '—' : x >= 60 ? lapStr(x) : x.toFixed(3);
+    // In a practice the reference is the driver's own best on the tyre of the lap: the sector, the first two together
+    // and the best lap, whichever tyres it was set on.
+    const practiceCar = result => result === mateTiming && cars.length > 1 ? cars[1 - carIdx] : cars[carIdx];
+    const practiceReference = (cells, result) => {
+      const car = practiceCar(result), ref = car?.msg?.practice_ref;
+      if (!ref || !isPracticeSession(car.msg)) return null;
+      const tyre = cells.find(Boolean)?.compound || compoundAt(car, S.t);
+      return { sectors: [0, 1, 2].map(i => mods.TIMING.practiceRefSector(ref, tyre, i)), lap: mods.TIMING.practiceRefLap(ref, tyre) };
+    };
     const splitsOf = (cells, result) => mods.TIMING.lapSplits(
-      cells, mods.TIMING.bestSectorReference(cells, result.overallBests, sessionBest?.time ?? result.bestLap), result.completed.find(l => l.n === cells[2]?.lap)?.time
+      cells, practiceReference(cells, result) || mods.TIMING.bestSectorReference(cells, result.overallBests, sessionBest?.time ?? result.bestLap), result.completed.find(l => l.n === cells[2]?.lap)?.time
     );
     const buildSecs = (cells, live, result = timing) => {
       if (showLapSplits) return splitsOf(cells, result).map((split, i) => {
@@ -3442,9 +3456,9 @@ ${league.divisions.map(div=>`<div class="ap-card">
     if (spectate) {
       // the classification stays the one of our own car, whoever is watched
       const own = cars[carIdx], ownLap = lapAtT(own.run, pb.t);
-      const ownBase = solo ? {} : { ...own.sec, field: recordField(), offset: pb.lightsOut, own: ownSectors(), from: partFrom() };
+      const ownBase = withPractice(solo ? {} : { ...own.sec, field: recordField(), offset: pb.lightsOut, own: ownSectors(), from: partFrom() }, own);
       const ownTiming = mods.TIMING.qualifyingTiming(own.run, pb.t, ownLap, ownBase);
-      paintOrder(ownTiming.bestLap, ownTiming, { ...S, t: pb.t, lap: ownLap }, !solo && showLapSplits ? mods.TIMING.sessionBestLap(recordField(), pb.t, pb.lightsOut, ownTiming.bestLapData, mateTiming?.bestLapData) : null);
+      paintOrder(ownTiming.bestLap, ownTiming, { ...S, t: pb.t, lap: ownLap }, showLapSplits ? mods.TIMING.sessionBestLap(recordField(), pb.t, pb.lightsOut, ownTiming.bestLapData, mateTiming?.bestLapData) : null);
     } else paintOrder(timing.bestLap,timing,S,sessionBest);
     const latest=timing.latest, bn=$('#h-banner');
     if (latest && latest.valid && S.t-latest.t < 3) {
@@ -3792,7 +3806,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
     // fuel burnt per lap on laps without a stop (the outlap excluded), so the team can advise the fuel to load next time
     const fuelPerLap = r => { const used = []; r.laps.forEach((l, i) => { const p = r.laps[i - 1]; if (i >= 1 && p && !l.pit && !p.pit && p.fuel > l.fuel) used.push(p.fuel - l.fuel); }); return used.length ? +(used.reduce((x, y) => x + y, 0) / used.length).toFixed(3) : 0; };
     const reportOf = r => ({ duration: r.finishT ? r.finishT - r.lightsOut : Math.max(0, r.t - r.lightsOut),
-      laps: r.laps.map(l => ({ time: l.time, valid: l.valid, invalidated: r.events.some(e => e.lap === l.n && ['limits','crash','recovering','recovery','fuel'].includes(e.type)), out: l.out, sectors: l.sectors, pen: l.pen, pit: l.pit,
+      laps: r.laps.map(l => ({ time: l.time, valid: l.valid, invalidated: r.events.some(e => e.lap === l.n && ['limits','crash','recovering','recovery','fuel'].includes(e.type)), out: l.out, sectors: l.sectors, pen: l.pen, pit: l.pit, compound: l.compound,
         drive: { slip: !!l.slip, water: l.water || 0, lock: (l.m?.lockF || 0) + (l.m?.lockR || 0), spin: l.m?.spin || 0, us: l.m?.us || 0 } })),
       fuel_lap: fuelPerLap(r), dnf: r.dnf, impact: r.impact, failed: r.failed, spins: r.spins, bottoming: r.bottomT, race_time: r.raceTime(),
       pits: r.pits.map(p => ({ compound: p.compound, tyres: p.tyres })), final_setup: r.setup, damage_parts: r.partDamage, swap_log: r.swaps, tyre_log: r.tyreLogNow(),
@@ -3862,7 +3876,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
     // A league session is billed with the whole weekend: its money appears only in the weekend's account after the race.
     const weekendBill = !!(reference?.deferred_cost || m.weekend);
     const teammate = result.other ? (selected === 1 ? result.laps : result.other.laps) : [];
-    const race = m.kind === 'race',q=m.qualification,fin=mods.TIMING.finalSectorColours(m.laps,solo ? null : reference?.timing_field,null,teammate);
+    const race = m.kind === 'race',q=m.qualification,fin=m.goal && entry?.msg?.practice_ref ? mods.TIMING.practiceFinalColours(m.laps,entry.msg.practice_ref) : mods.TIMING.finalSectorColours(m.laps,solo ? null : reference?.timing_field,null,teammate);
     const rows = m.laps.map((l, i) => {
       const cells = l.sectors.map((s, n) => `<span class="ap-sc ${fin[i + ':' + n] || ''}">${secStr(s)}</span>`).join('');
       return `<tr class="${l.valid ? (m.best && l.time === m.best.time ? 'best' : '') : 'inv'}"><td>${l.out ? _t('ap_out') : race ? i + 1 : i}</td><td>${lapStr(l.time)}${!l.valid && !l.out ? ' <small class="ap-lap-deleted">'+esc(_t('ap_invalid'))+'</small>' : ''}${l.pen ? ` <small>+${l.pen}s</small>` : ''}${l.pit ? ' 🅿' : ''}</td>
@@ -3870,6 +3884,9 @@ ${league.divisions.map(div=>`<div class="ap-card">
     }).join('');
     const gains = Object.entries(m.gains || {}).map(([k, v]) => `<span class="${v < 0 ? 'neg' : ''}">${esc(_t('ap_k_' + k))} ${v > 0 ? '+' : ''}${v.toFixed(2)}</span>`).join('');
     const gainsLost = Object.entries(m.gains_lost || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="neg">${esc(_t('ap_k_' + k))} ${v.toFixed(2)}</span>`).join('');
+    // the goals of a practice: how many of the driver's own times were beaten, and so how much of the learning he keeps
+    const goal = m.goal ? `<h3>${esc(_t('ap_goal_h'))}</h3><p>${esc(_t(m.goal.wet ? 'ap_goal_line_wet' : 'ap_goal_line', { hits: m.goal.hits, n: m.goal.targets, pct: Math.round(m.goal.share * 100) }))}</p>
+      <div class="ap-tags">${m.goal.items.map(g => `<span class="${g.hit ? '' : 'neg'}">${g.lap ? esc(_t('ap_goal_lap')) : (g.c ? esc(_t('ap_c_' + g.c)) + ' ' : '') + 'S' + (g.sec + 1)} ${g.hit ? '✓' : '✗'}</span>`).join('')}</div>` : '';
     const cm = comments(simulation).map(c => `<li>${esc(_t('ap_fb_' + c))}</li>`).join('');
     const wear = Object.entries(m.wear || {}).filter(([, v]) => v > 0.004).map(([k, v]) => `<span>${esc(_t('ap_part_' + k))} −${Math.round(v * 100)}%</span>`).join('');
     const dmg = Object.entries(m.damage || {}).filter(([, v]) => v > 0.01).map(([k, v]) => `<span class="neg">${esc(_t('ap_part_' + k))} −${Math.round(v * 100)}%</span>`).join('');
@@ -3894,7 +3911,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
           ${wear ? `<h3>${esc(_t('ap_wear_added'))}</h3><div class="ap-tags">${wear}</div>` : ''}
           ${dmg ? `<h3>${esc(_t('ap_damage'))}</h3><div class="ap-tags">${dmg}</div>` : ''}
           ${gains ? `<h3>${esc(_t('ap_learned'))}</h3><div class="ap-tags">${gains}</div>` : (m.cheat ? '' : `<div class="ap-hint">${esc(_t('ap_learn_none'))}</div>`)}
-          ${gainsLost ? `<h3>${esc(_t('ap_learn_lost'))}</h3><div class="ap-tags">${gainsLost}</div>` : ''}</div>
+          ${gainsLost ? `<h3>${esc(_t('ap_learn_lost'))}</h3><div class="ap-tags">${gainsLost}</div>` : ''}${goal}</div>
       </div>
       ${m.weekend?.classification?.length ? mods.DIVISION.classificationHtml(m.weekend.classification,_t,lapStr,personName) : ''}
       ${m.weekend ? `<p class="ap-hint">${esc(_t('ap_recovery_rule'))}</p>` : ''}

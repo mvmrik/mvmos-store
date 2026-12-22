@@ -10,7 +10,7 @@
     "subtitles",
     "player"
   ],
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "A browser video library for movies, series and personal recordings, with subtitles and individual watching progress.",
   "entry": "main.js",
   "css": "style.css",

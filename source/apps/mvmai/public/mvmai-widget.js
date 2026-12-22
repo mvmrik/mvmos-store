@@ -590,11 +590,64 @@
       .mvmai-lightbox img{max-width:100%;max-height:100%;border-radius:.4rem;box-shadow:0 0 30px rgba(0,0,0,.6)}
       .mvmai-lightbox-close{position:absolute;top:.6rem;right:.6rem;width:2.4rem;height:2.4rem;border-radius:50%;border:0;cursor:pointer;
         background:rgba(0,0,0,.65);color:#fff;font-size:1.1rem;line-height:1}
-      .mvmai-term-btn{margin-left:auto;background:none;border:0;cursor:pointer;font-size:1rem;line-height:1;padding:.2rem .4rem;border-radius:.4rem;color:inherit;opacity:.8}
+      .mvmai-term-btn{margin-left:0;background:none;border:0;cursor:pointer;font-size:1rem;line-height:1;padding:.2rem .4rem;border-radius:.4rem;color:inherit;opacity:.8}
       .mvmai-gal-btn{margin-left:auto;background:none;border:0;cursor:pointer;font-size:1rem;line-height:1;padding:.2rem .4rem;border-radius:.4rem;color:inherit;opacity:.8}
       .mvmai-gal-btn:hover{opacity:1;background:var(--pub-surface2,#313244)}
       .mvmai-gal-btn+.mvmai-term-btn{margin-left:0}
       .mvmai-gal-btn+.mvmai-price{margin-left:.6rem}
+      .mvmai-mcp-btn{background:none;border:0;cursor:pointer;font-size:1rem;line-height:1;padding:.2rem .4rem;border-radius:.4rem;color:inherit;opacity:.8}
+      .mvmai-mcp-btn:hover{opacity:1;background:var(--pub-surface2,#313244)}
+      .mvmai-mcp-btn+.mvmai-price{margin-left:.6rem}
+      .mvmai-mcp-btn.pinned{opacity:1;background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e));font-weight:700;font-size:.85rem}
+      .mvmai-mcp-btn.pinned::after{content:attr(data-n);margin-left:.25rem;font-size:.72rem}
+      .mvmai-mcp-btn.pinned:hover{filter:brightness(1.1);background:var(--pub-accent,#89b4fa)}
+      .mvmai-gal.mvmai-mcp{z-index:95}
+      .mvmai-mcp-pin{display:flex;align-items:center;gap:.35rem;margin-top:.45rem;font-size:.78rem;color:var(--pub-fg,#cdd6f4)}
+      .mvmai-mcp-hint{font-size:.74rem;color:var(--pub-fg2,#a6adc8);margin:0 0 .7rem;line-height:1.4}
+      .mvmai-model-connectors{margin-top:.7rem}
+      .mvmai-pub-dialog .mvmai-model-connectors label.mvmai-mcp-pin{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:.5rem;margin:.3rem 0 0;font-size:.85rem;font-weight:400;text-align:left;color:var(--pub-fg,#cdd6f4)}
+      .mvmai-pub-dialog .mvmai-model-connectors input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}
+      .mvmai-model-connectors button{margin-top:.5rem;background:var(--pub-surface2,#313244);color:var(--pub-fg,#cdd6f4);border:1px solid var(--pub-border,#45475a);border-radius:.4rem;padding:.25rem .6rem;font-size:.76rem;cursor:pointer}
+      .mvmai-mcp .mvmai-gal-body{max-width:46rem;width:100%;margin:0 auto;box-sizing:border-box}
+      .mvmai-mcp-intro{color:var(--pub-fg2,#a6adc8);font-size:.82rem;line-height:1.45;margin:0 0 .8rem}
+      .mvmai-mcp-card{border:1px solid var(--pub-border,#45475a);border-radius:.6rem;padding:.65rem .75rem;margin-bottom:.6rem;background:var(--pub-surface1,transparent)}
+      .mvmai-mcp-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+      .mvmai-mcp-name{font-weight:700;font-size:.9rem;margin-right:auto;overflow-wrap:anywhere}
+      .mvmai-mcp .mvmai-gal-body>button,.mvmai-mcp-row button,.mvmai-mcp-actions button{background:var(--pub-surface2,#313244);color:var(--pub-fg,#cdd6f4);border:1px solid var(--pub-border,#45475a);border-radius:.4rem;padding:.22rem .55rem;font-size:.76rem;cursor:pointer}
+      .mvmai-mcp .mvmai-gal-body>button.primary,.mvmai-mcp-row button.primary,.mvmai-mcp-actions button.primary{background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e));border-color:transparent;font-weight:700}
+      .mvmai-mcp-row button[disabled],.mvmai-mcp-actions button[disabled]{opacity:.55;cursor:default}
+      .mvmai-mcp-on{display:inline-flex;align-items:center;gap:.3rem;font-size:.78rem;color:var(--pub-fg2,#a6adc8)}
+      .mvmai-mcp-meta{font-size:.76rem;color:var(--pub-fg2,#a6adc8);margin-top:.3rem;overflow-wrap:anywhere}
+      .mvmai-mcp-err{font-size:.78rem;color:var(--pub-red,#f38ba8);margin-top:.3rem;overflow-wrap:anywhere}
+      .mvmai-mcp-card details{margin-top:.45rem;font-size:.78rem}
+      .mvmai-mcp-card summary{cursor:pointer;color:var(--pub-fg2,#a6adc8)}
+      .mvmai-mcp-instr{white-space:pre-wrap;margin:.35rem 0;color:var(--pub-fg2,#a6adc8);line-height:1.4;overflow-wrap:anywhere}
+      .mvmai-mcp-tool{display:flex;gap:.45rem;align-items:flex-start;padding:.25rem 0;border-top:1px solid var(--pub-border,#45475a)}
+      .mvmai-mcp-tool b{font-size:.78rem;overflow-wrap:anywhere}
+      .mvmai-mcp-tool span{display:block;color:var(--pub-fg2,#a6adc8);font-size:.72rem;line-height:1.35;overflow-wrap:anywhere}
+      .mvmai-mcp-tool b .mvmai-mcp-ro{display:inline;border:1px solid var(--pub-border,#45475a);border-radius:.3rem;padding:0 .3rem;font-size:.66rem;margin-left:.3rem;font-weight:400;color:var(--pub-fg2,#a6adc8)}
+      .mvmai-mcp-form label{display:block;font-size:.76rem;color:var(--pub-fg2,#a6adc8);margin:.6rem 0 .2rem}
+      .mvmai-mcp-form input[type=text],.mvmai-mcp-form input[type=password],.mvmai-mcp-form select,.mvmai-mcp-form textarea{width:100%;box-sizing:border-box;background:var(--pub-surface2,#313244);color:var(--pub-fg,#cdd6f4);border:1px solid var(--pub-border,#45475a);border-radius:.4rem;padding:.4rem .5rem;font:inherit;font-size:.82rem}
+      .mvmai-mcp-form textarea{min-height:3.6rem;font-family:monospace;font-size:.76rem}
+      .mvmai-mcp-note{font-size:.74rem;color:var(--pub-fg2,#a6adc8);margin-top:.25rem;line-height:1.4}
+      .mvmai-mcp-actions{display:flex;gap:.5rem;margin-top:.9rem}
+      .mvmai-mcp-ctool>summary{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;cursor:pointer}
+      .mvmai-mcp-ctool>summary b{font-size:.82rem;overflow-wrap:anywhere}
+      .mvmai-mcp-ro{border:1px solid var(--pub-border,#45475a);border-radius:.3rem;padding:0 .3rem;font-size:.66rem;color:var(--pub-fg2,#a6adc8)}
+      .mvmai-mcp-prow{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-bottom:.35rem}
+      .mvmai-mcp-prow input[type=text]{flex:1 1 7rem;width:auto}
+      .mvmai-mcp-prow select{flex:0 1 8rem;width:auto}
+      .mvmai-mcp-testform{display:none;margin-top:.4rem}
+      .mvmai-mcp-test.open .mvmai-mcp-testform{display:block}
+      .mvmai-mcp-testout{white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto;margin:.5rem 0 0;padding:.5rem;border:1px solid var(--pub-border,#45475a);border-radius:.4rem;background:var(--pub-surface2,#313244);color:var(--pub-fg,#cdd6f4);font-size:.74rem}
+      .mvmai-mcp-testout.bad{border-color:var(--pub-danger,#f38ba8)}
+      .mvmai-mcp-form select{max-width:100%}
+      .mvmai-mcp-sub{font-size:.85rem;margin:1rem 0 .5rem}
+      .mvmai-mcp-adv{margin:.8rem 0;font-size:.85rem}.mvmai-mcp-adv>summary{cursor:pointer;font-weight:600}
+      .mvmai-mcp-copy{display:flex;gap:.4rem;align-items:flex-start}
+      .mvmai-mcp-copy input,.mvmai-mcp-copy pre{flex:1;min-width:0;margin:0}
+      .mvmai-mcp-copy pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--pub-surface2,#313244);color:var(--pub-fg,#cdd6f4);border:1px solid var(--pub-border,#45475a);border-radius:.4rem;padding:.4rem .5rem;font-size:.72rem}
+      .mvmai-mcp-copy button{background:var(--pub-surface2,#313244);color:var(--pub-fg,#cdd6f4);border:1px solid var(--pub-border,#45475a);border-radius:.4rem;padding:.25rem .6rem;font-size:.76rem;cursor:pointer;flex-shrink:0}
       .mvmai-gal{position:absolute;inset:0;z-index:70;background:var(--pub-bg,#1e1e2e);display:flex;flex-direction:column;min-height:0}
       .mvmai-gal-head{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.6rem .9rem;flex-shrink:0;border-bottom:1px solid var(--pub-border,#45475a)}
       .mvmai-gal-head b{font-size:.95rem;margin-right:auto}
@@ -842,7 +895,23 @@
       .mvmai-model-dialog .mvmai-model-fields label{gap:.4rem;font-size:.8rem;font-weight:600}
       .mvmai-model-dialog .mvmai-model-fields label[hidden]{display:none}
       .mvmai-model-dialog .mvmai-model-fields select{min-height:2.75rem;border-radius:.55rem;padding:.55rem .7rem}
+      .mvmai-model-row{display:flex;align-items:flex-end;gap:.45rem}
+      .mvmai-model-row[hidden]{display:none}
+      .mvmai-model-row label{flex:1;min-width:0}
+      .mvmai-model-row button{display:grid;place-items:center;min-width:2.75rem;height:2.75rem;
+        color:var(--pub-fg,#cdd6f4);background:var(--pub-surface2,#313244);
+        border:1px solid var(--pub-border,#45475a);border-radius:.55rem;cursor:pointer}
+      .mvmai-model-row button[hidden]{display:none}
+      .mvmai-model-row button:hover{background:var(--pub-surface3,var(--pub-surface1,#181825))}
+      .mvmai-model-row button:focus-visible{outline:2px solid var(--pub-fg,#cdd6f4);outline-offset:2px}
+      .mvmai-model-row button svg{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:1.75}
+      .mvmai-model-preset-name input{min-height:2.5rem}
+      .mvmai-model-name-actions{display:flex;justify-content:flex-end;gap:.45rem;margin-top:.45rem}
+      .mvmai-model-name-actions button{min-height:2.5rem;padding:.45rem .8rem;border:0;border-radius:.5rem;
+        font:inherit;font-size:.82rem;font-weight:600;cursor:pointer}
+      .mvmai-model-name-actions button:hover{filter:brightness(1.1)}
       .mvmai-model-branch-status{color:var(--pub-fg,#cdd6f4);overflow-wrap:anywhere}
+      .mvmai-model-preset-status{color:var(--pub-fg,#cdd6f4);font-size:.8rem;overflow-wrap:anywhere}
       .mvmai-model-dialog .mvmai-pub-dialog-actions{display:block}
       .mvmai-model-dialog .mvmai-model-confirm{width:100%;min-height:2.8rem;border:0;border-radius:.6rem;
         background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e));font-size:.9rem;font-weight:700;
@@ -917,7 +986,10 @@
     var chatProvider = null;
     var chatModel = null;
     var chatReasoningEffort = '';
+    var chatPreset = null;
     var newProjectModel = null; // Confirmed choice for the next new chat.
+    var draftPins = [];         // Connectors pinned to the new chat that has no first message yet.
+    var pinsBySession = {};     // Connectors pinned to each saved chat.
     var projects = [];
     var activeProject = null;   // {id, name, path} — fixed at session creation
     var viewScope = 'all';      // what the sidebar lists: 'all' chats (home), 'none' (chats without a project) or 'project'
@@ -1076,6 +1148,7 @@
             ${me.is_admin ? '<span class="mvmai-badge">' + esc(t('mvmai_pub_admin_badge')) + '</span>' : ''}
             <span class="mvmai-project-badge" hidden></span>
             <button class="mvmai-gal-btn" type="button" title="${esc(t('mvmai_gal_title'))}">🖼</button>
+            <button class="mvmai-mcp-btn" type="button" title="${esc(t('mvmai_mcp_title'))}">🔌</button>
             ${hasBrowserControls ? '<button class="mvmai-browser-btn" type="button">' + esc(t('mvmai_browser_title')) + '</button>' : ''}
             ${terminalButtonShown() ? '<button class="mvmai-term-btn" type="button" title="' + esc(t('mvmai_pub_term_title')) + '">🖥</button>' : ''}
             ${priceHint}
@@ -1156,12 +1229,12 @@
       function projectStartState() { return !!(me.is_admin && !sessionId && !newProjectModel); }
       // Remember the latest chat configuration separately for each project and for chats without a project.
       function lastModelKey(project) { return 'mvmai_last_model_' + (project ? 'p_' + project.id : 'none'); }
-      function readLastModel() {
-        try { var v = JSON.parse(localStorage.getItem(lastModelKey(activeProject)) || 'null'); return v && typeof v.provider === 'string' ? v : null; } catch (_) { return null; }
+      function readLastModel(project) {
+        try { var v = JSON.parse(localStorage.getItem(lastModelKey(project)) || 'null'); return v && typeof v.provider === 'string' ? v : null; } catch (_) { return null; }
       }
-      function rememberModel(project, provider, model, effort) {
+      function rememberModel(project, provider, model, effort, preset) {
         try {
-          localStorage.setItem(lastModelKey(project), JSON.stringify({provider: provider, model: model, reasoning_effort: effort}));
+          localStorage.setItem(lastModelKey(project), JSON.stringify({provider: provider, model: model, reasoning_effort: effort, preset_id: preset?.id}));
         } catch (_) {}
       }
       function currentUsageProvider() {
@@ -1336,6 +1409,7 @@
         });
       }
       function refreshComposer() {
+        paintMcp();
         var bar = root.querySelector('.mvmai-inputbar');
         if (bar) bar.style.display = (projectStartState() || archivedSession) ? 'none' : '';
         archiveNoticeEl.hidden = !archivedSession;
@@ -1352,10 +1426,13 @@
             var effort = ['codex-cli', 'claude-cli'].includes(currentUsageProvider())
               ? (chatProvider ? chatReasoningEffort : newProjectModel && newProjectModel.reasoning_effort)
               : undefined;
-            labelEl.textContent = modelWithReasoning(label, effort);
+            var preset = newProjectModel?.preset || (sessionId ? chatPreset : null);
+            var modelDescription = modelWithReasoning(label, preset?.reasoning_effort || effort);
+            labelEl.textContent = preset ? preset.name : modelDescription;
+            if (preset) labelEl.title = modelDescription;
             if (canChoose) {
               labelEl.type = 'button';
-              labelEl.title = t(sessionId ? 'mvmai_pub_model_change_title' : 'mvmai_pub_model_confirm_title');
+              if (!preset) labelEl.title = t(sessionId ? 'mvmai_pub_model_change_title' : 'mvmai_pub_model_confirm_title');
               labelEl.disabled = sending;
               labelEl.onclick = function () { chooseProjectModel(!!sessionId); };
             }
@@ -1660,45 +1737,116 @@
         if (!me.is_admin || root.querySelector('.mvmai-model-dialog')) return;
         if (archivedSession || sending || (switching ? !sessionId : !!sessionId)) return;
         var draftVersion = viewVersion;
-        var project = !switching && activeProject && projects.find(function (p) { return p.id === activeProject.id; });
-        var sections = (project && project.sections) || [];
-        var selectedProject = !switching ? activeProject : null;
-        var draftSection = selectedProject && selectedProject.section_id || '';
-        if (project && !newProjectModel) selectedProject = withSection(project, '');
-        var dialogTitle = t(switching ? 'mvmai_pub_model_change_title' : 'mvmai_pub_model_confirm_title');
+        var draftProject = switching ? null : activeProject;
+        var project = draftProject && (projects.find(function (p) { return p.id === draftProject.id; }) || draftProject);
+        var selectedProject = null;
+        var draftSection = draftProject && draftProject.section_id || '';
+        var dialogTitle = t(switching ? 'mvmai_pub_model_change_title' : 'mvmai_pub_new_chat');
         var backdrop = document.createElement('div');
         backdrop.className = 'mvmai-pub-dialog-backdrop mvmai-model-dialog';
         backdrop.innerHTML = '<div class="mvmai-pub-dialog" role="dialog" aria-modal="true" aria-label="' + esc(dialogTitle) + '">' +
           '<div class="mvmai-pub-dialog-title">' + esc(dialogTitle) + '</div>' +
+          (switching ? '' : '<div class="mvmai-model-fields mvmai-model-destination">' +
+            '<label>' + esc(t('mvmai_pub_chat_project')) + '<select class="mvmai-model-project"></select></label>' +
+            '<label hidden>' + esc(t('mvmai_pub_section_pick')) + '<select class="mvmai-model-section"></select></label></div>') +
           '<div class="mvmai-model-loading" role="status"><span class="mvmai-model-spinner"></span><span>' + esc(t('mvmai_pub_model_loading')) + '</span></div>' +
-          '<div class="mvmai-model-fields" hidden>' +
-          (sections.length ? '<label>' + esc(t('mvmai_pub_section_pick')) + '<select class="mvmai-model-section"></select></label>' : '') +
-          '<label>' + esc(t('mvmai_pub_model_provider')) + '<select class="mvmai-model-provider"></select></label>' +
-          '<label>' + esc(t('mvmai_pub_model_model')) + '<select class="mvmai-model-select"></select></label>' +
-          '<label class="mvmai-model-effort" hidden>' + esc(t('mvmai_pub_reasoning_effort')) + '<select></select></label>' +
-          '<div class="mvmai-model-branch" hidden></div></div>' +
+          '<div class="mvmai-model-fields mvmai-model-settings" hidden>' +
+          '<div class="mvmai-model-row mvmai-model-provider-row"><label><span>' + esc(t('mvmai_pub_model_provider')) + '</span><select class="mvmai-model-provider"></select></label>' +
+          '<button type="button" class="mvmai-model-preset-delete" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></svg></button></div>' +
+          '<div class="mvmai-model-preset-status" role="status" hidden></div>' +
+          '<div class="mvmai-model-row mvmai-model-value"><label>' + esc(t('mvmai_pub_model_model')) + '<select class="mvmai-model-select"></select></label></div>' +
+          '<div class="mvmai-model-row mvmai-model-effort" hidden><label>' + esc(t('mvmai_pub_reasoning_effort')) + '<select></select></label>' +
+          '<button type="button" class="mvmai-model-preset-save" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6"/></svg></button></div>' +
+          '<form class="mvmai-model-preset-name" hidden><label>' + esc(t('mvmai_pub_model_preset_name')) + '<input required maxlength="80"></label>' +
+          '<div class="mvmai-model-name-actions"><button type="button" class="mvmai-confirm-no">' + esc(t('mvmai_pub_cancel')) + '</button>' +
+          '<button type="submit" class="mvmai-confirm-yes">' + esc(t('mvmai_pub_save')) + '</button></div></form>' +
+          '<div class="mvmai-model-branch" hidden></div>' +
+          (switching ? '' : '<div class="mvmai-model-connectors" hidden></div>') + '</div>' +
           '<div class="mvmai-pub-dialog-hint mvmai-model-status" hidden></div>' +
           '<div class="mvmai-pub-dialog-hint mvmai-model-branch-status" role="status" hidden></div>' +
           '<div class="mvmai-pub-dialog-actions" hidden>' +
           '<button type="button" class="mvmai-confirm-yes mvmai-model-confirm" disabled>' + esc(t(switching ? 'mvmai_pub_model_change_confirm' : 'mvmai_pub_model_confirm')) + '</button></div></div>';
         root.querySelector('.mvmai-widget').appendChild(backdrop);
         var loadingEl = backdrop.querySelector('.mvmai-model-loading');
-        var fieldsEl = backdrop.querySelector('.mvmai-model-fields');
+        var fieldsEl = backdrop.querySelector('.mvmai-model-settings');
         var actionsEl = backdrop.querySelector('.mvmai-pub-dialog-actions');
         var providerSel = backdrop.querySelector('.mvmai-model-provider');
         var modelSel = backdrop.querySelector('.mvmai-model-select');
+        var providerLabel = providerSel.parentElement.querySelector('span');
+        var modelRow = backdrop.querySelector('.mvmai-model-value');
         var effortField = backdrop.querySelector('.mvmai-model-effort');
         var effortSel = effortField.querySelector('select');
+        var savePresetBtn = backdrop.querySelector('.mvmai-model-preset-save');
+        var deletePresetBtn = backdrop.querySelector('.mvmai-model-preset-delete');
+        var presetNameForm = backdrop.querySelector('.mvmai-model-preset-name');
+        var presetName = presetNameForm.querySelector('input');
+        for (var [button, key] of [[savePresetBtn, 'mvmai_pub_model_preset_save'], [deletePresetBtn, 'mvmai_pub_model_preset_delete']]) {
+          button.title = t(key);
+          button.setAttribute('aria-label', button.title);
+        }
         var statusEl = backdrop.querySelector('.mvmai-model-status');
+        var presetStatusEl = backdrop.querySelector('.mvmai-model-preset-status');
         var confirmBtn = backdrop.querySelector('.mvmai-model-confirm');
         var catalog, requestSeq = 0;
         var modelLoading = true, branchLoading = false, confirming = false;
+        var presets = [], presetGroup = document.createElement('optgroup'), selectedPreset = null;
+        var presetState = null;
+        var providerCatalogs = new Map();
+        var presetChecks = new Map();
+        var changingPresets = false;
+        presetGroup.label = t('mvmai_pub_model_presets');
+        var destinationEl = backdrop.querySelector('.mvmai-model-destination');
+        var projectSel = backdrop.querySelector('.mvmai-model-project');
         var sectionSel = backdrop.querySelector('.mvmai-model-section');
         var branchHost = backdrop.querySelector('.mvmai-model-branch');
         var branchStatus = backdrop.querySelector('.mvmai-model-branch-status');
         var pickedBranch = '', folderBranch = '';
+        // Connectors for the new chat: pinned to it, so it tries them first.
+        var chosenPins = draftPins.slice();
+        var connHost = backdrop.querySelector('.mvmai-model-connectors');
+        function loadModalConnectors() {
+          if (!connHost) return;
+          api('/mcp/connectors').then(function (d) {
+            if (!backdrop.isConnected || d.__status !== 200) return;
+            var list = (d.connectors || []).filter(function (c) { return c.enabled; });
+            connHost.replaceChildren();
+            connHost.hidden = false;
+            var title = document.createElement('div');
+            title.className = 'mvmai-branch-label';
+            title.textContent = '🔌 ' + t('mvmai_mcp_chat_connectors');
+            connHost.appendChild(title);
+            if (!list.length) {
+              var none = document.createElement('div');
+              none.className = 'mvmai-pub-dialog-hint';
+              none.textContent = t('mvmai_mcp_chat_none');
+              connHost.appendChild(none);
+            }
+            list.forEach(function (c) {
+              var row = document.createElement('label');
+              row.className = 'mvmai-mcp-pin';
+              var box = document.createElement('input');
+              box.type = 'checkbox';
+              box.checked = chosenPins.indexOf(c.id) >= 0;
+              box.onchange = function () {
+                chosenPins = chosenPins.filter(function (x) { return x !== c.id; });
+                if (box.checked) chosenPins.push(c.id);
+              };
+              row.appendChild(box);
+              row.appendChild(document.createTextNode(c.name));
+              connHost.appendChild(row);
+            });
+            var manage = document.createElement('button');
+            manage.type = 'button';
+            manage.textContent = t('mvmai_mcp_manage');
+            manage.onclick = function () { openConnectors({onClose: loadModalConnectors}); };
+            connHost.appendChild(manage);
+          });
+        }
+        loadModalConnectors();
         function updateConfirm() {
-          confirmBtn.disabled = modelLoading || branchLoading || confirming;
+          actionsEl.hidden = modelLoading || !presetNameForm.hidden;
+          confirmBtn.disabled = modelLoading || branchLoading || confirming || changingPresets || !presetNameForm.hidden ||
+            (selectedPreset && presetState !== 'available');
         }
         function loadBranches() {
           var target = selectedProject;
@@ -1718,7 +1866,9 @@
           api('/projects/' + encodeURIComponent(target.id) + '/branches' + sectionQuery(target, true)).then(function (info) {
             if (!backdrop.isConnected || selectedProject !== target || info.__status !== 200 || !info.is_repo || info.error) return;
             folderBranch = info.current || '';
-            pickedBranch = newProjectModel && draftSection === (target.section_id || '') ? newProjectModel.branch || '' : '';
+            if (newProjectModel && draftProject?.id === target.id && draftSection === (target.section_id || '')) {
+              pickedBranch = newProjectModel.branch || '';
+            }
             branchHost.hidden = false;
             branchHost.innerHTML = '<div class="mvmai-branch-label">' + esc(t('mvmai_pub_branch_label')) + '</div><div class="mvmai-branch-picker"></div>';
             branchPicker(branchHost.querySelector('.mvmai-branch-picker'), info.branches || [], pickedBranch, function (v) { pickedBranch = v; });
@@ -1728,34 +1878,213 @@
             updateConfirm();
           });
         }
-        if (sectionSel) {
-          [{id: '', name: mainLabel(project)}].concat(sections).forEach(function (section) {
-            sectionSel.add(new Option(section.name, section.id));
-          });
-          sectionSel.value = selectedProject.section_id || '';
+        function selectDestination(sectionId) {
+          var sections = project?.sections || [];
+          sectionSel.parentElement.hidden = !sections.length;
+          sectionSel.replaceChildren();
+          if (sections.length) {
+            sectionSel.add(new Option(mainLabel(project), ''));
+            sections.forEach(function (section) { sectionSel.add(new Option(section.name, section.id)); });
+          }
+          selectedProject = withSection(project, sectionId);
+          sectionSel.value = selectedProject?.section_id || '';
+          loadBranches();
+        }
+        if (projectSel) {
+          function renderProjectOptions() {
+            projectSel.replaceChildren(new Option(t('mvmai_pub_no_project'), ''));
+            projects.forEach(function (item) { projectSel.add(new Option(item.name, item.id)); });
+            if (project && !projects.some(function (item) { return item.id === project.id; })) {
+              projectSel.add(new Option(project.name, project.id));
+            }
+            projectSel.value = project?.id || '';
+          }
+          renderProjectOptions();
+          if (!projects.length) projectsReady.then(function () {
+            if (backdrop.isConnected) renderProjectOptions();
+          }).catch(function () {});
+          projectSel.onchange = function () {
+            project = projects.find(function (item) { return item.id === projectSel.value; }) || null;
+            selectDestination(project?.id === draftProject?.id && newProjectModel ? draftSection : '');
+            if (catalog) loadPreferredModel();
+          };
           sectionSel.onchange = function () {
             selectedProject = withSection(project, sectionSel.value);
             loadBranches();
           };
+          selectDestination(newProjectModel ? draftSection : '');
         }
-        loadBranches();
         function setLoading(busy) {
           modelLoading = busy;
           loadingEl.hidden = !busy;
           fieldsEl.hidden = busy;
-          actionsEl.hidden = busy;
           providerSel.disabled = busy;
           modelSel.disabled = busy;
           updateConfirm();
           if (busy) statusEl.hidden = true;
         }
         function labelFor(provider, model) {
-          var option = providerSel.selectedOptions[0];
+          var option = Array.from(providerSel.options).find(function (item) { return item.value === provider; });
           var name = option ? option.textContent : provider;
           if (provider === 'claude-cli' && Object.hasOwn(claudeAliases, model)) model = claudeAliases[model];
           return name + (model ? ' · ' + model : '');
         }
-        function loadModels(current, effort) {
+        function providerCatalog(provider) {
+          if (!providerCatalogs.has(provider)) {
+            var cli = (catalog.cli_providers || []).find(function (entry) { return entry.id === provider; });
+            if (cli && !cli.models_dynamic) {
+              providerCatalogs.set(provider, Promise.resolve({models: cli.model_choices || [], __status: 200}));
+            } else {
+              var path = cli ? '/model-options/cli-models' : '/model-options/models';
+              var request = api(path, {method: 'POST', body: JSON.stringify({provider: provider})}).then(function (data) {
+                if (provider === 'claude-cli' && data.__status === 200) claudeAliases = data.model_aliases || {};
+                return data;
+              }).catch(function () { return {}; });
+              if (provider === 'claude-cli') claudeCatalogRequest = request;
+              providerCatalogs.set(provider, request);
+            }
+          }
+          return providerCatalogs.get(provider);
+        }
+        async function checkPreset(preset) {
+          var cli = (catalog.cli_providers || []).find(function (entry) { return entry.id === preset.provider; });
+          if (!cli && !(catalog.api_providers || []).some(function (entry) { return entry.id === preset.provider; })) return 'missing';
+          if (catalog.fixed_connection && (preset.provider !== catalog.provider || preset.model !== catalog.model)) return 'connection';
+          if (preset.reasoning_effort && !(cli?.reasoning_efforts || []).includes(preset.reasoning_effort)) return 'missing';
+          if (!preset.model && !preset.reasoning_effort) return 'available';
+          var data = await providerCatalog(preset.provider);
+          if (data.__status !== 200 || data.catalog_available === false || !Array.isArray(data.models)) return 'unverified';
+          var aliases = data.model_aliases || {};
+          if (preset.model && cli && !cli.models_dynamic && !data.models.length) return 'unverified';
+          if (preset.model && !data.models.includes(preset.model) && !Object.hasOwn(aliases, preset.model) &&
+              !Object.values(aliases).includes(preset.model)) return 'missing';
+          var levels = data.reasoning_by_model?.[preset.model] || data.reasoning_by_model?.[aliases[preset.model]];
+          return preset.reasoning_effort && Array.isArray(levels) && !levels.includes(preset.reasoning_effort) ? 'missing' : 'available';
+        }
+        function showPresetState(state) {
+          presetState = state;
+          presetStatusEl.hidden = !state || state === 'available';
+          if (!presetStatusEl.hidden) {
+            presetStatusEl.textContent = t(state === 'checking' ? 'mvmai_pub_model_loading' : 'mvmai_pub_model_preset_' + state);
+          }
+          updateConfirm();
+        }
+        function renderPresetOptions() {
+          presetGroup.replaceChildren();
+          presets.forEach(function (preset) { presetGroup.appendChild(new Option(preset.name, 'preset:' + preset.id)); });
+          presetGroup.hidden = !presets.length;
+        }
+        function selectPreset(preset) {
+          var seq = ++requestSeq;
+          presetNameForm.hidden = true;
+          selectedPreset = preset;
+          providerSel.value = 'preset:' + preset.id;
+          providerLabel.textContent = t('mvmai_pub_model_model');
+          modelRow.hidden = effortField.hidden = savePresetBtn.hidden = true;
+          deletePresetBtn.hidden = false;
+          statusEl.hidden = true;
+          showPresetState('checking');
+          setLoading(false);
+          (presetChecks.get(preset.id) || checkPreset(preset)).then(function (state) {
+            if (seq === requestSeq && backdrop.isConnected) showPresetState(state);
+          });
+        }
+        function manualChoice() {
+          return {provider: providerSel.value, model: modelSel.value, reasoning_effort: effortSel.value};
+        }
+        function updatePresetMatch(matchAutomatically) {
+          presetNameForm.hidden = true;
+          updateConfirm();
+          var choice = manualChoice();
+          var existing = presets.find(function (preset) {
+            return preset.provider === choice.provider && preset.model === choice.model &&
+              preset.reasoning_effort === choice.reasoning_effort;
+          });
+          if (existing && matchAutomatically) {
+            var focus = modelRow.contains(document.activeElement) || effortField.contains(document.activeElement);
+            selectPreset(existing);
+            if (focus) providerSel.focus();
+            return;
+          }
+          (effortField.hidden ? modelRow : effortField).appendChild(savePresetBtn);
+          savePresetBtn.hidden = !choice.provider || !!existing;
+        }
+        async function changePresetLibrary(path, options, apply) {
+          changingPresets = true;
+          updateConfirm();
+          fieldsEl.inert = true;
+          if (destinationEl) destinationEl.inert = true;
+          statusEl.hidden = true;
+          try {
+            var response = await api(path, options);
+            if (!backdrop.isConnected) return;
+            if (response.__status !== 200) throw new Error('model_preset');
+            apply(response);
+          } catch (_) {
+            statusEl.textContent = t('mvmai_pub_err');
+            statusEl.hidden = false;
+          } finally {
+            changingPresets = false;
+            fieldsEl.inert = false;
+            if (destinationEl) destinationEl.inert = false;
+            updateConfirm();
+            if (backdrop.isConnected) (presetNameForm.hidden ? providerSel : presetName).focus();
+          }
+        }
+        savePresetBtn.onclick = function () {
+          presetNameForm.hidden = false;
+          presetName.value = '';
+          updateConfirm();
+          presetName.focus();
+        };
+        function cancelPresetName() {
+          presetNameForm.hidden = true;
+          updateConfirm();
+          savePresetBtn.focus();
+        }
+        presetNameForm.querySelector('.mvmai-confirm-no').onclick = cancelPresetName;
+        presetName.onkeydown = function (event) {
+          if (event.key === 'Escape') { event.preventDefault(); cancelPresetName(); }
+        };
+        presetNameForm.onsubmit = function (event) {
+          event.preventDefault();
+          var name = presetName.value.trim();
+          if (!name) { presetName.value = ''; presetName.reportValidity(); return; }
+          changePresetLibrary('/model-presets', {method: 'POST', body: JSON.stringify({...manualChoice(), name: name})}, function (data) {
+            if (!presets.some(function (preset) { return preset.id === data.preset.id; })) presets.push(data.preset);
+            renderPresetOptions();
+            selectPreset(data.preset);
+          });
+        };
+        deletePresetBtn.onclick = function () {
+          var preset = selectedPreset;
+          if (!preset) return;
+          var available = presetState === 'available';
+          changePresetLibrary('/model-presets/' + encodeURIComponent(preset.id), {method: 'DELETE'}, function () {
+            presets = presets.filter(function (item) { return item.id !== preset.id; });
+            presetChecks.delete(preset.id);
+            renderPresetOptions();
+            if (chatPreset?.id === preset.id) chatPreset = null;
+            if (newProjectModel?.preset?.id === preset.id) newProjectModel.preset = null;
+            Object.values(chatContexts).forEach(function (ctx) {
+              if (ctx.chatPreset?.id === preset.id) ctx.chatPreset = null;
+            });
+            refreshComposer();
+            providerSel.value = preset.provider;
+            if (!providerSel.value && providerSel.options.length) {
+              providerSel.value = Array.from(providerSel.options).find(function (item) { return item.parentElement !== presetGroup; })?.value || '';
+            }
+            var keep = available && providerSel.value === preset.provider;
+            loadModels(keep ? preset.model : '', keep ? preset.reasoning_effort : '');
+          });
+        };
+        function loadModels(current, effort, matchAutomatically = false) {
+          selectedPreset = null;
+          showPresetState(null);
+          presetNameForm.hidden = true;
+          providerLabel.textContent = t('mvmai_pub_model_provider');
+          modelRow.hidden = false;
+          deletePresetBtn.hidden = savePresetBtn.hidden = true;
           var seq = ++requestSeq, provider = providerSel.value;
           setLoading(true);
           statusEl.hidden = true;
@@ -1784,24 +2113,37 @@
               effortSel.value = levels.includes(selected) ? selected : '';
               effortField.hidden = !levels.length;
             }
-            modelSel.onchange = function () { updateEfforts(effortSel.value); };
+            modelSel.onchange = function () {
+              updateEfforts(effortSel.value);
+              updatePresetMatch(true);
+            };
+            effortSel.onchange = function () { updatePresetMatch(true); };
             updateEfforts(effort);
             setLoading(false);
             statusEl.textContent = failed ? t('mvmai_pub_model_failed') : '';
             statusEl.hidden = !failed;
+            updatePresetMatch(matchAutomatically);
           }
-          if (cli && !cli.models_dynamic) {
-            finish(cli.model_choices || [], false);
-            return;
-          }
-          var path = cli ? '/model-options/cli-models' : '/model-options/models';
-          var request = provider === 'claude-cli' ? loadClaudeModels()
-            : api(path, {method: 'POST', body: JSON.stringify({provider: provider})});
-          request.then(function (data) {
+          providerCatalog(provider).then(function (data) {
             finish(data.models || [], data.__status !== 200 || (cli && !(data.models || []).length), data.reasoning_by_model, data.model_aliases);
           }).catch(function () {
             finish([], true);
           });
+        }
+        function loadPreferredModel() {
+          var draft = selectedProject?.id === draftProject?.id ? newProjectModel : null;
+          var last = (switching || draft) ? null : readLastModel(selectedProject);
+          var knownProviders = (catalog.cli_providers || []).concat(catalog.api_providers || []);
+          if (last && !knownProviders.some(function (item) { return item.id === last.provider; })) last = null;
+          var presetId = switching ? chatPreset?.id : draft?.preset?.id || last?.preset_id;
+          var preset = presets.find(function (item) { return item.id === presetId; });
+          if (preset) { selectPreset(preset); return; }
+          var preferred = switching ? {provider: chatProvider, model: chatModel, reasoning_effort: chatReasoningEffort}
+            : draft || last || catalog;
+          providerSel.value = preferred.provider;
+          if (!providerSel.value) providerSel.value = knownProviders[0]?.id || '';
+          var matches = providerSel.value === preferred.provider;
+          loadModels(matches ? preferred.model || '' : '', matches ? preferred.reasoning_effort || '' : '');
         }
         api('/model-options').then(function (data) {
           if (!backdrop.isConnected) return;
@@ -1811,6 +2153,9 @@
             return;
           }
           catalog = data;
+          presets = data.presets || [];
+          providerSel.appendChild(presetGroup);
+          renderPresetOptions();
           function group(label, providers) {
             if (!providers.length) return;
             var g = document.createElement('optgroup'); g.label = label;
@@ -1821,35 +2166,37 @@
           }
           group(t('mvmai_pub_model_cli_group'), data.cli_providers || []);
           group(t('mvmai_pub_model_api_group'), data.api_providers || []);
-          var last = (switching || newProjectModel) ? null : readLastModel();
-          var knownProvider = function (id) { return (data.cli_providers || []).concat(data.api_providers || []).some(function (x) { return x.id === id; }); };
-          if (last && !knownProvider(last.provider)) last = null;
-          var selectedProvider = switching ? chatProvider : (newProjectModel ? newProjectModel.provider : (last ? last.provider : data.provider));
-          var selectedModel = switching ? chatModel : (newProjectModel ? newProjectModel.model : (last ? last.model || '' : data.model));
-          var selectedEffort = switching ? chatReasoningEffort : ((newProjectModel || last || {}).reasoning_effort || '');
-          providerSel.value = selectedProvider;
-          if (!providerSel.value && providerSel.options.length) providerSel.selectedIndex = 0;
-          providerSel.onchange = function () { loadModels(''); };
-          loadModels(providerSel.value === selectedProvider ? selectedModel : '', providerSel.value === selectedProvider ? selectedEffort : '');
+          presets.forEach(function (preset) { presetChecks.set(preset.id, checkPreset(preset)); });
+          providerSel.onchange = function () {
+            var value = providerSel.value;
+            var preset = presets.find(function (item) { return 'preset:' + item.id === value; });
+            if (preset) { selectPreset(preset); return; }
+            var previous = selectedPreset;
+            var sameProvider = previous?.provider === value;
+            var keep = sameProvider && presetState === 'available';
+            loadModels(keep ? previous.model : '', keep ? previous.reasoning_effort : '', !sameProvider);
+          };
+          loadPreferredModel();
           confirmBtn.onclick = function () {
-            var provider = providerSel.value;
-            var model = modelSel.value;
-            var effort = effortSel.value;
+            var preset = selectedPreset;
+            var {provider, model, reasoning_effort: effort} = preset || manualChoice();
             if (switching) {
-              if (provider === chatProvider && model === (chatModel || '') && effort === chatReasoningEffort) {
+              if (provider === chatProvider && model === (chatModel || '') && effort === chatReasoningEffort && preset?.id === chatPreset?.id) {
                 backdrop.remove();
                 inputEl.focus();
                 return;
               }
               var switchContext = saveChatContext();
               var switchId = sessionId;
-              confirmBtn.disabled = true;
+              confirming = true;
+              fieldsEl.inert = true;
+              updateConfirm();
               api('/sessions/' + encodeURIComponent(switchId) + '/model', {method: 'POST', body: JSON.stringify({
-                provider: provider, model: model, reasoning_effort: effort, messages: switchContext.history
+                provider: provider, model: model, reasoning_effort: effort, preset_id: preset?.id || '', messages: switchContext.history
               })}).then(function (result) {
                 if (result.__status !== 200) {
                   statusEl.textContent = t(result.error === 'chat_busy' || result.error === 'chat_changed' ? 'mvmai_pub_model_change_busy' : 'mvmai_pub_model_change_failed');
-                  statusEl.hidden = false; confirmBtn.disabled = false; return;
+                  statusEl.hidden = false; return;
                 }
                 if (result.unchanged) {
                   backdrop.remove();
@@ -1863,15 +2210,20 @@
                 switchContext.chatProvider = result.provider;
                 switchContext.chatModel = result.model;
                 switchContext.chatReasoningEffort = result.reasoning_effort || '';
+                switchContext.chatPreset = result.model_preset || null;
                 switchContext.chatLabel = result.provider_label;
-                rememberModel(switchContext.activeProject, result.provider, result.model, switchContext.chatReasoningEffort);
+                rememberModel(switchContext.activeProject, result.provider, result.model, switchContext.chatReasoningEffort, switchContext.chatPreset);
                 backdrop.remove();
                 syncChatContext(switchContext);
                 refreshSessionList();
                 if (switchContext === chatContext) inputEl.focus();
               }).catch(function () {
                 statusEl.textContent = t('mvmai_pub_model_change_failed');
-                statusEl.hidden = false; confirmBtn.disabled = false;
+                statusEl.hidden = false;
+              }).finally(function () {
+                confirming = false;
+                fieldsEl.inert = false;
+                updateConfirm();
               });
               return;
             }
@@ -1879,20 +2231,27 @@
             var checkout = target && target.path && (target.locked_branch || (pickedBranch !== folderBranch && pickedBranch));
             var finishNew = function () {
               if (!backdrop.isConnected || viewVersion !== draftVersion) return;
+              var projectChanged = target?.id !== activeProject?.id;
               if (target !== activeProject) {
                 activeProject = target;
                 currentBranch = '';
               }
+              if (projectChanged) {
+                viewScope = target ? 'project' : 'none';
+                refreshSessionList();
+              }
               if (target) currentBranch = checkout || folderBranch || currentBranch;
-              newProjectModel = {provider: provider, model: model, reasoning_effort: effort, label: labelFor(provider, model), branch: pickedBranch};
-              rememberModel(target, provider, model, effort);
+              newProjectModel = {provider: provider, model: model, reasoning_effort: effort, label: labelFor(provider, model), branch: pickedBranch, preset: preset};
+              draftPins = chosenPins.slice();
+              if (chatContext) chatContext.draftPins = draftPins;
+              rememberModel(target, provider, model, effort, preset);
               applyScopeChrome();
               backdrop.remove(); refreshComposer(); showWelcome(); inputEl.focus();
             };
             if (!checkout) { finishNew(); return; }
             confirming = true;
             updateConfirm();
-            if (sectionSel) sectionSel.disabled = true;
+            destinationEl.inert = true;
             fieldsEl.inert = true;
             branchStatus.hidden = true;
             checkoutBranch(target, checkout).then(function (result) {
@@ -1903,7 +2262,7 @@
               branchStatus.textContent = t('mvmai_pub_branch_switch_failed', {error: error.message});
               branchStatus.hidden = false;
               fieldsEl.inert = false;
-              if (sectionSel) sectionSel.disabled = false;
+              destinationEl.inert = false;
               confirming = false;
               updateConfirm();
             });
@@ -2160,6 +2519,776 @@
         });
       }
       if (galBtn) galBtn.onclick = openGallery;
+
+      // ── Connectors ───────────────────────────────────────────────────────
+      // The profile's own MCP servers. They belong to the profile, not to a
+      // chat: once added, their tools are there in every chat.
+      var mcpBtn = root.querySelector('.mvmai-mcp-btn');
+      // What is pinned to the chat on screen: its own connectors once it is
+      // saved, the ones chosen so far while it is still a new chat.
+      function currentPins() { return sessionId ? (pinsBySession[sessionId] || []) : draftPins; }
+      function paintMcp() {
+        if (!mcpBtn) return;
+        var n = currentPins().length;
+        mcpBtn.classList.toggle('pinned', n > 0);
+        mcpBtn.dataset.n = n ? String(n) : '';
+        mcpBtn.title = n ? t('mvmai_mcp_btn_pinned', {n: n}) : t('mvmai_mcp_title');
+      }
+      function writePins(ids) {
+        if (!sessionId) {
+          draftPins = ids;
+          if (chatContext) chatContext.draftPins = ids;
+          paintMcp();
+          return Promise.resolve();
+        }
+        var id = sessionId, before = pinsBySession[id];
+        pinsBySession[id] = ids;
+        paintMcp();
+        return api('/mcp/pins', {method: 'POST', body: JSON.stringify({session_id: id, connector_ids: ids})}).then(function (d) {
+          if (d.__status === 200) pinsBySession[id] = d.connector_ids || ids; else if (before) pinsBySession[id] = before; else delete pinsBySession[id];
+          paintMcp();
+        });
+      }
+      function togglePin(connectorId, on) {
+        var ids = currentPins().filter(function (x) { return x !== connectorId; });
+        if (on) ids.push(connectorId);
+        return writePins(ids);
+      }
+      function forgetPin(connectorId) {
+        draftPins = draftPins.filter(function (x) { return x !== connectorId; });
+        Object.keys(pinsBySession).forEach(function (k) {
+          pinsBySession[k] = pinsBySession[k].filter(function (x) { return x !== connectorId; });
+        });
+        paintMcp();
+      }
+      api('/mcp/pins').then(function (d) { if (d.__status === 200) { pinsBySession = d.pins || {}; paintMcp(); } });
+      function mcpErrText(raw) {
+        var s = String(raw || '');
+        var cut = s.indexOf(':');
+        var code = (cut < 0 ? s : s.slice(0, cut)).trim();
+        var key = 'mvmai_mcp_err_' + code;
+        var arg = cut < 0 ? '' : s.slice(cut + 1).trim();
+        if (code === 'custom_limits' && arg) { var ln = t('mvmai_mcp_lim_' + arg); if (ln && ln !== 'mvmai_mcp_lim_' + arg) arg = ln; }
+        var text = t(key, {name: arg});
+        return !text || text === key ? s : text;
+      }
+      function openConnectors(opts) {
+        opts = opts || {};
+        var widget = root.querySelector('.mvmai-widget');
+        if (widget.querySelector('.mvmai-mcp')) return;
+        var panel = document.createElement('div');
+        panel.className = 'mvmai-gal mvmai-mcp';
+        panel.innerHTML = '<div class="mvmai-gal-head"><b>🔌 ' + esc(t('mvmai_mcp_title')) + '</b>' +
+          '<div class="mvmai-gal-tabs"><button type="button" class="on" data-tab="in">' + esc(t('mvmai_mcp_tab_in')) + '</button>' +
+          '<button type="button" data-tab="out" hidden>' + esc(t('mvmai_mcp_tab_out')) + '</button></div>' +
+          '<button class="mvmai-gal-close" type="button">✕ ' + esc(t('mvmai_mcp_close')) + '</button></div><div class="mvmai-gal-body"></div>';
+        widget.appendChild(panel);
+        var bodyEl = panel.querySelector('.mvmai-gal-body');
+        var connectors = [], canStdio = false;
+        function close() { panel.remove(); document.removeEventListener('keydown', onKey); if (opts.onClose) opts.onClose(); }
+        function onKey(e) { if (e.key === 'Escape') close(); }
+        document.addEventListener('keydown', onKey);
+        panel.querySelector('.mvmai-gal-close').onclick = close;
+
+        function el(tag, cls, text) {
+          var n = document.createElement(tag);
+          if (cls) n.className = cls;
+          if (text !== undefined) n.textContent = text;
+          return n;
+        }
+        function button(text, fn, cls) {
+          var b = el('button', cls || '', text);
+          b.type = 'button';
+          b.onclick = fn;
+          return b;
+        }
+        function failText(data) { return mcpErrText(data && (data.error || data.detail)) || t('mvmai_mcp_failed'); }
+        function replace(item) {
+          var i = connectors.findIndex(function (c) { return c.id === item.id; });
+          if (i >= 0) connectors[i] = item; else connectors.push(item);
+        }
+
+        function card(c) {
+          var box = el('div', 'mvmai-mcp-card');
+          var row = el('div', 'mvmai-mcp-row');
+          row.appendChild(el('span', 'mvmai-mcp-name', c.name));
+          var on = el('label', 'mvmai-mcp-on');
+          var check = document.createElement('input');
+          check.type = 'checkbox';
+          check.checked = c.enabled;
+          check.onchange = function () {
+            api('/mcp/connectors/' + c.id, {method: 'PATCH', body: JSON.stringify({enabled: check.checked})})
+              .then(function (d) { if (d.__status === 200) replace(d.connector); else check.checked = !check.checked; });
+          };
+          on.appendChild(check);
+          on.appendChild(document.createTextNode(t('mvmai_mcp_on')));
+          row.appendChild(on);
+          var refresh = button(t('mvmai_mcp_refresh'), function () {
+            refresh.disabled = true;
+            refresh.textContent = t('mvmai_mcp_checking');
+            api('/mcp/connectors/' + c.id + '/refresh', {method: 'POST'}).then(function (d) {
+              if (d.__status === 200) replace(d.connector);
+              render();
+            });
+          });
+          row.appendChild(refresh);
+          row.appendChild(button(t('mvmai_mcp_edit'), function () { form(c); }));
+          row.appendChild(button(t('mvmai_mcp_remove'), function () {
+            if (!window.confirm(t('mvmai_mcp_remove_confirm', {name: c.name}))) return;
+            api('/mcp/connectors/' + c.id, {method: 'DELETE'}).then(function (d) {
+              if (d.__status !== 200) return;
+              connectors = connectors.filter(function (x) { return x.id !== c.id; });
+              forgetPin(c.id);
+              render();
+            });
+          }));
+          box.appendChild(row);
+          var pin = el('label', 'mvmai-mcp-pin');
+          var pinBox = document.createElement('input');
+          pinBox.type = 'checkbox';
+          pinBox.checked = currentPins().indexOf(c.id) >= 0;
+          pinBox.onchange = function () { togglePin(c.id, pinBox.checked); };
+          pin.appendChild(pinBox);
+          pin.appendChild(document.createTextNode('📌 ' + t('mvmai_mcp_pin')));
+          box.appendChild(pin);
+          var where = c.transport === 'stdio' ? c.command : c.url;
+          var meta = (c.server_name ? c.server_name + ' · ' : '') + (c.tools.length ? t('mvmai_mcp_tools_n', {n: c.tools.length}) : t('mvmai_mcp_tools_none'));
+          box.appendChild(el('div', 'mvmai-mcp-meta', meta + ' · ' + where));
+          if (c.last_error) box.appendChild(el('div', 'mvmai-mcp-err', mcpErrText(c.last_error)));
+          if (c.instructions) {
+            var d1 = el('details');
+            d1.appendChild(el('summary', '', t('mvmai_mcp_instructions')));
+            d1.appendChild(el('div', 'mvmai-mcp-instr', c.instructions));
+            box.appendChild(d1);
+          }
+          if (c.tools.length) {
+            var d2 = el('details');
+            d2.appendChild(el('summary', '', t('mvmai_mcp_tools') + ' (' + c.tools.length + ')'));
+            c.tools.forEach(function (tool) {
+              var line = el('div', 'mvmai-mcp-tool');
+              var cb = document.createElement('input');
+              cb.type = 'checkbox';
+              cb.checked = tool.enabled;
+              cb.onchange = function () {
+                tool.enabled = cb.checked;
+                var off = c.tools.filter(function (x) { return !x.enabled; }).map(function (x) { return x.name; });
+                api('/mcp/connectors/' + c.id, {method: 'PATCH', body: JSON.stringify({disabled_tools: off})});
+              };
+              var text = el('div');
+              var name = el('b', '', tool.name);
+              if (tool.read_only) name.appendChild(el('span', 'mvmai-mcp-ro', t('mvmai_mcp_read_only')));
+              text.appendChild(name);
+              if (tool.description) text.appendChild(el('span', '', tool.description.slice(0, 240)));
+              line.appendChild(cb);
+              line.appendChild(text);
+              d2.appendChild(line);
+            });
+            box.appendChild(d2);
+          }
+          return box;
+        }
+
+        var tab = 'in', outReady = false;
+        var tabBtns = panel.querySelectorAll('.mvmai-gal-tabs button');
+        tabBtns.forEach(function (b) {
+          b.onclick = function () { tab = b.dataset.tab; render(); };
+        });
+        function render() {
+          tabBtns.forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
+          if (tab === 'out') renderOut(); else renderIn();
+        }
+        function renderIn() {
+          bodyEl.replaceChildren();
+          bodyEl.appendChild(el('p', 'mvmai-mcp-intro', t('mvmai_mcp_intro')));
+          bodyEl.appendChild(el('p', 'mvmai-mcp-hint', t('mvmai_mcp_pin_hint')));
+          var add = button(t('mvmai_mcp_add'), function () { form(null); }, 'primary');
+          add.style.marginBottom = '.8rem';
+          bodyEl.appendChild(add);
+          if (!connectors.length) bodyEl.appendChild(el('div', 'mvmai-gal-empty', t('mvmai_mcp_empty')));
+          connectors.forEach(function (c) { bodyEl.appendChild(card(c)); });
+        }
+
+        // ── For outside clients: MCP addresses to our own apps ──────────────
+        // Tokens are the External API's own (the same ones Apps Hub lists);
+        // this only makes them in the shape an MCP client needs and shows how
+        // to connect. Where the feature does not exist on this server the tab
+        // is not offered on the public page, and on the desktop it is locked.
+        var MCP_BASE = location.origin + '/pub/api/v1';
+        function ext(path, method, body) {
+          return fetch('/api/pub/extapi' + path, {method: method || 'GET', headers: {'X-Pub-Token': token, 'Content-Type': 'application/json'},
+            body: body ? JSON.stringify(body) : undefined}).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (d) { d.__status = r.status; return d; });
+          });
+        }
+        function probeOut() {
+          return (isDesktop ? fetch('/api/extapi/features').then(function (r) { return r.ok ? r.json() : {available: false}; }).catch(function () { return {available: false}; })
+            : Promise.resolve({available: true})).then(function (f) {
+            if (!f.available) return {locked: true};
+            return ext('/tokens').then(function (d) { return d.__status === 200 ? {state: d} : {gone: true}; });
+          });
+        }
+        function copyText(text, btn) {
+          function done() { var old = btn.textContent; btn.textContent = '✓ ' + t('mvmai_mcp_out_copied'); setTimeout(function () { btn.textContent = old; }, 1500); }
+          if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, function () {}); return; }
+          var ta = document.createElement('textarea');
+          ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); done(); } catch (e) {}
+          ta.remove();
+        }
+        function copyBox(label, text, multiline) {
+          var wrap = el('div');
+          wrap.appendChild(el('label', '', label));
+          var row = el('div', 'mvmai-mcp-copy');
+          var box = el(multiline ? 'pre' : 'input');
+          if (multiline) box.textContent = text; else { box.type = 'text'; box.readOnly = true; box.value = text; }
+          row.appendChild(box);
+          row.appendChild(button(t('mvmai_mcp_out_copy'), function (e) { copyText(text, e.currentTarget); }));
+          wrap.appendChild(row);
+          return wrap;
+        }
+        function outAddress(keys) {
+          return MCP_BASE + '/mcp' + (keys.length === 1 ? (keys[0].indexOf('c:') === 0 ? '/c/' + keys[0].slice(2) : '/' + keys[0]) : '');
+        }
+        function connectInfo(created, keys, name) {
+          var url = outAddress(keys);
+          var id = 'mvmos-' + (keys.length === 1 ? keys[0].replace(/^c:/, '') : 'apps');
+          var card = el('div', 'mvmai-mcp-card');
+          card.appendChild(el('div', 'mvmai-mcp-name', '✓ ' + name));
+          card.appendChild(el('div', 'mvmai-mcp-err', t('mvmai_mcp_out_once')));
+          var form = el('div', 'mvmai-mcp-form');
+          form.appendChild(copyBox(t('mvmai_mcp_out_address'), url));
+          form.appendChild(copyBox(t('mvmai_mcp_out_token'), created.token));
+          form.appendChild(copyBox(t('mvmai_mcp_out_claude_code'),
+            'claude mcp add --transport http ' + id + ' ' + url + ' --header "Authorization: Bearer ' + created.token + '"', true));
+          var cfg = {mcpServers: {}};
+          cfg.mcpServers[id] = {command: 'npx', args: ['-y', 'mcp-remote', url, '--header', 'Authorization:${MVMOS_AUTH}'],
+            env: {MVMOS_AUTH: 'Bearer ' + created.token}};
+          form.appendChild(copyBox(t('mvmai_mcp_out_claude_desktop'), JSON.stringify(cfg, null, 2), true));
+          form.appendChild(el('div', 'mvmai-mcp-note', t('mvmai_mcp_out_manual')));
+          card.appendChild(form);
+          return card;
+        }
+        function renderOut(created) {
+          bodyEl.replaceChildren(el('div', 'mvmai-gal-empty', '…'));
+          probeOut().then(function (r) {
+            if (tab !== 'out') return;
+            if (r.state && r.state.is_admin) {
+              return ext('/custom').then(function (d) { return [r, d.__status === 200 ? (d.custom || []) : []]; });
+            }
+            return [r, []];
+          }).then(function (pair) {
+            if (!pair || tab !== 'out') return;
+            var r = pair[0], custom = pair[1];
+            bodyEl.replaceChildren();
+            bodyEl.appendChild(el('p', 'mvmai-mcp-intro', t('mvmai_mcp_out_intro')));
+            if (r.locked) {
+              var lock = button(t('mvmai_mcp_out_create'), function () {}, 'primary');
+              bodyEl.appendChild(lock);
+              if (window.mvmOS && window.mvmOS.premiumGate) window.mvmOS.premiumGate(lock, t('mvmai_mcp_out_premium'));
+              return;
+            }
+            if (r.gone) { bodyEl.appendChild(el('div', 'mvmai-gal-empty', t('mvmai_mcp_out_failed'))); return; }
+            var apps = r.state.apps || [], tokens = r.state.tokens || [], admin = !!r.state.is_admin;
+            // Everything a token can point at, by key: an app id, or "c:<slug>" for an own app.
+            var names = {};
+            apps.forEach(function (a) { names[a.id] = a; });
+            custom.forEach(function (c) { names['c:' + c.slug] = {id: 'c:' + c.slug, name: c.name, custom: c}; });
+            if (created) bodyEl.appendChild(created);
+            if (!apps.length && !custom.length && !admin) { bodyEl.appendChild(el('div', 'mvmai-gal-empty', t('mvmai_mcp_out_none'))); return; }
+            var f = el('div', 'mvmai-mcp-form mvmai-mcp-card');
+            f.appendChild(el('div', 'mvmai-mcp-name', t('mvmai_mcp_out_new')));
+            var appSel = document.createElement('select');
+            function group(label) { var g = document.createElement('optgroup'); g.label = label; appSel.appendChild(g); return g; }
+            // Nothing is chosen at first. Own apps come first, the apps below them.
+            appSel.add(new Option(t('mvmai_mcp_out_pick'), ''));
+            if (custom.length || admin) {
+              var gc = group(t('mvmai_mcp_out_group_custom'));
+              custom.forEach(function (c) { gc.appendChild(new Option('🧩 ' + c.name, 'c:' + c.slug)); });
+              if (admin) gc.appendChild(new Option(t('mvmai_mcp_out_custom_new'), '+new'));
+            }
+            if (apps.length) {
+              var ga = group(t('mvmai_mcp_out_group_apps'));
+              apps.forEach(function (a) { ga.appendChild(new Option((a.icon || '') + ' ' + (a.name_i18n && a.name_i18n[uiLang()] || a.name), a.id)); });
+              if (apps.length > 1) ga.appendChild(new Option(t('mvmai_mcp_out_all'), '*'));
+            }
+            appSel.value = '';
+            var accSel = document.createElement('select');
+            accSel.add(new Option(t('mvmai_mcp_out_read'), 'read'));
+            accSel.add(new Option(t('mvmai_mcp_out_full'), 'full'));
+            var nameIn = document.createElement('input');
+            nameIn.type = 'text'; nameIn.maxLength = 80;
+            var lastSel = '', named = false;
+            function suggest() {
+              var a = names[appSel.value];
+              if (!appSel.value) { nameIn.value = ''; return; }
+              nameIn.value = (a ? a.name : t('mvmai_mcp_out_all')) + ' · MCP';
+            }
+            nameIn.oninput = function () { named = true; };
+            appSel.onchange = function () {
+              if (appSel.value === '+new') { appSel.value = lastSel; customForm(null); return; }
+              lastSel = appSel.value;
+              if (!named) suggest();
+            };
+            [[t('mvmai_mcp_out_app'), appSel], [t('mvmai_mcp_out_access'), accSel], [t('mvmai_mcp_out_name'), nameIn]].forEach(function (x) {
+              f.appendChild(el('label', '', x[0])); f.appendChild(x[1]);
+            });
+            var state = el('div', 'mvmai-mcp-err');
+            var make = button(t('mvmai_mcp_out_create'), function () {
+              if (!appSel.value) { state.textContent = t('mvmai_mcp_out_pick'); return; }
+              state.textContent = '';
+              var full = accSel.value === 'full', scopes = {}, keys;
+              if (appSel.value.indexOf('c:') === 0) {
+                var cd = names[appSel.value].custom;
+                scopes[appSel.value] = cd.tools.filter(function (tl) { return full || tl.read; }).map(function (tl) { return tl.name; });
+                keys = [appSel.value];
+              } else {
+                var chosen = appSel.value !== '*' ? [names[appSel.value]] : apps;
+                chosen.forEach(function (a) {
+                  scopes[a.id] = a.functions.filter(function (fn) { return full || fn.access === 'read'; }).map(function (fn) { return fn.name; });
+                });
+                keys = chosen.map(function (a) { return a.id; });
+              }
+              make.disabled = true;
+              ext('/tokens', 'POST', {name: nameIn.value, scopes: scopes}).then(function (d) {
+                make.disabled = false;
+                if (d.__status !== 200 || !d.token) { state.textContent = d.detail === 'extapi_error_scopes' ? t('mvmai_mcp_out_noscope') : t('mvmai_mcp_out_failed'); return; }
+                renderOut(connectInfo(d, keys, d.name));
+              });
+            }, 'primary');
+            var actions = el('div', 'mvmai-mcp-actions');
+            actions.appendChild(make);
+            f.appendChild(state);
+            f.appendChild(actions);
+            bodyEl.appendChild(f);
+            if (admin) {
+              bodyEl.appendChild(el('h4', 'mvmai-mcp-sub', t('mvmai_mcp_out_custom_section')));
+              bodyEl.appendChild(el('div', 'mvmai-mcp-meta', t('mvmai_mcp_out_custom_hint')));
+              if (!custom.length) bodyEl.appendChild(el('div', 'mvmai-gal-empty', t('mvmai_mcp_custom_none')));
+              custom.forEach(function (c) {
+                var box = el('div', 'mvmai-mcp-card');
+                var row = el('div', 'mvmai-mcp-row');
+                row.appendChild(el('span', 'mvmai-mcp-name', '🧩 ' + c.name));
+                row.appendChild(button(t('mvmai_mcp_custom_edit'), function () { customForm(c); }));
+                row.appendChild(button(t('mvmai_mcp_out_delete'), function () {
+                  if (!window.confirm(t('mvmai_mcp_custom_delete_confirm', {name: c.name}))) return;
+                  ext('/custom/' + c.id, 'DELETE').then(function () { renderOut(); });
+                }));
+                box.appendChild(row);
+                box.appendChild(el('div', 'mvmai-mcp-meta', t('mvmai_mcp_custom_tools_n', {n: c.tools.length}) + ' · ' + c.base_url));
+                bodyEl.appendChild(box);
+              });
+              bodyEl.appendChild(button(t('mvmai_mcp_out_custom_new'), function () { customForm(null); }));
+            }
+            bodyEl.appendChild(el('h4', 'mvmai-mcp-sub', t('mvmai_mcp_out_mine')));
+            if (!tokens.length) bodyEl.appendChild(el('div', 'mvmai-gal-empty', t('mvmai_mcp_out_empty_list')));
+            tokens.forEach(function (tk) {
+              var box = el('div', 'mvmai-mcp-card');
+              var row = el('div', 'mvmai-mcp-row');
+              row.appendChild(el('span', 'mvmai-mcp-name', tk.name));
+              row.appendChild(button(t('mvmai_mcp_out_delete'), function () {
+                if (!window.confirm(t('mvmai_mcp_out_delete_confirm', {name: tk.name}))) return;
+                ext('/tokens/' + tk.id, 'DELETE').then(function () { renderOut(); });
+              }));
+              box.appendChild(row);
+              var ids = Object.keys(tk.scopes || {});
+              box.appendChild(el('div', 'mvmai-mcp-meta', ids.map(function (id) { return (names[id] ? names[id].name : id) + ' (' + tk.scopes[id].length + ')'; }).join(', ')));
+              box.appendChild(el('div', 'mvmai-mcp-meta', outAddress(ids)));
+              var used = tk.last_used_at ? t('mvmai_mcp_out_last_used', {when: new Date(tk.last_used_at).toLocaleString()}) : t('mvmai_mcp_out_never');
+              box.appendChild(el('div', 'mvmai-mcp-meta', tk.prefix + '… · ' + used));
+              bodyEl.appendChild(box);
+            });
+          });
+        }
+
+        // ── An own app: the editor of its definition ───────────────────────
+        // The definition is plain data (tools with a method and path, or a
+        // command); nothing here runs until an outside client calls it. "Try
+        // it" runs one tool for real, a changing one only after a confirmation.
+        function customForm(def) {
+          var d = def ? JSON.parse(JSON.stringify(def)) : {name: '', base_url: '', auth_type: 'none', auth_name: '', has_secret: false,
+            instructions: '', wants: '', project_path: '', run_as: '', tools: []};
+          var secretTyped = '';
+          bodyEl.replaceChildren();
+          bodyEl.appendChild(el('h4', 'mvmai-mcp-sub', t(def ? 'mvmai_mcp_custom_title_edit' : 'mvmai_mcp_custom_title_new')));
+          bodyEl.appendChild(el('p', 'mvmai-mcp-intro', t('mvmai_mcp_custom_intro')));
+          var f = el('div', 'mvmai-mcp-form');
+          bodyEl.appendChild(f);
+          function line(label, node) { f.appendChild(el('label', '', label)); f.appendChild(node); return node; }
+          function input(type, value, on, ph) {
+            var i = document.createElement('input');
+            i.type = type; i.value = value || ''; if (ph) i.placeholder = ph;
+            i.oninput = function () { on(i.value); };
+            return i;
+          }
+          function area(value, on, ph, rows) {
+            var a = document.createElement('textarea');
+            a.value = value || ''; if (ph) a.placeholder = ph; if (rows) a.rows = rows;
+            a.oninput = function () { on(a.value); };
+            return a;
+          }
+          function select(options, value, on) {
+            var s = document.createElement('select');
+            options.forEach(function (o) { s.add(new Option(o[1], o[0])); });
+            s.value = value;
+            s.onchange = function () { on(s.value); };
+            return s;
+          }
+          line(t('mvmai_mcp_custom_name'), input('text', d.name, function (v) { d.name = v; })).maxLength = 80;
+          line(t('mvmai_mcp_custom_base_url'), input('text', d.base_url, function (v) { d.base_url = v; }, 'http://127.0.0.1:8000'));
+          var authBox = el('div');
+          f.appendChild(authBox);
+          function paintAuth() {
+            authBox.replaceChildren();
+            authBox.appendChild(el('label', '', t('mvmai_mcp_custom_auth')));
+            authBox.appendChild(select([['none', t('mvmai_mcp_custom_auth_none')], ['bearer', t('mvmai_mcp_custom_auth_bearer')],
+              ['header', t('mvmai_mcp_custom_auth_header')]], d.auth_type, function (v) { d.auth_type = v; paintAuth(); }));
+            if (d.auth_type === 'header') {
+              authBox.appendChild(el('label', '', t('mvmai_mcp_custom_auth_name')));
+              authBox.appendChild(input('text', d.auth_name, function (v) { d.auth_name = v; }, 'X-API-Key'));
+            }
+            if (d.auth_type !== 'none') {
+              authBox.appendChild(el('label', '', t('mvmai_mcp_custom_secret')));
+              var s = input('password', '', function (v) { secretTyped = v; }, d.has_secret ? t('mvmai_mcp_custom_secret_saved') : '');
+              s.autocomplete = 'new-password';
+              authBox.appendChild(s);
+              authBox.appendChild(el('div', 'mvmai-mcp-note', t('mvmai_mcp_custom_secret_note')));
+            }
+          }
+          paintAuth();
+          // The folder is chosen with the shared picker, which also reaches shared
+          // servers; typing a path works too. A chosen shared folder travels as
+          // its id and path, so the server reads it through the sharing helpers.
+          f.appendChild(el('label', '', t('mvmai_mcp_custom_folder')));
+          var folderRow = el('div', 'mvmai-mcp-copy');
+          var folderIn = input('text', d.project_path, function (v) { d.project_path = v; d._shared = null; }, '/var/www/my-app');
+          folderRow.appendChild(folderIn);
+          if (window.mvmOS && window.mvmOS.filePicker) {
+            folderRow.appendChild(button(t('mvmai_mcp_custom_pick_folder'), function () {
+              window.mvmOS.filePicker.ready().then(function () {
+                return window.mvmOS.filePicker.open({mode: 'directory', sources: ['server', 'shared'], server: {roots: ['/'], start: '/var/www'},
+                  labels: {title_directory: t('mvmai_mcp_custom_pick_folder'), where_directory: t('mvmai_mcp_custom_pick_where')}});
+              }).then(function (r) {
+                if (!r || !r.folder) return;
+                var sh = r.folder.shared;
+                if (sh) { d._shared = {folderId: sh.folderId, path: sh.path || ''}; d.project_path = (sh.folderName || '') + ':/' + String(sh.path || '').replace(/^\//, ''); }
+                else if (r.folder.path) { d._shared = null; d.project_path = r.folder.path; }
+                folderIn.value = d.project_path;
+              });
+            }));
+          }
+          f.appendChild(folderRow);
+          line(t('mvmai_mcp_custom_run_as'), input('text', d.run_as, function (v) { d.run_as = v.trim(); }, 'ai-readonly'));
+          f.appendChild(el('div', 'mvmai-mcp-note', t('mvmai_mcp_custom_run_as_note')));
+          line(t('mvmai_mcp_custom_wants'), area(d.wants, function (v) { d.wants = v; }, t('mvmai_mcp_custom_wants_ph'), 3));
+          var genState = el('div', 'mvmai-mcp-note');
+          var gen = button(t('mvmai_mcp_custom_generate'), function () {
+            if (d.tools.length && !window.confirm(t('mvmai_mcp_custom_generate_replace', {n: d.tools.length}))) return;
+            gen.disabled = true; genState.className = 'mvmai-mcp-note'; genState.textContent = t('mvmai_mcp_custom_generating');
+            api('/mcp/generate', {method: 'POST', body: JSON.stringify({folder: d._shared ? '' : d.project_path, shared: d._shared || null, wants: d.wants, base_url: d.base_url})}).then(function (r) {
+              gen.disabled = false;
+              if (r.__status !== 200 || !r.tools) {
+                genState.className = 'mvmai-mcp-err'; genState.textContent = mcpErrText(r.error || r.detail) || t('mvmai_mcp_failed');
+                return;
+              }
+              d.tools = r.tools;
+              if (r.instructions && !d.instructions) d.instructions = r.instructions;
+              genState.textContent = t('mvmai_mcp_custom_generated');
+              instr.value = d.instructions;
+              paintTools();
+            });
+          });
+          f.appendChild(el('div', 'mvmai-mcp-actions')).appendChild(gen);
+          f.appendChild(genState);
+          var instr = line(t('mvmai_mcp_custom_instructions'), area(d.instructions, function (v) { d.instructions = v; }, t('mvmai_mcp_custom_instructions_ph'), 3));
+          // Advanced settings: the limits of this app. Empty means the default
+          // shown in the field; anything typed must stay inside the range.
+          var LIMITS = [['command_seconds_max', 60, 1, 900], ['http_seconds', 25, 1, 300], ['result_chars', 100000, 1000, 2000000],
+            ['description_chars', 500, 100, 2000], ['instructions_chars', 4000, 500, 20000], ['tools_max', 40, 1, 200],
+            ['params_max', 20, 1, 50], ['arg_chars', 10000, 100, 200000]];
+          var adv = document.createElement('details');
+          adv.className = 'mvmai-mcp-adv';
+          d.limits_set = d.limits_set || {};
+          var advSum = document.createElement('summary');
+          advSum.textContent = t('mvmai_mcp_custom_advanced');
+          adv.appendChild(advSum);
+          adv.appendChild(el('div', 'mvmai-mcp-note', t('mvmai_mcp_custom_advanced_note')));
+          LIMITS.forEach(function (L) {
+            var key = L[0];
+            adv.appendChild(el('label', '', t('mvmai_mcp_lim_' + key) + ' (' + L[2] + '–' + L[3] + ')'));
+            var inp = input('number', d.limits_set[key] != null ? String(d.limits_set[key]) : '', function (v) {
+              if (v === '') delete d.limits_set[key]; else d.limits_set[key] = parseInt(v, 10);
+            }, String(L[1]));
+            inp.min = L[2]; inp.max = L[3]; inp.step = 1;
+            adv.appendChild(inp);
+          });
+          if (Object.keys(d.limits_set).length) adv.open = true;
+          f.appendChild(adv);
+          f.appendChild(el('h4', 'mvmai-mcp-sub', t('mvmai_mcp_custom_tools')));
+          var toolsBox = el('div');
+          f.appendChild(toolsBox);
+
+          function payload() {
+            return {id: d.id, name: d.name, base_url: d.base_url, auth_type: d.auth_type, auth_name: d.auth_name,
+              secret: secretTyped !== '' ? secretTyped : null, instructions: d.instructions, wants: d.wants,
+              project_path: d.project_path, run_as: d.run_as || '', limits_set: d.limits_set || {}, tools: d.tools};
+          }
+          function paintTools() {
+            toolsBox.replaceChildren();
+            d.tools.forEach(function (tl, i) { toolsBox.appendChild(toolCard(tl, i)); });
+            toolsBox.appendChild(button(t('mvmai_mcp_custom_tool_add'), function () {
+              d.tools.push({name: '', description: '', kind: 'http', method: 'GET', path: '/', read: true, params: [], _open: true});
+              paintTools();
+            }));
+          }
+          function toolCard(tl, i) {
+            var box = document.createElement('details');
+            box.className = 'mvmai-mcp-card mvmai-mcp-ctool';
+            box.open = !!tl._open;
+            var sum = document.createElement('summary');
+            function paintSum() {
+              sum.replaceChildren();
+              sum.appendChild(el('b', '', tl.name || '…'));
+              sum.appendChild(el('span', 'mvmai-mcp-ro', tl.kind === 'command' ? '⌘' : (tl.method || 'GET')));
+              sum.appendChild(el('span', 'mvmai-mcp-ro', t(tl.read ? 'mvmai_mcp_custom_reads' : 'mvmai_mcp_custom_changes')));
+            }
+            paintSum();
+            box.appendChild(sum);
+            var body = el('div', 'mvmai-mcp-form');
+            box.appendChild(body);
+            function row(label, node) { body.appendChild(el('label', '', label)); body.appendChild(node); }
+            row(t('mvmai_mcp_custom_tool_name'), input('text', tl.name, function (v) { tl.name = v; paintSum(); }, 'list_orders'));
+            row(t('mvmai_mcp_custom_tool_desc'), area(tl.description, function (v) { tl.description = v; }, '', 2));
+            row(t('mvmai_mcp_custom_tool_kind'), select([['http', t('mvmai_mcp_custom_kind_http')], ['command', t('mvmai_mcp_custom_kind_command')]],
+              tl.kind || 'http', function (v) { tl.kind = v; if (v === 'command' && !tl.argv) tl.argv = ['']; paintKind(); paintSum(); }));
+            var kindBox = el('div');
+            body.appendChild(kindBox);
+            function paintKind() {
+              kindBox.replaceChildren();
+              function r2(label, node) { kindBox.appendChild(el('label', '', label)); kindBox.appendChild(node); }
+              if (tl.kind === 'command') {
+                r2(t('mvmai_mcp_custom_argv'), area((tl.argv || []).join('\n'), function (v) { tl.argv = v.split('\n'); }, 'php\nartisan\norders:list\n{status}', 4));
+                kindBox.appendChild(el('div', 'mvmai-mcp-note', t('mvmai_mcp_custom_argv_hint')));
+                r2(t('mvmai_mcp_custom_cwd'), input('text', tl.cwd, function (v) { tl.cwd = v; }, '/var/www/my-app'));
+                r2(t('mvmai_mcp_custom_timeout'), input('text', String(tl.timeout || 20), function (v) { tl.timeout = parseInt(v, 10) || 20; }));
+              } else {
+                r2(t('mvmai_mcp_custom_method'), select(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map(function (m) { return [m, m]; }),
+                  tl.method || 'GET', function (v) { tl.method = v; paintSum(); }));
+                r2(t('mvmai_mcp_custom_path'), input('text', tl.path, function (v) { tl.path = v; }, '/api/orders/{id}'));
+              }
+            }
+            paintKind();
+            var ro = document.createElement('label');
+            ro.className = 'mvmai-mcp-on';
+            var roc = document.createElement('input');
+            roc.type = 'checkbox'; roc.checked = !!tl.read;
+            roc.onchange = function () { tl.read = roc.checked; paintSum(); };
+            ro.appendChild(roc); ro.appendChild(document.createTextNode(' ' + t('mvmai_mcp_custom_read_label')));
+            body.appendChild(ro);
+            body.appendChild(el('label', '', t('mvmai_mcp_custom_params')));
+            var pBox = el('div');
+            body.appendChild(pBox);
+            function paintParams() {
+              pBox.replaceChildren();
+              (tl.params = tl.params || []).forEach(function (p, pi) {
+                var pr = el('div', 'mvmai-mcp-prow');
+                pr.appendChild(input('text', p.name, function (v) { p.name = v; }, 'id'));
+                pr.appendChild(select(['string', 'integer', 'number', 'boolean'].map(function (k) { return [k, t('mvmai_mcp_custom_type_' + k)]; }),
+                  p.type || 'string', function (v) { p.type = v; }));
+                var rq = document.createElement('label');
+                rq.className = 'mvmai-mcp-on';
+                var rqc = document.createElement('input');
+                rqc.type = 'checkbox'; rqc.checked = !!p.required;
+                rqc.onchange = function () { p.required = rqc.checked; };
+                rq.appendChild(rqc); rq.appendChild(document.createTextNode(' ' + t('mvmai_mcp_custom_param_required')));
+                pr.appendChild(rq);
+                pr.appendChild(input('text', p.description, function (v) { p.description = v; }, t('mvmai_mcp_custom_param_desc')));
+                pr.appendChild(button('✕', function () { tl.params.splice(pi, 1); paintParams(); paintTest(); }));
+                pBox.appendChild(pr);
+              });
+              pBox.appendChild(button(t('mvmai_mcp_custom_param_add'), function () {
+                tl.params.push({name: '', type: 'string', required: false, description: ''}); paintParams(); paintTest();
+              }));
+            }
+            paintParams();
+            var testBox = el('div', 'mvmai-mcp-test');
+            body.appendChild(testBox);
+            function paintTest() {
+              testBox.replaceChildren();
+              var open = el('div', 'mvmai-mcp-actions');
+              var openBtn = button(t('mvmai_mcp_custom_test'), function () {
+                testBox.classList.toggle('open');
+                if (testBox.classList.contains('open')) paintTestForm();
+              });
+              open.appendChild(openBtn);
+              testBox.appendChild(open);
+              var inner = el('div', 'mvmai-mcp-testform');
+              testBox.appendChild(inner);
+              function paintTestForm() {
+                inner.replaceChildren();
+                var vals = {};
+                (tl.params || []).filter(function (p) { return p.name; }).forEach(function (p) {
+                  inner.appendChild(el('label', '', p.name + (p.required ? ' *' : '')));
+                  inner.appendChild(input('text', '', function (v) { vals[p.name] = v; }, p.description || ''));
+                });
+                var out = el('pre', 'mvmai-mcp-testout');
+                var run = button(t('mvmai_mcp_custom_test_run'), function () {
+                  if (!tl.read && !window.confirm(t('mvmai_mcp_custom_test_confirm'))) return;
+                  var args = {};
+                  Object.keys(vals).forEach(function (k) { if (vals[k] !== '') args[k] = vals[k]; });
+                  run.disabled = true; out.className = 'mvmai-mcp-testout'; out.textContent = '…';
+                  ext('/custom/test', 'POST', {definition: payload(), tool: tl.name, args: args, confirmed: !tl.read}).then(function (r) {
+                    run.disabled = false;
+                    if (r.__status !== 200) { out.className = 'mvmai-mcp-testout bad'; out.textContent = t('mvmai_mcp_custom_test_fail') + ': ' + mcpErrText(r.detail || r.error); return; }
+                    out.className = 'mvmai-mcp-testout' + (r.ok ? '' : ' bad');
+                    out.textContent = (r.ok ? t('mvmai_mcp_custom_test_ok') : t('mvmai_mcp_custom_test_fail')) + '\n' + String(r.text || '').slice(0, 4000);
+                  });
+                });
+                var ra = el('div', 'mvmai-mcp-actions'); ra.appendChild(run);
+                inner.appendChild(ra);
+                inner.appendChild(out);
+              }
+              if (testBox.classList.contains('open')) paintTestForm();
+            }
+            paintTest();
+            var rm = el('div', 'mvmai-mcp-actions');
+            rm.appendChild(button(t('mvmai_mcp_custom_remove'), function () { d.tools.splice(i, 1); paintTools(); }));
+            body.appendChild(rm);
+            return box;
+          }
+          paintTools();
+          var state = el('div', 'mvmai-mcp-err');
+          f.appendChild(state);
+          var actions = el('div', 'mvmai-mcp-actions');
+          var save = button(t('mvmai_mcp_custom_save'), function () {
+            save.disabled = true; state.textContent = '';
+            var body = payload();
+            body.tools = body.tools.map(function (tl) { var c = Object.assign({}, tl); delete c._open; return c; });
+            ext(def ? '/custom/' + def.id : '/custom', def ? 'PUT' : 'POST', body).then(function (r) {
+              save.disabled = false;
+              if (r.__status !== 200) { state.textContent = mcpErrText(r.detail || r.error) || t('mvmai_mcp_failed'); return; }
+              renderOut();
+            });
+          }, 'primary');
+          actions.appendChild(save);
+          actions.appendChild(button(t('mvmai_mcp_custom_cancel'), function () { renderOut(); }));
+          f.appendChild(actions);
+        }
+        // Offered only where the feature exists for this profile.
+        probeOut().then(function (r) { if (r.state || r.locked) { outReady = true; panel.querySelector('[data-tab="out"]').hidden = false; } });
+
+        // The add / edit form.
+        function form(c) {
+          bodyEl.replaceChildren();
+          var f = el('div', 'mvmai-mcp-form');
+          bodyEl.appendChild(f);
+          var fields = {};
+          function field(label, input, key) {
+            f.appendChild(el('label', '', label));
+            f.appendChild(input);
+            fields[key] = input;
+            return input;
+          }
+          function text(type, value, placeholder) {
+            var i = document.createElement('input');
+            i.type = type;
+            i.value = value || '';
+            if (placeholder) i.placeholder = placeholder;
+            return i;
+          }
+          function select(options, value) {
+            var s = document.createElement('select');
+            options.forEach(function (o) {
+              var op = document.createElement('option');
+              op.value = o[0]; op.textContent = o[1];
+              s.appendChild(op);
+            });
+            s.value = value;
+            return s;
+          }
+          field(t('mvmai_mcp_name'), text('text', c && c.name), 'name').maxLength = 60;
+          var transport = c ? c.transport : 'http';
+          var types = [['http', t('mvmai_mcp_type_http')]];
+          if (canStdio) types.push(['stdio', t('mvmai_mcp_type_stdio')]);
+          var typeSel = field(t('mvmai_mcp_type'), select(types, transport), 'transport');
+          var httpBox = el('div'), stdioBox = el('div');
+          f.appendChild(httpBox);
+          f.appendChild(stdioBox);
+          var url = text('text', c && c.url, 'https://');
+          httpBox.appendChild(el('label', '', t('mvmai_mcp_url')));
+          httpBox.appendChild(url);
+          var cmd = text('text', c && c.command, 'npx -y some-mcp-server');
+          stdioBox.appendChild(el('label', '', t('mvmai_mcp_command')));
+          stdioBox.appendChild(cmd);
+          var env = document.createElement('textarea');
+          env.placeholder = 'KEY=value';
+          var envTouched = false;
+          env.oninput = function () { envTouched = true; };
+          stdioBox.appendChild(el('label', '', t('mvmai_mcp_env')));
+          stdioBox.appendChild(env);
+          if (c && c.env_keys.length) stdioBox.appendChild(el('div', 'mvmai-mcp-note', t('mvmai_mcp_env_set', {keys: c.env_keys.join(', ')})));
+          stdioBox.appendChild(el('div', 'mvmai-mcp-note', t('mvmai_mcp_stdio_note')));
+          var authSel = field(t('mvmai_mcp_auth'), select([['none', t('mvmai_mcp_auth_none')], ['bearer', t('mvmai_mcp_auth_bearer')],
+            ['header', t('mvmai_mcp_auth_header')]], c ? c.auth_type : 'none'), 'auth_type');
+          var authBox = el('div');
+          f.appendChild(authBox);
+          var headerName = text('text', c && c.auth_name, 'X-API-Key');
+          var headerWrap = el('div');
+          headerWrap.appendChild(el('label', '', t('mvmai_mcp_header_name')));
+          headerWrap.appendChild(headerName);
+          authBox.appendChild(headerWrap);
+          var secret = text('password', '');
+          secret.autocomplete = 'new-password';
+          var secretTouched = false;
+          secret.oninput = function () { secretTouched = true; };
+          authBox.appendChild(el('label', '', t('mvmai_mcp_token')));
+          authBox.appendChild(secret);
+          if (c && c.has_secret) authBox.appendChild(el('div', 'mvmai-mcp-note', t('mvmai_mcp_token_saved')));
+          var confirmSel = field(t('mvmai_mcp_confirm'), select([['writes', t('mvmai_mcp_confirm_writes')],
+            ['never', t('mvmai_mcp_confirm_never')]], c ? c.confirm : 'writes'), 'confirm');
+          function sync() {
+            httpBox.hidden = typeSel.value !== 'http';
+            stdioBox.hidden = typeSel.value !== 'stdio';
+            authBox.hidden = authSel.value === 'none';
+            headerWrap.hidden = authSel.value !== 'header';
+          }
+          typeSel.onchange = sync;
+          authSel.onchange = sync;
+          sync();
+          var state = el('div', 'mvmai-mcp-err');
+          f.appendChild(state);
+          var actions = el('div', 'mvmai-mcp-actions');
+          var save = button(t('mvmai_mcp_save'), function () {
+            var data = {name: fields.name.value, transport: typeSel.value, auth_type: authSel.value, confirm: confirmSel.value};
+            if (typeSel.value === 'http') data.url = url.value; else data.command = cmd.value;
+            if (typeSel.value === 'stdio' && (envTouched || !c)) data.env = env.value;
+            if (authSel.value === 'header') data.auth_name = headerName.value;
+            if (authSel.value !== 'none' && (secretTouched || !c)) data.secret = secret.value;
+            save.disabled = true;
+            state.textContent = '';
+            save.textContent = t('mvmai_mcp_checking');
+            api(c ? '/mcp/connectors/' + c.id : '/mcp/connectors', {method: c ? 'PATCH' : 'POST', body: JSON.stringify(data)})
+              .then(function (d) {
+                if (d.__status === 200 && d.connector) { replace(d.connector); render(); return; }
+                save.disabled = false;
+                save.textContent = t('mvmai_mcp_save');
+                state.textContent = failText(d);
+              });
+          }, 'primary');
+          actions.appendChild(save);
+          actions.appendChild(button(t('mvmai_mcp_cancel'), render));
+          f.appendChild(actions);
+        }
+
+        bodyEl.appendChild(el('div', 'mvmai-gal-empty', '…'));
+        api('/mcp/connectors').then(function (d) {
+          if (d.__status !== 200) { bodyEl.replaceChildren(el('div', 'mvmai-gal-empty', t('mvmai_mcp_failed'))); return; }
+          connectors = d.connectors || [];
+          canStdio = !!d.can_stdio;
+          render();
+        });
+      }
+      if (mcpBtn) { mcpBtn.onclick = function () { openConnectors(); }; paintMcp(); }
 
       if (me.is_admin) {
         providerPoll = setInterval(function () {
@@ -2431,7 +3560,7 @@
         var modelDialog = root.querySelector('.mvmai-model-dialog');
         if (modelDialog) modelDialog.remove();
         applyScopeChrome();
-        sessionId = null;
+        sessionId = null; draftPins = [];
         archivedSession = false;
         chatLabel = null;
         chatProvider = null;
@@ -2458,7 +3587,7 @@
         refreshSessionList();
         renderInlineFileTree();
         // Opening a project never continues whatever chat was open before.
-        sessionId = null;
+        sessionId = null; draftPins = [];
         archivedSession = false;
         newProjectModel = null;
         chatLabel = null;
@@ -2485,7 +3614,7 @@
         if (sidebarFiletreeEl) sidebarFiletreeEl.innerHTML = '';
         syncFiletreeVisibility();
         updateProjectBadge();
-        sessionId = null;
+        sessionId = null; draftPins = [];
         archivedSession = false;
         newProjectModel = null;
         chatLabel = null;
@@ -3168,7 +4297,7 @@
             api('/sessions/' + encodeURIComponent(s.id), {method: 'DELETE'}).then(function (data) {
               if (data.__status !== 200) return;
               if (s.id === sessionId) {
-                sessionId = null; archivedSession = false; chatLabel = null; chatProvider = null; chatModel = null; chatReasoningEffort = ''; history = [];
+                sessionId = null; draftPins = []; archivedSession = false; chatLabel = null; chatProvider = null; chatModel = null; chatReasoningEffort = ''; history = [];
                 if (termPanel) termPanel.setChat(null);
                 refreshComposer(); showWelcome();
               }
@@ -3190,7 +4319,7 @@
         removal.then(function (data) {
           if (data.__status !== 200) return;
           if (archivedSession && (viewScope === 'all' || doomed.some(function (s) { return s.id === sessionId; }))) {
-            sessionId = null; archivedSession = false; chatLabel = null; chatProvider = null; chatModel = null; chatReasoningEffort = ''; history = [];
+            sessionId = null; draftPins = []; archivedSession = false; chatLabel = null; chatProvider = null; chatModel = null; chatReasoningEffort = ''; history = [];
             if (termPanel) termPanel.setChat(null);
             refreshComposer(); showWelcome();
           }
@@ -3492,6 +4621,7 @@
           chatProvider = data.provider || null;
           chatModel = data.model || null;
           chatReasoningEffort = data.reasoning_effort || '';
+          chatPreset = data.model_preset || null;
           refreshComposer();
           var row = sessionsCache.filter(function (s) { return s.id === id; })[0];
           var pid = row && row.project_id;
@@ -3546,7 +4676,7 @@
         newChatView();
         // From home or "No project" a new chat has no project; inside a project it belongs to it.
         if (viewScope !== 'project') { activeProject = null; applyScopeChrome(); }
-        sessionId = null;
+        sessionId = null; draftPins = [];
         archivedSession = false;
         newProjectModel = null;
         if (termPanel) termPanel.setChat(null);
@@ -4258,9 +5388,11 @@
           .then(function (data) {
             if (data.__status === 200) {
               form.state.textContent = '✓ ' + t('mvmai_pub_review_saved');
+              var pictures = data.result && Array.isArray(data.result.images) ? data.result.images : undefined;
+              if (pictures) delete data.result.images;
               var out = {saved: true, result: data.result};
               if (Object.keys(got.changed).length) out.user_changed = got.changed;
-              return {ok: true, msg: {role: 'tool', tool_call_id: call.id, content: JSON.stringify(out)}};
+              return {ok: true, msg: {role: 'tool', tool_call_id: call.id, content: JSON.stringify(out), images: pictures}};
             }
             form.state.textContent = t('mvmai_pub_err') + ': ' + (data.error || data.__status);
             return {ok: false, msg: {role: 'tool', tool_call_id: call.id, content: JSON.stringify({error: data.error || 'failed', saved: false})}};
@@ -4493,16 +5625,19 @@
               }
               return {role: 'tool', tool_call_id: call.id, content: content};
             }
+            var pictures;
             if (data.__status === 200) {
+              pictures = data.result && Array.isArray(data.result.images) ? data.result.images : undefined;
+              if (pictures) delete data.result.images;
               content = JSON.stringify(data.result);
             } else {
               content = JSON.stringify({error: data.error || t('mvmai_pub_not_available')});
               var out = document.createElement('div');
               out.className = 'mvmai-tool-out';
-              out.textContent = data.error === 'not_available' ? t('mvmai_pub_not_available') : (data.error || '');
+              out.textContent = data.error === 'not_available' ? t('mvmai_pub_not_available') : mcpErrText(data.error || '');
               card.appendChild(out);
             }
-            return {role: 'tool', tool_call_id: call.id, content: content};
+            return {role: 'tool', tool_call_id: call.id, content: content, images: pictures};
           }));
       }
 
@@ -5111,8 +6246,8 @@
         if (!chatContext) chatContext = {listEl: listEl};
         Object.assign(chatContext, {history: history, sessionId: sessionId, sending: sending, turn: turn,
           queue: queue, activeProject: activeProject, archivedSession: archivedSession,
-          chatLabel: chatLabel, chatProvider: chatProvider, chatModel: chatModel, chatReasoningEffort: chatReasoningEffort,
-          newProjectModel: newProjectModel, chosenApp: chosenApp, pending: pending, draft: inputEl.value});
+          chatLabel: chatLabel, chatProvider: chatProvider, chatModel: chatModel, chatReasoningEffort: chatReasoningEffort, chatPreset: chatPreset,
+          newProjectModel: newProjectModel, draftPins: draftPins, chosenApp: chosenApp, pending: pending, draft: inputEl.value});
         if (sessionId) chatContexts[sessionId] = chatContext;
         return chatContext;
       }
@@ -5122,7 +6257,9 @@
         turn = ctx.turn; sending = ctx.sending; archivedSession = ctx.archivedSession;
         chatLabel = ctx.chatLabel; chatProvider = ctx.chatProvider; chatModel = ctx.chatModel;
         chatReasoningEffort = ctx.chatReasoningEffort || '';
+        chatPreset = ctx.chatPreset || null;
         newProjectModel = ctx.newProjectModel;
+        draftPins = ctx.draftPins || [];
         stopEl.hidden = !sending;
         refreshComposer(); renderQueue();
       }
@@ -5131,8 +6268,8 @@
         var nextList = listEl.cloneNode(false);
         listEl.replaceWith(nextList); listEl = nextList;
         chatContext = {listEl: nextList};
-        queue = []; turn = null; pending = []; inputEl.value = ''; sending = false;
-        chosenApp = null; paintAppBtn();
+        queue = []; turn = null; pending = []; inputEl.value = ''; sending = false; chatPreset = null;
+        chosenApp = null; paintAppBtn(); draftPins = [];
         stopEl.hidden = true; renderQueue(); renderChips();
       }
       function restoreChatContext(ctx) {
@@ -5303,8 +6440,9 @@
           }
           api('/chat', {method: 'POST', signal: current.controller ? current.controller.signal : undefined,
             body: JSON.stringify({messages: history, session_id: ctx.sessionId, project_id: ctx.activeProject ? ctx.activeProject.id : null, section_id: ctx.activeProject ? ctx.activeProject.section_id || '' : null,
-              project_model: ctx.newProjectModel && firstRequest ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, reasoning_effort: ctx.newProjectModel.reasoning_effort, branch: ctx.newProjectModel.branch || ''} : null,
+              project_model: ctx.newProjectModel && firstRequest ? {provider: ctx.newProjectModel.provider, model: ctx.newProjectModel.model, reasoning_effort: ctx.newProjectModel.reasoning_effort, branch: ctx.newProjectModel.branch || '', preset_id: ctx.newProjectModel.preset?.id || ''} : null,
               app_id: ctx.chosenApp ? ctx.chosenApp.id : null, turn_id: current.id, lang: uiLang(),
+              connectors: ctx.draftPins && !pinsBySession[ctx.sessionId] ? ctx.draftPins : undefined,
               elapsed_ms: Math.max(0, Date.now() - current.startedAt)})}).then(awaitTurn).then(data => updateChatList(ctx.listEl, () => {
             if (current.stopped) return;
             typing.remove();
@@ -5328,9 +6466,15 @@
               return;
             }
             if (data.session_id) { ctx.sessionId = data.session_id; chatContexts[ctx.sessionId] = ctx; }
+            if (ctx.sessionId && ctx.draftPins && ctx.draftPins.length && !pinsBySession[ctx.sessionId]) {
+              pinsBySession[ctx.sessionId] = ctx.draftPins.slice();
+            }
+            ctx.draftPins = [];
+            if (ctx === chatContext) draftPins = [];
             if (data.provider_label) {
               ctx.chatLabel = data.provider_label; ctx.chatProvider = data.provider || null; ctx.chatModel = data.model || null;
               ctx.chatReasoningEffort = data.reasoning_effort || '';
+              ctx.chatPreset = data.model_preset || null;
               ctx.newProjectModel = null;
               if (ctx === chatContext) updateUsage(true);
             }
