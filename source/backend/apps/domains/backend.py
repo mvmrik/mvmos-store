@@ -354,6 +354,19 @@ def _connect(host: str, port: int, target: str = "all") -> None:
             if zone and not (host == zone or host.endswith("." + zone)):
                 raise JobError("zone", zone)
         _step("tunnel")
+        if data["tunnel"] and os.path.isfile(CREDS):
+            # the saved tunnel may belong to another Cloudflare account than the one just signed in
+            rc, out = _run([BIN, "tunnel", "info", data["tunnel"]], cert=cert, timeout=60)
+            if rc != 0:
+                if data["domains"]:
+                    raise JobError("account", out)
+                data["tunnel"] = ""
+                data["mode"] = ""
+                _save(data)
+                try:
+                    os.remove(CREDS)
+                except OSError:
+                    pass
         if not data["tunnel"] or not os.path.isfile(CREDS):
             name = "mvmos-" + re.sub(r"[^a-z0-9-]", "", socket.gethostname().lower())[:30] + "-" + secrets.token_hex(2)
             rc, out = _run([BIN, "tunnel", "create", name], cert=cert)

@@ -6,7 +6,7 @@ Domains connects your own domain or subdomain to mvmOS through a Cloudflare Tunn
 
 Open Domains, type the domain and press Connect. The app asks for your sudo password, then shows its steps as they happen: checking the server, downloading the connector, signing in to Cloudflare, creating the secure connection, adding the domain, starting the connection and checking that the address opens.
 
-The Cloudflare sign-in is the official browser sign-in of the connector. The app shows an Open Cloudflare button and a Copy link button. Open it in any browser, choose your domain and click Authorize; the app continues by itself. The domain must already be added to your Cloudflare account. The sign-in is valid for one Cloudflare domain, so a domain from another Cloudflare domain asks for the sign-in again, and all domains must belong to the same Cloudflare account.
+The Cloudflare sign-in is the official browser sign-in of the connector. The app shows an Open Cloudflare button and a Copy link button. Open it in any browser, choose your domain and click Authorize; the app continues by itself. The domain must already be added to your Cloudflare account. The sign-in is valid for one Cloudflare domain, so a domain from another Cloudflare domain asks for the sign-in again, and all domains must belong to the same Cloudflare account. To switch to a different Cloudflare account, remove all connected domains first; the app then creates a new tunnel in the account you sign in with.
 
 ## Choosing what a domain shows
 
