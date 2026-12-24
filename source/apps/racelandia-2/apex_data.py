@@ -311,6 +311,7 @@ def _connect():
     );
     """)
     _home_preferences_schema(conn)
+    conn.execute("CREATE TABLE IF NOT EXISTS sound_preferences (player_id TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK (mode IN ('full','effects','off')))")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_training_hall ON training(player_id,started)")
     team.schema(conn)
     academy.schema(conn)
@@ -426,6 +427,27 @@ def get_driver(player_id: str, display_name: str = "", career_language=None, car
         d["sponsored"] = sponsored
         d["home_circuit_locked"] = career_world.home_circuit_locked(world)
         return d
+    finally:
+        conn.close()
+
+
+SOUND_MODES = ("full", "effects", "off")
+
+
+def get_sound_mode(player_id: str) -> str:
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT mode FROM sound_preferences WHERE player_id=?", (player_id,)).fetchone()
+        return row["mode"] if row else "full"
+    finally:
+        conn.close()
+
+
+def save_sound_mode(player_id: str, mode: str):
+    conn = _connect()
+    try:
+        conn.execute("INSERT INTO sound_preferences (player_id, mode) VALUES (?, ?) ON CONFLICT(player_id) DO UPDATE SET mode=excluded.mode", (player_id, mode))
+        conn.commit()
     finally:
         conn.close()
 
@@ -2655,7 +2677,7 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
                                       pilot_id=oview['pilot_id'],start_energy=oview['energy'],energy=training_rules.driving_energy(energy_cost(kind,laps),oview['skills']['fitness']),crash=ocrash,fail=ofail,seed=random.getrandbits(31),cost=0)
         if practice_goals.is_practice(kind):
             # what the driver of each car has to beat, fixed for the whole session
-            wet=fc[hour]["water"]>=drive_training.WET_WATER;tk=tkey(player_id,track)
+            wet=fc[hour]["water"]>0;tk=tkey(player_id,track)
             payload['practice_ref']=practice_goals.reference(conn,player_id,tk,current["pilot_id"],fc[hour]["air"],wet)
             if payload.get('other'):payload['other']['practice_ref']=practice_goals.reference(conn,player_id,tk,payload['other']['pilot_id'],fc[hour]["air"],wet)
         conn.execute("INSERT INTO career_session(id,player_id,pilot_id,kind,payload,started) VALUES(?,?,?,?,?,?)",
@@ -3019,7 +3041,7 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
     gains={};lost={};sk=dict(d["skills"]);goal=None
     if practice_goals.is_practice(kind):
         # the practice is a goal to beat one's own times: the driver keeps the share of what he earned that he reached
-        wet=water>=drive_training.WET_WATER
+        wet=water>0
         pilot=run.get("pilot_id") or d["pilot_id"]
         ref=run.get("practice_ref") or practice_goals.reference(conn,player_id,tkey(player_id,trk),pilot,run["forecast"][run["hour"]]["air"],wet)
         goal=practice_goals.score(rows,ref,wet)

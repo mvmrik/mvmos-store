@@ -509,6 +509,11 @@ def _connection_revision(cfg):
 
 
 def _credit_price(hub, cfg, app_id, feature, image=False):
+    # A profile on its own account pays nothing for what its own account does:
+    # all chat and its own pictures. Pictures from the default generator keep
+    # the default's price.
+    if cfg.get("_personal_connection") and (not image or cfg.get("_own_images")):
+        return 0
     key = "use_image_credits" if image else "use_credits"
     return hub.get_credit_feature_price(app_id, feature) if hub and hub.credits_available() and cfg.get(key) is not False else 0
 
@@ -1485,6 +1490,7 @@ async def get_me(
         # install without the premium module; the public page never shows it.
         "bridge_premium": bool(prem and prem.is_available()),
         "credit_price": price,
+        "cli_login": bool(desk is not None and _login_targets(desk, me, cfg, os_session)),
         "image_tool": bool(_image_allowed(me, cfg, _native_images(me, cfg, "" if is_desktop else "pub_"))) if desk is not None else False,
         "image_price": _credit_price(hub, cfg, APP_ID, "chat_image", image=True),
         "credit_balance": hub.get_credit_balance(me["id"]) if hub else 0,
@@ -1494,6 +1500,219 @@ async def get_me(
         # The terminal panel of the desktop chat (Premium module and setting);
         "terminal": bool(is_desktop and me.get("is_admin") and prem and prem.terminal_enabled(desk._read_cfg())),
     })
+
+
+def _login_targets(desk, me, cfg, os_session):
+    """The CLI accounts this profile may sign in to. A profile with its own
+    connection: Claude and Codex under its own Linux account. The administrator
+    on the default connection: each sign-in-capable CLI. Anyone else: none.
+    `cmd_bin` is None while the CLI is not installed for that account."""
+    from backend.apps.mvmai import cli_login
+    personal = bool(cfg.get("_personal_connection"))
+    if not personal and not me.get("is_admin"):
+        return []
+    accounts = desk._linux_accounts()
+    explicit = desk._resolve_os_user(os_session.get("effective_user") if os_session else None)
+    out = []
+    for provider in desk.CLI_PROVIDERS:
+        pid = provider["id"]
+        if pid not in cli_login.SUPPORTED + cli_login.STATUS_ONLY:
+            continue
+        if personal:
+            eu = cfg.get("linux_user")
+            if eu not in accounts:
+                continue
+        else:
+            configured = cfg.get("cli_user_" + pid)
+            eu = configured if configured in accounts else (explicit or "root")
+        home = desk._home_for(eu)
+        out.append((provider, eu, home, cli_login.own_binary(desk, provider, eu, home), personal))
+    return out
+
+
+async def _login_context(x_pub_token, x_mvmai_surface, os_session):
+    me, desk = _resolve(x_pub_token), _desktop()
+    if not me:
+        return None, None, None, JSONResponse({"error": "unauthorized"}, status_code=401)
+    if desk is None:
+        return None, None, None, JSONResponse({"error": "forbidden"}, status_code=403)
+    cfg = _connection(desk, me["id"], not (x_mvmai_surface == "desktop" and os_session))
+    return me, desk, _login_targets(desk, me, cfg, os_session), None
+
+
+def _login_target(targets, provider_id):
+    return next((t for t in targets if t[0]["id"] == provider_id), None)
+
+
+@router.get("/cli-login")
+async def cli_login_state(
+    x_pub_token: str = Header(default=None),
+    x_mvmai_surface: str = Header(default=""),
+    os_session=Depends(_os_session_optional),
+):
+    """Which CLI sign-ins this profile may manage, and whether each is signed in."""
+    from backend.apps.mvmai import cli_login
+    me, desk, targets, error = await _login_context(x_pub_token, x_mvmai_surface, os_session)
+    if error:
+        return error
+    def read():
+        items = []
+        for provider, eu, home, cmd_bin, personal in targets:
+            state = desk._cli_login_state(provider, cmd_bin, eu, home, personal) if cmd_bin else None
+            desk._login_cache_set(provider["id"], eu, state)
+            items.append({
+                "provider": provider["id"], "name": provider["name"],
+                "user": eu if me.get("is_admin") else None,
+                "installed": bool(cmd_bin), "can_login": provider["id"] in cli_login.SUPPORTED,
+                "logged_in": state,
+                "install": cli_login.install_state(eu, provider["id"]),
+                "pending": cli_login.pending(eu, provider["id"]),
+            })
+        return items
+    items = await asyncio.to_thread(read)
+    out = {"targets": items}
+    if targets and targets[0][4]:
+        out["images"] = {
+            "choice": desk.profile_images_choice(me["id"]) or "default",
+            "options": [{"id": x["provider"], "name": x["name"], "ready": bool(x["logged_in"])}
+                        for x in items if x["installed"] and x["provider"] in desk._PICTURE_CLIS],
+        }
+    return JSONResponse(out, headers={"Cache-Control": "private, no-store"})
+
+
+class CliImagesRequest(BaseModel):
+    choice: str
+
+
+@router.post("/cli-login/images")
+async def cli_login_images(
+    body: CliImagesRequest,
+    x_pub_token: str = Header(default=None),
+    x_mvmai_surface: str = Header(default=""),
+    os_session=Depends(_os_session_optional),
+):
+    """Which generator makes this profile's pictures: its own Codex, or the default."""
+    me, desk, targets, error = await _login_context(x_pub_token, x_mvmai_surface, os_session)
+    if error:
+        return error
+    if not targets or not targets[0][4] or body.choice not in ("default",) + tuple(desk._PICTURE_CLIS):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    desk.set_profile_images_choice(me["id"], body.choice)
+    return JSONResponse({"ok": True})
+
+
+class CliLoginRequest(BaseModel):
+    provider: str
+    code: str = ""
+
+
+@router.post("/cli-login/start")
+async def cli_login_start(
+    body: CliLoginRequest,
+    x_pub_token: str = Header(default=None),
+    x_mvmai_surface: str = Header(default=""),
+    os_session=Depends(_os_session_optional),
+):
+    from backend.apps.mvmai import cli_login
+    me, desk, targets, error = await _login_context(x_pub_token, x_mvmai_surface, os_session)
+    if error:
+        return error
+    target = _login_target(targets, body.provider)
+    if not target:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    provider, eu, home, cmd_bin, personal = target
+    if not cmd_bin:
+        return JSONResponse({"error": "not_installed"}, status_code=409)
+    if provider["id"] not in cli_login.SUPPORTED:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    try:
+        await asyncio.to_thread(cli_login.start, desk, provider, eu, home, cmd_bin, personal)
+    except OSError:
+        return JSONResponse({"error": "login_failed"}, status_code=500)
+    return JSONResponse({"ok": True})
+
+
+@router.post("/cli-login/install")
+async def cli_login_install(
+    body: CliLoginRequest,
+    x_pub_token: str = Header(default=None),
+    x_mvmai_surface: str = Header(default=""),
+    os_session=Depends(_os_session_optional),
+):
+    """Install the CLI for the Linux account this profile runs as."""
+    from backend.apps.mvmai import cli_login
+    me, desk, targets, error = await _login_context(x_pub_token, x_mvmai_surface, os_session)
+    if error:
+        return error
+    target = _login_target(targets, body.provider)
+    if not target:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    provider, eu, home, cmd_bin, personal = target
+    if cmd_bin:
+        return JSONResponse({"ok": True})
+    if not await asyncio.to_thread(cli_login.install, desk, provider, eu, home, personal):
+        return JSONResponse({"error": "install_failed"}, status_code=500)
+    return JSONResponse({"ok": True})
+
+
+@router.post("/cli-login/code")
+async def cli_login_code(
+    body: CliLoginRequest,
+    x_pub_token: str = Header(default=None),
+    x_mvmai_surface: str = Header(default=""),
+    os_session=Depends(_os_session_optional),
+):
+    from backend.apps.mvmai import cli_login
+    me, desk, targets, error = await _login_context(x_pub_token, x_mvmai_surface, os_session)
+    if error:
+        return error
+    target = _login_target(targets, body.provider)
+    if not target:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    if not cli_login.submit_code(target[1], body.provider, body.code):
+        return JSONResponse({"error": "invalid_code"}, status_code=400)
+    return JSONResponse({"ok": True})
+
+
+@router.post("/cli-login/cancel")
+async def cli_login_cancel(
+    body: CliLoginRequest,
+    x_pub_token: str = Header(default=None),
+    x_mvmai_surface: str = Header(default=""),
+    os_session=Depends(_os_session_optional),
+):
+    from backend.apps.mvmai import cli_login
+    me, desk, targets, error = await _login_context(x_pub_token, x_mvmai_surface, os_session)
+    if error:
+        return error
+    target = _login_target(targets, body.provider)
+    if not target:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    cli_login.cancel(target[1], body.provider)
+    return JSONResponse({"ok": True})
+
+
+@router.post("/cli-login/logout")
+async def cli_login_logout(
+    body: CliLoginRequest,
+    x_pub_token: str = Header(default=None),
+    x_mvmai_surface: str = Header(default=""),
+    os_session=Depends(_os_session_optional),
+):
+    from backend.apps.mvmai import cli_login
+    me, desk, targets, error = await _login_context(x_pub_token, x_mvmai_surface, os_session)
+    if error:
+        return error
+    target = _login_target(targets, body.provider)
+    if not target:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    provider, eu, home, cmd_bin, personal = target
+    if not cmd_bin:
+        return JSONResponse({"error": "not_installed"}, status_code=409)
+    if provider["id"] not in cli_login.SUPPORTED:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    ok = await asyncio.to_thread(cli_login.logout, desk, provider, eu, home, cmd_bin, personal)
+    return JSONResponse({"ok": ok})
 
 
 @router.get("/cli-usage")

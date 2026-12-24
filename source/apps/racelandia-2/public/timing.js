@@ -160,6 +160,31 @@ export function bestSectorReference(cells, overall, bestLap = null) {
   return { sectors, lap: Number.isFinite(bestLap) && bestLap > 0 ? bestLap : null };
 }
 
+// The goals of a practice the laps reached so far, the same rule as the server's (practice_goals.py): with water on the
+// track the better of the dry tyres' goals and the rain tyres' goals counts, otherwise the dry tyres' alone.
+export function practiceGoals(laps, ref) {
+  const clean = l => l.valid && !l.out && !l.pit && !l.pen && (l.sectors || []).length === 3;
+  const beats = (value, best) => !Number.isFinite(best) || best <= 0 || value < best - 1e-9;
+  const DRY = ['S', 'M', 'H'];
+  const score = wet => {
+    const mine = laps.filter(l => clean(l) && (wet ? RAIN_TYRES : DRY).includes(l.compound));
+    const items = [];
+    if (wet) {
+      for (let i = 0; i < 3; i++) items.push({ key: 'w' + i, wet: true, sec: i, hit: mine.some(l => beats(l.sectors[i], ref?.wetref?.sectors?.[i])) });
+      items.push({ key: 'wl', wet: true, lap: true, hit: mine.some(l => beats(l.time, ref?.wetref?.lap)) });
+    } else {
+      for (const c of DRY) for (let i = 0; i < 3; i++) items.push({ key: c + i, c, sec: i, hit: mine.some(l => l.compound === c && beats(l.sectors[i], ref?.dry?.[c]?.sectors?.[i])) });
+      items.push({ key: 'l', lap: true, hit: mine.some(l => beats(l.time, ref?.lap)) });
+    }
+    const hits = items.filter(x => x.hit).length;
+    return { wet, items, hits, n: items.length, share: hits / items.length };
+  };
+  const dry = score(false);
+  if (!ref?.wet) return dry;
+  const rain = score(true);
+  return rain.share > dry.share ? rain : dry;
+}
+
 // The colours of a finished practice, by the same rule as while driving: `laps` are the laps of the session with their
 // sectors and tyre, `ref` what the driver had to beat when it began.
 export function practiceFinalColours(laps, ref) {

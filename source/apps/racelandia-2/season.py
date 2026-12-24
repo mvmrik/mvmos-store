@@ -286,6 +286,7 @@ def prepare(conn,d,kind,setup,key,mine,set_ids=None,real=None,race_laps=None,oth
               setup=setups[key],laps=((race_laps(tid) if race_laps else RACE_LAPS) if race else session_laps(DURATIONS[stage])),duration=DURATIONS[stage],roster=s['roster'],grid=s['grid'],seed=s['seed']+s['round']*997,key=key,
               mine=[dict(**D['name_source'].public(m),key=m['key'],name=m['name'],team=m.get('team',''),car_id=m['car_id'],pilot_id=m['pilot_id']) for m in mine])
     meta['league_week']=s['league_week']
+    if race:meta.update(standings={k:v for k,v in s.get('points',{}).items() if v>0},rounds=len(s['calendar']))   # the commentator says who leads the championship
     if stage==3:meta['knockout']=knockout_rule(len(s['roster'])+len(mine))
     meta['entries']={k:dict(tyre_set=chosen[k],tyres=s['slots'][k]['tyres'],setup=setups[k]) for k in chosen}
     return meta,None
@@ -401,6 +402,11 @@ def settle(conn,d,run,rows,dnf,cheat,energy_regen,clock=None):
             r['points']=score;s['points'][r['id']]=s['points'].get(r['id'],0)+score
             if i==0 and not r['dnf']:s['wins'][r['id']]=s['wins'].get(r['id'],0)+1
         economy = D['economy']
+        # one point for the fastest lap, wherever the car finished
+        fl=economy.fastest_lap([dict(r,position=r['position']) for r in classification])
+        if fl:
+            for r in classification:
+                if r['id']==fl['id']:r['points']+=economy.FASTEST_LAP_POINTS;s['points'][r['id']]+=economy.FASTEST_LAP_POINTS;break
         rows = [dict(r, owner=owners[r['id']]) for r in classification]
         awards = economy.race_awards(rows, meta.get('prize_level', 3))
         fastest = awards['fastest']

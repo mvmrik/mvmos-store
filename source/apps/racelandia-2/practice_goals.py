@@ -5,8 +5,8 @@ Before a session the driver's own best times are looked up and kept for the whol
 
 * dry: every tyre has three sector goals (the best time of that sector on that tyre) and one more goal is shared by all
   tyres, the best whole lap. That is 3 x 3 + 1 = 10 goals, 10% each;
-* wet (water on the track): only the tyres for rain count, whichever of them, with three sector goals and the lap,
-  4 goals, 25% each.
+* any water on the track: the tyres for rain count too, whichever of them, with three sector goals and the lap,
+  4 goals, 25% each; the better of the two sets of goals is the result. On a dry track the rain tyres count for nothing.
 
 A goal is reached by a valid lap that is faster than its reference. With nothing driven before there is no reference
 and any valid lap on that tyre reaches it. The references come from the laps of the same driver on the same circuit at the
@@ -82,7 +82,19 @@ def reference(conn, player_id, track, pilot_id, air, wet=False):
 
 
 def score(rows, ref, wet):
-    """The goals the laps of a session reached. `rows` carry valid, time, sectors and compound."""
+    """The goals the laps of a session reached. `rows` carry valid, time, sectors and compound.
+
+    With any water on the track (`wet`) the rain tyres count as well: the session is judged by whichever of the two
+    sets of goals, the dry tyres' or the rain tyres', the driver reached more of (never both added, 100% is the top).
+    On a dry track the rain tyres count for nothing."""
+    dry = _score(rows, ref, False)
+    if not wet:
+        return dry
+    rain = _score(rows, ref, True)
+    return rain if rain['share'] > dry['share'] else dry
+
+
+def _score(rows, ref, wet):
     group = RAIN if wet else DRY
     laps = [r for r in rows if r.get('valid') and r.get('compound') in group and len(r.get('sectors') or []) == 3]
     beats = lambda value, best: best is None or value < best - 1e-9

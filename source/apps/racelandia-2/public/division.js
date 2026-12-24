@@ -7,7 +7,7 @@ export const isMine=id=>id==='player'||id==='player2';
 // ── replays of incidents ──
 // Something happens on the track while the eyes are somewhere else: a moment later the last seconds are shown again from the car
 // it happened to, then the live picture comes back as it was. The game never stops; the replay only changes what the camera shows.
-export const REPLAY_BEFORE=7, REPLAY_AFTER=2.5;
+export const REPLAY_BEFORE=7, REPLAY_AFTER=2.5, REPLAY_KEEP=36, REPLAY_STALE=REPLAY_KEEP-REPLAY_BEFORE-3;
 const REPLAY_KEY='racelandia-2:replay';
 // 'all': every incident, 'mine': only those with the team's cars, 'off'
 export function replayMode(){try{const v=localStorage.getItem(REPLAY_KEY);return v==='mine'||v==='off'?v:'all';}catch(_){return 'all';}}
@@ -111,12 +111,15 @@ export function ersHudHtml(charge, state, power, lastLap, t) {
   return `<span class="ap-ers-reading" data-ers-state="${mode}"><i class="ap-ers-batt">🔋</i><b>${charge}%</b><span title="${label}" aria-label="${label}"><em>${output}</em></span>${totals}</span>`;
 }
 // Shared driving instruments for practice, qualifying and the race.
+// Three sound choices, remembered per player: everything, the engine and effects without the commentator (and his subtitles), nothing.
+export const SOUND_MODES=['full','effects','off'];
+export const soundIcon=mode=>({full:'🔊',effects:'🔉',off:'🔇'}[mode]||'🔊');
 export function bindSoundButton(button,options){
   let restore=false;
   const remember=()=>{restore=button.dataset.blocked==='true'||!!options.engine()?.blocked;};
   button.addEventListener('pointerdown',remember);button.addEventListener('keydown',remember);
-  const paint=()=>{const on=options.enabled(),blocked=on&&!!options.engine()?.blocked;button.dataset.blocked=String(blocked);button.textContent=on?(blocked?'🔈':'🔊'):'🔇';button.title=options.t(blocked?'ap_sound_resume':on?'ap_sound_mute':'ap_sound_enable');button.setAttribute('aria-label',button.title);};
-  button.onclick=()=>{if(options.enabled()&&(restore||options.engine()?.blocked)){options.engine()?.resume();}else options.set(!options.enabled());restore=false;paint();};
+  const paint=()=>{const mode=options.mode(),on=mode!=='off',blocked=on&&!!options.engine()?.blocked;button.dataset.blocked=String(blocked);button.textContent=blocked?'🔈':soundIcon(mode);button.title=options.t(blocked?'ap_sound_resume':'ap_sound_mode_'+mode);button.setAttribute('aria-label',button.title);};
+  button.onclick=()=>{if(options.mode()!=='off'&&(restore||options.engine()?.blocked)){options.engine()?.resume();}else options.setMode(SOUND_MODES[(SOUND_MODES.indexOf(options.mode())+1)%SOUND_MODES.length]);restore=false;paint();};
   paint();return paint;
 }
 export function drivingMetersHtml(t){
@@ -607,7 +610,7 @@ function kartResults(m, t, time, personName) {
   }).join('');
 }
 
-export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sendRetire,confirmRetire,onFinish,onGarage,RaceModel,sound,saveProgress,recordDates,recordTrackName,personName=p=>p?.name||''}){
+export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sendRetire,confirmRetire,onFinish,onGarage,RaceModel,sound,saveProgress,recordDates,recordTrackName,personName=p=>p?.name||'',shortName=()=>''}){
   const race=new RaceModel(payload.race_config,payload.race_commands||[]),L=race.length,kart=!!payload.race_config.kart;
   // a reloaded page runs the race again, with the stored pit calls, up to where it was
   const checkpointKey='racelandia-2:race:'+payload.session;
@@ -633,8 +636,8 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
     <div class="ap-hud-l"><div class="ap-speed"><b data-race-speed>0</b><small>km/h</small><span data-race-gear>N</span></div>${drivingMetersHtml(t)}<div class="ap-race-telemetry" data-race-tyres></div></div>
     <div class="ap-hud-r"><canvas data-race-map width="170" height="120"></canvas>${trackRecordButton(t,time,payload.track_records?.time)}<button class="ap-wxbox" data-race-wx title="${esc(t('ap_wx_tap'))}"></button></div><div class="ap-lights" data-race-lights></div><button class="ap-cam-chip" data-race-camchip hidden></button><div class="ap-radio shut" data-race-radio><button type="button" class="ap-radio-head" data-race-radio-head aria-expanded="false" aria-label="${esc(t('ap_race_radio'))}"><span><span class="ap-radio-ic">🎙️</span><span class="ap-radio-tt"> ${esc(t('ap_race_radio'))}</span></span><i aria-hidden="true">▾</i></button><div class="ap-radio-list" data-race-radio-list aria-live="polite"></div></div><div class="ap-fastest-banner" data-fastest-banner role="status" hidden></div>
     </div><div class="ap-ctl"><div class="ap-cams">${['chase','cockpit','tv','heli','nose','orbit'].map(c=>`<button data-race-cam="${c}">${esc(t('ap_cam_'+c))}</button>`).join('')}</div>
-    <div class="ap-race-pit">${ownIds.length>1?`<div class="ap-watch">${ownIds.map(id=>`<button data-race-watch="${id}" title="${esc(t('ap_watch_car'))}">${esc(personName(payload.entries?.[id])||id)}</button>`).join('')}</div>`:''}<button class="ap-boxbtn" data-race-box>${esc(t('ap_box'))}</button>${race.ersLines&&!kart&&sendMode?`<div class="ap-modewrap"><button class="ap-boxbtn ap-modebtn" data-race-mode aria-haspopup="true" aria-expanded="false"></button><div class="ap-modemenu" data-race-modemenu hidden>${['auto','push','save'].map(k=>`<button type="button" data-race-setmode="${k}">${esc(t('ap_mode_'+k))}</button>`).join('')}</div></div>`:''}</div>
-    <div class="ap-speeds"><button data-race-replay></button><button data-race-sound>${sound?.enabled===false?'🔇':'🔊'}</button></div></div></div>`;
+    <div class="ap-race-pit">${ownIds.length>1&&!kart?`<div class="ap-watch">${ownIds.map(id=>`<button data-race-watch="${id}" title="${esc(t('ap_watch_car'))}">${esc(personName(payload.entries?.[id])||id)}</button>`).join('')}</div>`:''}<button class="ap-boxbtn" data-race-box>${esc(t('ap_box'))}</button>${race.ersLines&&!kart&&sendMode?`<div class="ap-modewrap"><button class="ap-boxbtn ap-modebtn" data-race-mode aria-haspopup="true" aria-expanded="false"></button><div class="ap-modemenu" data-race-modemenu hidden>${['auto','push','save'].map(k=>`<button type="button" data-race-setmode="${k}">${esc(t('ap_mode_'+k))}</button>`).join('')}</div></div>`:''}</div>
+    <div class="ap-speeds"><button data-race-replay></button><button data-race-sound>${soundIcon(sound?.mode||(sound?.enabled===false?'off':'full'))}</button></div></div></div>`;
   const FACT=[.92,1.10,.96,1.02];                       // a left-handed circuit works the right-hand tyres harder
   const asked=new Set();
   // Every set of the weekend can go on, also one taken off earlier in the race; only the set on the car cannot.
@@ -696,9 +699,9 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
     openWeatherLaps(host.querySelector('.ap-race-view'),weatherLapsHtml(M,payload.forecast,hf-(prog%1)*lapSec/3600+0,lapSec,Math.min(payload.laps,own.laps+1),payload.laps,t,payload.wx_half));
   };
 
-  let soundEnabled=sound?.enabled!==false,engine=null;
+  let soundMode=sound?.mode||(sound?.enabled===false?'off':'full'),soundEnabled=soundMode!=='off',engine=null;
   const ensureSound=()=>{if(soundEnabled&&!engine){try{engine=sound?.factory({enabled:true,context:sound.context?.()});}catch(_){}}};ensureSound();
-  const paintSound=bindSoundButton(q('[data-race-sound]'),{engine:()=>engine,enabled:()=>soundEnabled,t,set:value=>{soundEnabled=value;ensureSound();engine?.setEnabled(value);sound?.changed(value);}});
+  const paintSound=bindSoundButton(q('[data-race-sound]'),{engine:()=>engine,mode:()=>soundMode,t,setMode:mode=>{soundMode=mode;soundEnabled=mode!=='off';ensureSound();engine?.setEnabled(soundEnabled);sound?.changed(mode);}});
   if(kart) for(const selector of ['[data-race-gear]']) q(selector).style.display='none';
   let pitDialog=null;
   const closePitDialog=()=>{pitDialog?.remove();pitDialog=null;};
@@ -923,7 +926,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
   // Clicking one of the team's drivers, in the tower or on the buttons, makes that car the one that is watched and called into the pit.
   const watchBtns=host.querySelectorAll('[data-race-watch]'),paintWatch=()=>{watchBtns.forEach(b=>{const mine=b.dataset.raceWatch===watched;b.classList.toggle('on',!hudHidden&&mine);b.classList.toggle('back',hudHidden&&mine);});
     // a phone has only a switch, so while another car is on the screen the two drivers are shown below, as on a big screen
-    if(hudHidden&&ownIds.length>1){
+    if(hudHidden&&ownIds.length>1&&!kart){
       if(!duo){duo=document.createElement('div');duo.className='ap-phone-duo';q('.ap-view').appendChild(duo);
         for(const b of watchBtns){const x=document.createElement('button');x.type='button';x.dataset.duo=b.dataset.raceWatch;x.textContent=b.textContent;x.title=b.title;x.onclick=()=>b.click();duo.appendChild(x);}}
       duo.querySelectorAll('button').forEach(x=>x.classList.toggle('back',x.dataset.duo===watched));
@@ -1012,6 +1015,9 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
       if(c.pen_due>0)crewSay(id,'pen'+c.pen_due,t('ap_crew_pen',{n:c.pen_due}),'warn');
     }
   }
+  // the commentator (the kart first): the voice is pre-recorded English, the subtitle is in the player's language
+  const commentary = M.COMMENTARY ? M.COMMENTARY.createCommentary({race, payload, t, host: q('.ap-view'), asset: p => window.asset ? window.asset(p) : p,
+    nameOf: id => personName(payload.entries?.[id]) || id, enabled: () => soundMode === 'full', scope: kart ? 'kart' : 'race', water: () => M.RACE.waterAt(race.cfg, race.t)}) : null;
   let fastest = kart ? null : race.fastestLap?.();
   let fastestUntil = 0;
   let fastestAnimation;
@@ -1047,7 +1053,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
       {const last=race.lasts?.[c.e.id];setText(lastLap,last?time(last.time):'—');lastLap.classList.toggle('ap-lap-invalid',last?.valid===false);}
       setText(pos,String(i+1));
       {const full=personName(c.e),flag=(String(full).match(/^\s*((?:[\u{1F1E6}-\u{1F1FF}]{2}\s*)+)/u)||['',''])[1].trim();
-        setText(name.firstElementChild,(flag?flag+' ':'')+short(full)+(c.pit?' 🅿':c.blue_for?' 🔵':''));
+        setText(name.firstElementChild,(flag?flag+' ':'')+(shortName(c.e)||short(String(full).replace(/[\u{1F1E6}-\u{1F1FF}]/gu,'').trim().split(/\s+/).at(-1)).toLocaleUpperCase())+(c.pit?' 🅿':c.blue_for?' 🔵':''));
         const nm=String(full).replace(/[\u{1F1E6}-\u{1F1FF}]/gu,'').trim();if(name.firstElementChild.title!==nm)name.firstElementChild.title=nm;}
       setText(el.querySelector('.ap-logo'),logoOf(c));
       const due=c.pen_due>0&&!c.dnf&&c.finish===null;
@@ -1138,19 +1144,19 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
   // ── replay of incidents ──
   // Every picture is remembered for a few seconds. A crash, a spin, a contact or a failure is shown again a moment after it
   // happened from the car it happened to (a car of the team if one is in it); the race goes on behind the picture.
-  const memory=new ReplayBuffer(REPLAY_BEFORE+REPLAY_AFTER+6),banner=replayBanner(q('.ap-view'),t),incidents=[];
+  const memory=new ReplayBuffer(REPLAY_KEEP),banner=replayBanner(q('.ap-view'),t),incidents=[];
   let replay=null,replayEnd=-99,replayEvents=race.events.length;
   const replayDnf=new Set(race.cars.filter(c=>c.dnf).map(c=>c.e.id)),RANK={failure:1,touch:1,spin:2,crash:3};
-  function noteIncident(kind,id,other){
+  function noteIncident(kind,id,other,when=race.t){
     const a=race.by_id[id],b=other?race.by_id[other]:null,mine=!!(a?.e.mine||b?.e.mine),mode=replayMode();
     if(!a||mode==='off'||(mode==='mine'&&!mine)||(kind==='touch'&&!mine))return;
     // the same moment is one replay, whatever it was reported as
-    const same=incidents.find(x=>Math.abs(x.t-race.t)<3);
+    const same=incidents.find(x=>Math.abs(x.t-when)<3);
     if(same){if(RANK[kind]>RANK[same.kind]||(mine&&!same.mine)){Object.assign(same,{kind,id,other,mine});}return;}
-    if(replay&&Math.abs(replay.t-race.t)<3)return;
+    if(replay&&Math.abs(replay.t-when)<3)return;
     // the rivals' incidents do not follow each other without a pause
     if(!mine&&(replay||race.t-replayEnd<15||incidents.some(x=>!x.mine)))return;
-    incidents.push({t:race.t,kind,id,other,mine});
+    incidents.push({t:when,kind,id,other,mine});
   }
   // How long each car stood in the box, from the stop to the moment it was let go (a penalty served there counts): said on the radio
   const stopAt=new Map();
@@ -1170,7 +1176,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
   }
   function scanIncidents(){
     const evs=race.events||[];
-    while(replayEvents<evs.length){const e=evs[replayEvents++];if(e.type==='contact'){const h={touch:45,spin:90,crash:110}[e.tier]||45;tvHot.set(e.id,{t:race.t,score:h});tvHot.set(e.other,{t:race.t,score:h});noteIncident(e.tier,e.id,e.other);}}
+    while(replayEvents<evs.length){const e=evs[replayEvents++];if(e.type==='contact'){const h={touch:45,spin:90,crash:110}[e.tier]||45;tvHot.set(e.id,{t:race.t,score:h});tvHot.set(e.other,{t:race.t,score:h});noteIncident(e.tier,e.id,e.other,Math.min(race.t,e.t??race.t));}}
     for(const c of race.cars)if(c.dnf&&!replayDnf.has(c.e.id)){replayDnf.add(c.e.id);if(c.dnf==='crash'||c.dnf==='failure'){tvHot.set(c.e.id,{t:race.t,score:100});noteIncident(c.dnf,c.e.id);}}
   }
   function replayText(it){
@@ -1178,8 +1184,9 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
     return it.kind==='failure'?t('ap_rp_failure',{a:A}):it.kind==='crash'&&!b?t('ap_rp_crash',{a:A}):it.kind==='crash'?t('ap_ev_contact_crash',{a:A,b:B}):it.kind==='spin'?t('ap_ev_contact_spin',{a:A,b:B}):t('ap_ev_touch',{a:A,b:B});
   }
   function startReplay(it,now){
-    const from=Math.max(memory.start,it.t-REPLAY_BEFORE),to=now;
-    if(to-from<2)return;
+    // only the window that really holds the moment; a stale one is dropped instead of showing something else
+    const from=it.t-REPLAY_BEFORE,to=Math.min(now,it.t+REPLAY_AFTER+.5);
+    if(from<memory.start-.2||to-from<2)return;
     // the camera is on the car of the team that is in it, else on the one that is at fault
     const cam=race.by_id[it.id]?.e.mine?it.id:it.other&&race.by_id[it.other]?.e.mine?it.other:it.id;
     replay={id:cam,from,to,rt:from,t:it.t};
@@ -1193,7 +1200,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
   }
   function stepReplay(dt,now){
     if(replay){replay.rt+=dt;if(replay.rt>=replay.to||race.done)endReplay();return;}
-    while(incidents.length&&race.t-incidents[0].t>40)incidents.shift();
+    while(incidents.length&&race.t-incidents[0].t>REPLAY_STALE)incidents.shift();
     if(!incidents.length||paused||pending||race.done||race.t<incidents[0].t+REPLAY_AFTER)return;
     startReplay(incidents.shift(),now);
   }
@@ -1236,6 +1243,8 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
       time:race.t,camera:view.camera,playing:!paused&&!pending&&!replay&&!camCar.dnf&&camCar.finish===null&&soundEnabled});
     paintSound();
     view.setCompound(race.cars[ci].compound);
+    // a car that has taken the flag leaves the track, the one on the screen too
+    view.setSelfHidden?.(camCar.finish!==null||!!camCar.dnf&&race.t>=(camCar.clear_at??race.sc_until));
     view.setField(rendered.flatMap((c,i)=>i===ci?[]:[{...poses[i],col:c.e.col,livery:c.e.livery,compound:c.compound,hidden:c.finish!==null||c.dnf&&race.t>=(c.clear_at??race.sc_until)}]));
     if(neutral&&race.flag!=='red'){const lead=race.order().find(c=>!c.dnf&&c.finish===null&&!c.pit);snap.sc=lead?pose({...rendered[race.cars.indexOf(lead)],p:rendered[race.cars.indexOf(lead)].p+35,lane:0,dnf:null,pit:false}):null;}
     view.setSafetyCar(snap.sc);
@@ -1258,6 +1267,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
         if(flag.dataset.kind!==kind){flag.dataset.kind=kind;flag.className='ap-flag '+kind;flag.title=name;}
         setText(q('[data-race-sc]'),neutral?(race.flag==='restart'?'':Math.max(0,Math.ceil(race.sc_until-race.t))+' s'):'');}
       if (!kart) paintFastestLap();
+      commentary?.step(order);
       renderOrder(order,leader);
       fitHud(host.querySelector('.ap-view'),t);
       {const evs=race.events||[],nameOf=id=>race.by_id[id]?.e.name||id;let added=false;
@@ -1325,7 +1335,7 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
     if(race.done&&!reported){closePitDialog();checkpoint(true);reported=true;onFinish({race_commands:race.commands,laps:race.player_laps,duration:race.t-6,dnf:own.dnf,race_result:race.result()});}
   }
   view.onTick=draw;draw(.01);
-  return {race,pause(){paused=true;engine?.update({playing:false});},resume(){paused=false;engine?.resume();},destroy(){checkpoint(true);dead=true;closeParts();closePitDialog();window.removeEventListener('pagehide',flushProgress);document.removeEventListener('visibilitychange',flushProgress);engine?.destroy();view.destroy();},showResult(m){
+  return {race,pause(){paused=true;engine?.update({playing:false});},resume(){paused=false;engine?.resume();},destroy(){commentary?.destroy();checkpoint(true);dead=true;closeParts();closePitDialog();window.removeEventListener('pagehide',flushProgress);document.removeEventListener('visibilitychange',flushProgress);engine?.destroy();view.destroy();},showResult(m){
     if(shown)return;try{localStorage.removeItem(checkpointKey);}catch(_){}shown=m;paused=true;engine?.update({playing:false});
     const ov=document.createElement('div');ov.className='ap-sum';
     if(kart){

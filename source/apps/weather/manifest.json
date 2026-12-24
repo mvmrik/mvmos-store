@@ -18,9 +18,9 @@
     "weather",
     "forecast"
   ],
-  "version": "1.1.0",
-  "min_core_version": "1.40.0",
-  "description": "Follow a road through the animated weather forecast, save places to your Apps Hub profile, and put it on your desktop as a widget or live wallpaper.",
+  "version": "1.2.0",
+  "min_core_version": "1.43.0",
+  "description": "Follow a road through the animated weather forecast, save places to your Apps Hub profile, and put it on your desktop as a widget, live wallpaper or screensaver.",
   "entry": "main.js",
   "public_url": "/pub/weather/",
   "public_directory": true,

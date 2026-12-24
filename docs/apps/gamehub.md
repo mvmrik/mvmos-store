@@ -56,6 +56,8 @@ Chinese names use their native writing for the corresponding interface language.
 Latin-script names preserve their accents. Adding names does not rename identities
 already stored by an application.
 
+In the **Surnames** categories each entry has a Listen button that plays its recorded spoken surname. The same clips are served to any game at `/api/pub/gamehub/voice/names/<slug>.ogg`, where the slug is the Latin spelling lower-cased, without accents and with other characters turned into `-`; a surname added by hand has no clip. The clips are generated with an open-source voice and listed in `public/voice/SOURCES.md`.
+
 Belot, Living Town, Score Arena and Racelandia consume this service. Their new name features require Game Hub 1.21.1 or later; update the hub before using those consumer versions.
 
 Game Hub 1.22.0 opens game statistics on the average by default. At the end of a game the standings can say how the result moved your average and whether it beat your best, using your numbers from before that game.

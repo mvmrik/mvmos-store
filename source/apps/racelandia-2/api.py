@@ -9,6 +9,7 @@ garage it is; nobody can read or change someone else's.
 import asyncio
 import importlib.util
 import os
+import re
 import sys
 
 from fastapi import APIRouter, Request
@@ -30,6 +31,17 @@ def circuit_catalog():
     # Public geometry contains no career data and also loads for Apps Hub-only players.
     return FileResponse(os.path.join(_APP_DIR, "public", "tracks.json"),
                         media_type="application/json", headers={"Cache-Control":"no-cache"})
+
+
+@router.get("/voice/{kind}/{name}.ogg")
+def commentator_clip(kind: str, name: str):
+    # The commentator's pre-recorded lines (the spoken surnames are Game Hub's); a public page cannot load .ogg from the static mount.
+    if kind not in ("phrases",) or not re.fullmatch(r"[a-z0-9_-]{1,100}", name):
+        return JSONResponse({"error": "not_found"}, status_code=404)
+    path = os.path.join(_APP_DIR, "public", "voice", kind, name + ".ogg")
+    if not os.path.isfile(path):
+        return JSONResponse({"error": "not_found"}, status_code=404)
+    return FileResponse(path, media_type="audio/ogg", headers={"Cache-Control": "public, max-age=86400"})
 
 
 def _user(request: Request):
@@ -68,6 +80,7 @@ def garage(user) -> dict:
         "crew": data.public_crew(d),
         "specialists": data.public_specialists(d),
         "home_advice_filter": d["home_advice_filter"],
+        "sound_mode": data.get_sound_mode(user["id"]),
         "career": data.public_career(d),
         "division": data.public_division(d),
         "sponsored": d.get("sponsored", False),
@@ -124,6 +137,18 @@ async def _body(request: Request) -> dict:
         return b if isinstance(b, dict) else {}
     except Exception:
         return {}
+
+
+@router.post("/sound-mode")
+async def set_sound_mode(request: Request):
+    user = _user(request)
+    if not user:
+        return JSONResponse({"error": "signin"}, status_code=401)
+    mode = (await _body(request)).get("mode")
+    if mode not in data.SOUND_MODES:
+        return JSONResponse({"error": "mode"}, status_code=400)
+    data.save_sound_mode(user["id"], mode)
+    return JSONResponse({"mode": mode})
 
 
 @router.post("/home/advice-filter")

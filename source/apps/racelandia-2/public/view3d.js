@@ -1173,6 +1173,7 @@ export function createView(THREE, host, T, opts) {
     setSite(o) { Object.assign(site, o || {}); setConditions(cond, cond.hour); },
     setEvents(e) { events=e || []; },
     setField,
+    setSelfHidden(h) {me.holder.visible=!h;},
     setSafetyCar(p) {safetyCar.visible=!!p;if(p){safetyCar.position.set(p.x,0,-p.y);safetyCar.rotation.y=p.psi;safetyLamp.visible=Math.floor(performance.now()/200)%2===0;}},
     get camera() { return camMode; },
     onTick: null,

@@ -22,7 +22,8 @@
     "Drivers, crew, specialists and international rival teams use the shared Game Hub name catalogue. Country flags and native or Latin spellings follow the viewer’s language, while identities survive hiring, saves and career restoration.",
     "Three-part league qualifying with cuts, plus a team bank loan with installments, refinancing and early repayment.",
     "Race replays after incidents, a TV director that follows the action, team logos in the standings, and a more determined chase in races and karting, where the weakest kart starts from the front.",
-    "Practice goals: beat your own best sectors and laps on each tyre to keep a larger share of what the driving earned, with computer teams following the same rule, and livelier overtaking between karts."
+    "Practice goals: beat your own best sectors and laps on each tyre to keep a larger share of what the driving earned, with computer teams following the same rule, and livelier overtaking between karts.",
+    "A commentator for karting, races, qualifying and practice, with spoken English lines and subtitles in your language, and a sound button that switches between everything, engine only and silence."
   ],
   "requirements": [
     "A browser with WebGL enabled for the 3D view.",
@@ -64,7 +65,8 @@
         "Fahrer, Crewmitglieder, Spezialisten und internationale Gegnerteams nutzen den gemeinsamen Namenskatalog von Game Hub. Länderflaggen sowie die Schreibweise in der jeweiligen Landesschrift oder in lateinischen Buchstaben richten sich nach der Sprache des Betrachters. Die Identitäten bleiben bei Einstellungen, beim Speichern und bei der Wiederherstellung von Karrieren erhalten.",
         "Dreiteiliges Liga-Qualifying mit Ausscheidungsrunden sowie ein Bankkredit für das Team mit Ratenzahlung, Umschuldung und vorzeitiger Tilgung.",
         "Rennwiederholungen nach Zwischenfällen, eine TV-Regie, die dem Geschehen folgt, Teamlogos in den Wertungen und entschlosseneres Aufholen bei Rennen und im Kartsport, wo das schwächste Kart von vorn startet.",
-        "Trainingsziele: Schlage deine eigenen besten Sektor- und Rundenzeiten auf jeder Reifenmischung, um einen größeren Anteil des beim Fahren erzielten Fortschritts zu behalten. Für computergesteuerte Teams gilt dieselbe Regel. Dazu kommen lebhaftere Überholmanöver zwischen Karts."
+        "Trainingsziele: Schlage deine eigenen besten Sektor- und Rundenzeiten auf jeder Reifenmischung, um einen größeren Anteil des beim Fahren erzielten Fortschritts zu behalten. Für computergesteuerte Teams gilt dieselbe Regel. Dazu kommen lebhaftere Überholmanöver zwischen Karts.",
+        "Ein Kommentator für Kartsport, Rennen, Qualifying und Training – mit englischer Sprachausgabe und Untertiteln in deiner Sprache sowie einer Soundtaste, mit der du zwischen vollem Sound, reinem Motorensound und Stille wechselst."
       ],
       "requirements": [
         "Ein Browser mit aktiviertem WebGL für die 3D-Ansicht.",
@@ -102,7 +104,8 @@
         "Пилотите, екипите, специалистите и международните съперникови отбори използват общия каталог с имена на Game Hub. Националните знамена и изписването на имената на родния език или на латиница се съобразяват с езика на потребителя, а самоличностите се запазват при наемане, записване и възстановяване на кариера.",
         "Квалификация в лигата от три части с отпадане, както и банков заем за отбора с изплащане на вноски, рефинансиране и предсрочно погасяване.",
         "Състезателни повторения след инциденти, телевизионен режисьор, който следи действието, отборни лога в класирането и по-решително преследване в състезанията и картинга, където най-слабият карт стартира отпред.",
-        "Цели в тренировките: подобрявайте собствените си най-добри сектори и обиколки с всеки тип гуми, за да запазите по-голям дял от постигнатото чрез каране, като компютърните отбори следват същото правило, и по-оживени изпреварвания между картовете."
+        "Цели в тренировките: подобрявайте собствените си най-добри сектори и обиколки с всеки тип гуми, за да запазите по-голям дял от постигнатото чрез каране, като компютърните отбори следват същото правило, и по-оживени изпреварвания между картовете.",
+        "Коментатор за картинг, състезания, квалификации и тренировки с гласов коментар на английски и субтитри на вашия език, както и бутон за звука, с който избирате между всички звуци, само двигателя и пълна тишина."
       ],
       "requirements": [
         "Браузър с активиран WebGL за 3D изгледа.",
@@ -140,7 +143,8 @@
         "Los pilotos, mecánicos, especialistas y equipos rivales internacionales utilizan el catálogo de nombres compartido de Game Hub. Las banderas de los países y las grafías nativas o latinas se adaptan al idioma de quien los ve, mientras que las identidades se mantienen tras las contrataciones, las partidas guardadas y la restauración de trayectorias.",
         "Clasificación de liga en tres partes con eliminaciones, además de un préstamo bancario para el equipo con pagos a plazos, refinanciación y amortización anticipada.",
         "Repeticiones de carrera tras los incidentes, un realizador de televisión que sigue la acción, logotipos de los equipos en las clasificaciones y persecuciones más decididas en carreras y karting, donde el kart más débil sale desde la primera posición.",
-        "Objetivos de entrenamiento: supera tus mejores sectores y vueltas con cada neumático para conservar una mayor proporción de lo obtenido al volante, con la misma regla para los equipos controlados por el ordenador y adelantamientos más animados entre karts."
+        "Objetivos de entrenamiento: supera tus mejores sectores y vueltas con cada neumático para conservar una mayor proporción de lo obtenido al volante, con la misma regla para los equipos controlados por el ordenador y adelantamientos más animados entre karts.",
+        "Un comentarista para karting, carreras, clasificaciones y entrenamientos, con comentarios de voz en inglés y subtítulos en tu idioma, y un botón de sonido para alternar entre todo el audio, solo el motor y silencio."
       ],
       "requirements": [
         "Un navegador con WebGL activado para la vista 3D.",
@@ -178,7 +182,8 @@
         "Les pilotes, mécaniciens, spécialistes et écuries rivales internationales utilisent le catalogue de noms commun à Game Hub. Les drapeaux nationaux et les graphies d’origine ou latines s’adaptent à la langue de la personne qui les consulte, tandis que les identités sont conservées lors des recrutements, des sauvegardes et de la restauration de carrière.",
         "Qualifications de ligue en trois parties avec éliminations, et prêt bancaire pour l’écurie avec remboursement par échéances, refinancement et remboursement anticipé.",
         "Rediffusions après les incidents, réalisation TV qui suit l’action, logos des écuries dans les classements et poursuites plus déterminées en course comme en karting, où le kart le plus faible part en tête.",
-        "Objectifs aux essais : battez vos meilleurs secteurs et tours avec chaque type de pneu pour conserver une plus grande part des progrès acquis au volant. Les écuries contrôlées par l’ordinateur suivent la même règle, et les dépassements entre karts sont plus animés."
+        "Objectifs aux essais : battez vos meilleurs secteurs et tours avec chaque type de pneu pour conserver une plus grande part des progrès acquis au volant. Les écuries contrôlées par l’ordinateur suivent la même règle, et les dépassements entre karts sont plus animés.",
+        "Un commentateur pour vos sessions de karting, courses, qualifications et essais, avec des commentaires audio en anglais et des sous-titres dans votre langue, ainsi qu’un bouton pour choisir entre tous les sons, le moteur seul ou le silence."
       ],
       "requirements": [
         "Un navigateur avec WebGL activé pour la vue 3D.",
@@ -216,7 +221,8 @@
         "车手、工作人员、专家和国际对手车队共用 Game Hub 名称库。国旗以及本地文字或拉丁字母拼写会随查看者的语言显示，人物身份则会在雇用、存档和生涯恢复后保持一致。",
         "联赛排位赛分为三个淘汰阶段，车队还可申请一笔银行贷款，支持分期偿还、再融资和提前还款。",
         "事故后提供比赛回放，电视导播镜头紧跟赛场动态，排名榜显示车队标志；正赛和卡丁车比赛中的追逐更加积极，卡丁车比赛由实力最弱的赛车排在最前方起步。",
-        "练习目标：超越自己使用各类轮胎跑出的最佳分段和单圈成绩，保留更高比例的驾驶训练收益，电脑车队同样遵循此规则；卡丁车之间的超车也更加活跃。"
+        "练习目标：超越自己使用各类轮胎跑出的最佳分段和单圈成绩，保留更高比例的驾驶训练收益，电脑车队同样遵循此规则；卡丁车之间的超车也更加活跃。",
+        "为卡丁车、正赛、排位赛和练习赛提供解说，搭配英语语音和你所用语言的字幕，还可通过声音按钮在完整音效、仅引擎声和静音之间切换。"
       ],
       "requirements": [
         "浏览器需启用 WebGL，以显示 3D 画面。",
@@ -254,7 +260,8 @@
         "Pilotos, integrantes da equipe, especialistas e equipes rivais internacionais usam o catálogo de nomes compartilhado do Game Hub. As bandeiras dos países e a grafia nativa ou em alfabeto latino seguem o idioma de quem está visualizando, enquanto as identidades são preservadas após contratações, salvamentos e restaurações de carreira.",
         "Classificação da liga em três partes com eliminações, além de um empréstimo bancário para a equipe com parcelamento, refinanciamento e quitação antecipada.",
         "Replays de corrida após incidentes, um diretor de TV que acompanha a ação, logotipos das equipes na classificação e perseguições mais determinadas nas corridas e no kart, em que o kart mais fraco larga na frente.",
-        "Metas de treino: supere seus melhores setores e voltas com cada pneu para manter uma parcela maior dos ganhos obtidos na pista, com as equipes do computador seguindo a mesma regra, além de ultrapassagens mais dinâmicas entre os karts."
+        "Metas de treino: supere seus melhores setores e voltas com cada pneu para manter uma parcela maior dos ganhos obtidos na pista, com as equipes do computador seguindo a mesma regra, além de ultrapassagens mais dinâmicas entre os karts.",
+        "Um narrador para provas de kart, corridas, sessões de classificação e treinos, com falas em inglês e legendas no seu idioma, além de um botão de som para alternar entre todos os sons, apenas o motor e silêncio."
       ],
       "requirements": [
         "Um navegador com WebGL ativado para a visualização 3D.",
@@ -292,7 +299,8 @@
         "Гонщики, персонал, специалисты и международные команды соперников используют общий каталог имён Game Hub. Флаги стран и написание имён на родном языке или латиницей зависят от языка зрителя, а личности сохраняются при найме, сохранении игры и восстановлении карьеры.",
         "Квалификация лиги из трёх частей с выбыванием, а также банковский кредит для команды с выплатой частями, рефинансированием и досрочным погашением.",
         "Повторы гоночных инцидентов, телережиссёр, следящий за событиями, логотипы команд в таблицах результатов и более настойчивая борьба в гонках и картинге, где самый слабый карт стартует первым.",
-        "Цели тренировок: улучшайте свои лучшие секторы и круги на каждом типе шин, чтобы сохранить большую долю прироста от вождения. Компьютерные команды соблюдают то же правило, а обгоны в картинге стали активнее."
+        "Цели тренировок: улучшайте свои лучшие секторы и круги на каждом типе шин, чтобы сохранить большую долю прироста от вождения. Компьютерные команды соблюдают то же правило, а обгоны в картинге стали активнее.",
+        "Комментатор для картинга, гонок, квалификаций и тренировок: озвучка на английском, субтитры на вашем языке и кнопка звука для переключения между тремя режимами — все звуки, только двигатель или тишина."
       ],
       "requirements": [
         "Браузер с включённым WebGL для просмотра в 3D.",
@@ -330,7 +338,8 @@
         "ドライバー、クルー、専門スタッフ、世界各国のライバルチームには、Game Hub共通の名前カタログが使われます。国旗や現地の文字・ラテン文字による名前の表記は閲覧者の言語に合わせて表示され、人物やチームの情報は雇用、保存、キャリアの復元を経ても維持されます。",
         "各段階で脱落がある3段階のリーグ予選。チーム向け銀行融資は分割返済、借り換え、繰り上げ返済に対応。",
         "アクシデント後のレースリプレイ、見どころを追うテレビ中継風のカメラ制御、順位表のチームロゴ表示。レースとカートでは、より積極的に前の車両を追走し、カートでは最も非力な車両が先頭からスタート。",
-        "プラクティスの目標：タイヤ別の自己ベストセクターとベストラップを更新し、走行で得られた成長をより多く定着させましょう。コンピューターチームにも同じルールが適用され、カート同士の追い越しもさらに活発に。"
+        "プラクティスの目標：タイヤ別の自己ベストセクターとベストラップを更新し、走行で得られた成長をより多く定着させましょう。コンピューターチームにも同じルールが適用され、カート同士の追い越しもさらに活発に。",
+        "カート走行からレース、予選、練習走行まで、英語の音声実況とお使いの言語の字幕で楽しめます。サウンドボタンで、すべての音声・エンジン音のみ・無音を切り替えられます。"
       ],
       "requirements": [
         "3D表示には、WebGLが有効なブラウザが必要です。",

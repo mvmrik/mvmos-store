@@ -395,15 +395,15 @@ const _DEFAULT_PROMPT =
   'You are mvmAI. Answer clearly and concisely. Server and app access is determined only by the tools supplied by mvmAI.';
 
 const _connectionLabels = {
-  en: ['Default connection', 'Add connection', 'Apps Hub profiles', 'Use credits', 'Apply the app’s AI credit price for this connection.', 'Use credits for images', 'Apply the app’s image credit price for this connection.', 'Remove connection', 'Select at least one Apps Hub profile per connection. Each profile can use one connection.', 'Could not save AI connections.'],
-  bg: ['Стандартна връзка', 'Добави връзка', 'Apps Hub профили', 'Използване на кредити', 'Прилага цената в кредити за AI действията на тази връзка.', 'Използване на кредити за изображения', 'Прилага цената в кредити за генериране на изображения за тази връзка.', 'Премахни връзката', 'Избери поне един Apps Hub профил за всяка връзка. Всеки профил може да използва една връзка.', 'AI връзките не можаха да се запазят.'],
-  de: ['Standardverbindung', 'Verbindung hinzufügen', 'Apps-Hub-Profile', 'Guthaben verwenden', 'Berechnet den KI-Preis der App für diese Verbindung.', 'Guthaben für Bilder verwenden', 'Berechnet den Bildpreis der App für diese Verbindung.', 'Verbindung entfernen', 'Wähle mindestens ein Apps-Hub-Profil pro Verbindung. Jedes Profil kann eine Verbindung verwenden.', 'KI-Verbindungen konnten nicht gespeichert werden.'],
-  es: ['Conexión predeterminada', 'Añadir conexión', 'Perfiles de Apps Hub', 'Usar créditos', 'Aplica el precio de IA de la aplicación a esta conexión.', 'Usar créditos para imágenes', 'Aplica el precio de imágenes de la aplicación a esta conexión.', 'Eliminar conexión', 'Selecciona al menos un perfil de Apps Hub por conexión. Cada perfil puede usar una conexión.', 'No se pudieron guardar las conexiones de IA.'],
-  fr: ['Connexion par défaut', 'Ajouter une connexion', 'Profils Apps Hub', 'Utiliser les crédits', 'Applique le tarif IA de l’application à cette connexion.', 'Utiliser les crédits pour les images', 'Applique le tarif des images de l’application à cette connexion.', 'Supprimer la connexion', 'Sélectionnez au moins un profil Apps Hub par connexion. Chaque profil peut utiliser une connexion.', 'Impossible d’enregistrer les connexions IA.'],
-  ja: ['既定の接続', '接続を追加', 'Apps Hub プロファイル', 'クレジットを使用', 'この接続にアプリの AI 料金を適用します。', '画像にクレジットを使用', 'この接続にアプリの画像料金を適用します。', '接続を削除', '接続ごとに Apps Hub プロファイルを 1 つ以上選択してください。各プロファイルに設定できる接続は 1 つです。', 'AI 接続を保存できませんでした。'],
-  'pt-BR': ['Conexão padrão', 'Adicionar conexão', 'Perfis do Apps Hub', 'Usar créditos', 'Aplica o preço de IA do aplicativo a esta conexão.', 'Usar créditos para imagens', 'Aplica o preço de imagens do aplicativo a esta conexão.', 'Remover conexão', 'Selecione pelo menos um perfil do Apps Hub por conexão. Cada perfil pode usar uma conexão.', 'Não foi possível salvar as conexões de IA.'],
-  ru: ['Подключение по умолчанию', 'Добавить подключение', 'Профили Apps Hub', 'Использовать кредиты', 'Применяет цену ИИ в приложении к этому подключению.', 'Использовать кредиты для изображений', 'Применяет цену изображений в приложении к этому подключению.', 'Удалить подключение', 'Выберите хотя бы один профиль Apps Hub для каждого подключения. У профиля может быть одно подключение.', 'Не удалось сохранить подключения ИИ.'],
-  'zh-CN': ['默认连接', '添加连接', 'Apps Hub 用户', '使用点数', '对此连接应用该应用的 AI 点数价格。', '为图片使用点数', '对此连接应用该应用的图片点数价格。', '移除连接', '每个连接至少选择一个 Apps Hub 用户。每位用户只能使用一个连接。', '无法保存 AI 连接。']
+  en: ['Default connection', 'Add connection', 'Apps Hub profiles', 'Use credits', 'Apply the app’s AI credit price for this connection.', 'Use credits for images', 'Apply the app’s image credit price for this connection.', 'Remove connection', 'Select at least one Apps Hub profile per connection. Each profile can use one connection.', 'Could not save AI connections.', "Linux user", "This person signs in to their own Claude or Codex under this Linux user and uses it with no credits. Pictures use it only if they choose so.", "+ New Linux user…", "New user name (a–z, 0–9, - and _)", "Search users", "No matching users", "Could not create the Linux user. The name may be taken or invalid.", "Create"],
+  bg: ['Стандартна връзка', 'Добави връзка', 'Apps Hub профили', 'Използване на кредити', 'Прилага цената в кредити за AI действията на тази връзка.', 'Използване на кредити за изображения', 'Прилага цената в кредити за генериране на изображения за тази връзка.', 'Премахни връзката', 'Избери поне един Apps Hub профил за всяка връзка. Всеки профил може да използва една връзка.', 'AI връзките не можаха да се запазят.', "Linux потребител", "Този човек влиза със собствен Claude или Codex под този Linux потребител и го ползва без кредити. Картинките минават през него само ако сам го избере.", "+ Нов Linux потребител…", "Име на новия потребител (a–z, 0–9, - и _)", "Търси потребител", "Няма съвпадащи потребители", "Linux потребителят не можа да се създаде. Името може да е заето или невалидно.", "Създай"],
+  de: ['Standardverbindung', 'Verbindung hinzufügen', 'Apps-Hub-Profile', 'Guthaben verwenden', 'Berechnet den KI-Preis der App für diese Verbindung.', 'Guthaben für Bilder verwenden', 'Berechnet den Bildpreis der App für diese Verbindung.', 'Verbindung entfernen', 'Wähle mindestens ein Apps-Hub-Profil pro Verbindung. Jedes Profil kann eine Verbindung verwenden.', 'KI-Verbindungen konnten nicht gespeichert werden.', "Linux-Benutzer", "Diese Person meldet sich unter diesem Linux-Benutzer bei ihrem eigenen Claude oder Codex an und nutzt es ohne Guthaben. Bilder laufen nur darüber, wenn sie es selbst wählt.", "+ Neuer Linux-Benutzer…", "Name des neuen Benutzers (a–z, 0–9, - und _)", "Benutzer suchen", "Keine passenden Benutzer", "Der Linux-Benutzer konnte nicht erstellt werden. Der Name ist evtl. vergeben oder ungültig.", "Erstellen"],
+  es: ['Conexión predeterminada', 'Añadir conexión', 'Perfiles de Apps Hub', 'Usar créditos', 'Aplica el precio de IA de la aplicación a esta conexión.', 'Usar créditos para imágenes', 'Aplica el precio de imágenes de la aplicación a esta conexión.', 'Eliminar conexión', 'Selecciona al menos un perfil de Apps Hub por conexión. Cada perfil puede usar una conexión.', 'No se pudieron guardar las conexiones de IA.', "Usuario de Linux", "Esta persona inicia sesión en su propio Claude o Codex con este usuario de Linux y lo usa sin créditos. Las imágenes lo usan solo si ella lo elige.", "+ Nuevo usuario de Linux…", "Nombre del nuevo usuario (a–z, 0–9, - y _)", "Buscar usuarios", "No hay usuarios coincidentes", "No se pudo crear el usuario de Linux. El nombre puede estar en uso o no ser válido.", "Crear"],
+  fr: ['Connexion par défaut', 'Ajouter une connexion', 'Profils Apps Hub', 'Utiliser les crédits', 'Applique le tarif IA de l’application à cette connexion.', 'Utiliser les crédits pour les images', 'Applique le tarif des images de l’application à cette connexion.', 'Supprimer la connexion', 'Sélectionnez au moins un profil Apps Hub par connexion. Chaque profil peut utiliser une connexion.', 'Impossible d’enregistrer les connexions IA.', "Utilisateur Linux", "Cette personne se connecte à son propre Claude ou Codex sous cet utilisateur Linux et l’utilise sans crédits. Les images ne l’utilisent que si elle le choisit.", "+ Nouvel utilisateur Linux…", "Nom du nouvel utilisateur (a–z, 0–9, - et _)", "Rechercher un utilisateur", "Aucun utilisateur correspondant", "Impossible de créer l’utilisateur Linux. Le nom est peut-être déjà pris ou invalide.", "Créer"],
+  ja: ['既定の接続', '接続を追加', 'Apps Hub プロファイル', 'クレジットを使用', 'この接続にアプリの AI 料金を適用します。', '画像にクレジットを使用', 'この接続にアプリの画像料金を適用します。', '接続を削除', '接続ごとに Apps Hub プロファイルを 1 つ以上選択してください。各プロファイルに設定できる接続は 1 つです。', 'AI 接続を保存できませんでした。', "Linux ユーザー", "この人はこの Linux ユーザーで自分の Claude または Codex にサインインし、クレジットなしで使います。画像は本人が選んだ場合のみ使用されます。", "+ 新しい Linux ユーザー…", "新しいユーザー名（a–z、0–9、- と _）", "ユーザーを検索", "一致するユーザーがありません", "Linux ユーザーを作成できませんでした。名前が使用済みか無効な可能性があります。", "作成"],
+  'pt-BR': ['Conexão padrão', 'Adicionar conexão', 'Perfis do Apps Hub', 'Usar créditos', 'Aplica o preço de IA do aplicativo a esta conexão.', 'Usar créditos para imagens', 'Aplica o preço de imagens do aplicativo a esta conexão.', 'Remover conexão', 'Selecione pelo menos um perfil do Apps Hub por conexão. Cada perfil pode usar uma conexão.', 'Não foi possível salvar as conexões de IA.', "Usuário do Linux", "Esta pessoa entra no próprio Claude ou Codex com este usuário do Linux e o usa sem créditos. As imagens só o usam se ela escolher.", "+ Novo usuário do Linux…", "Nome do novo usuário (a–z, 0–9, - e _)", "Pesquisar usuários", "Nenhum usuário correspondente", "Não foi possível criar o usuário do Linux. O nome pode estar em uso ou ser inválido.", "Criar"],
+  ru: ['Подключение по умолчанию', 'Добавить подключение', 'Профили Apps Hub', 'Использовать кредиты', 'Применяет цену ИИ в приложении к этому подключению.', 'Использовать кредиты для изображений', 'Применяет цену изображений в приложении к этому подключению.', 'Удалить подключение', 'Выберите хотя бы один профиль Apps Hub для каждого подключения. У профиля может быть одно подключение.', 'Не удалось сохранить подключения ИИ.', "Пользователь Linux", "Этот человек входит в свой Claude или Codex под этим пользователем Linux и работает без кредитов. Изображения идут через него, только если он сам это выберет.", "+ Новый пользователь Linux…", "Имя нового пользователя (a–z, 0–9, - и _)", "Поиск пользователей", "Нет подходящих пользователей", "Не удалось создать пользователя Linux. Имя может быть занято или недопустимо.", "Создать"],
+  'zh-CN': ['默认连接', '添加连接', 'Apps Hub 用户', '使用点数', '对此连接应用该应用的 AI 点数价格。', '为图片使用点数', '对此连接应用该应用的图片点数价格。', '移除连接', '每个连接至少选择一个 Apps Hub 用户。每位用户只能使用一个连接。', '无法保存 AI 连接。', "Linux 用户", "此人使用该 Linux 用户登录自己的 Claude 或 Codex，使用时不消耗点数。仅当其自行选择时，图片才会使用它。", "+ 新建 Linux 用户…", "新用户名（a–z、0–9、- 和 _）", "搜索用户", "没有匹配的用户", "无法创建 Linux 用户。名称可能已被占用或无效。", "创建"]
 };
 const _connectionText = i => (_connectionLabels[window.mvmOS?.lang] || _connectionLabels.en)[i];
 
@@ -600,17 +600,132 @@ mvmOS.registerApp({
       };
       row.append(remove);
       personal.append(row);
-      row.formReady = this.renderConnectionForm(form, entry.settings, true);
+      row.formReady = this.renderPersonalConnectionForm(form, entry.settings);
     };
     configured.connections.forEach(entry => {
       const current = entry.users.filter(id => users.some(user => user.id === id));
       if (current.length) addForm({ ...entry, users: current });
     });
     add.disabled = false;
-    add.onclick = () => addForm({ id: Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join(''), users: [], settings: {
-      provider: standardForm.querySelector('#mvmai-provider-sel')?.value || 'gemini'
-    } }, true);
+    add.onclick = () => addForm({ id: Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join(''), users: [], settings: {} }, true);
     return standardReady;
+  },
+  // A connection for a person is only the Linux account they use for their own
+  // Claude or Codex; model, pictures and prices are decided by mvmAI.
+  async renderPersonalConnectionForm(wrap, saved) {
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:6px';
+    const label = document.createElement('label');
+    label.style.cssText = 'font-size:.8rem;color:var(--text-dim)';
+    label.textContent = _connectionText(10);
+    const hint = document.createElement('div');
+    hint.style.cssText = 'font-size:.74rem;color:var(--text-dim)';
+    hint.textContent = _connectionText(11);
+    // A searchable list with "new user" on top. It exposes .value like a select
+    // and fires a bubbling change event, so the form saves it the usual way.
+    const box = document.createElement('div');
+    box.className = 'mvmai-linux-user';
+    box.style.cssText = 'position:relative';
+    let value = '';
+    Object.defineProperty(box, 'value', { get: () => value });
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 's-input';
+    button.style.cssText = 'width:100%;text-align:left;cursor:pointer';
+    const panel = document.createElement('div');
+    panel.style.cssText = 'display:none;position:absolute;left:0;right:0;top:100%;z-index:20;margin-top:2px;padding:6px;border:1px solid var(--border);border-radius:8px;background:var(--bg-secondary, var(--bg));box-shadow:0 6px 20px rgba(0,0,0,.3);flex-direction:column;gap:6px';
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 's-input';
+    search.placeholder = _connectionText(14);
+    search.setAttribute('aria-label', _connectionText(14));
+    const list = document.createElement('div');
+    list.style.cssText = 'max-height:200px;overflow:auto;display:flex;flex-direction:column';
+    const form = document.createElement('div');
+    form.style.cssText = 'display:none;gap:6px';
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 's-input';
+    nameInput.style.flex = '1';
+    nameInput.maxLength = 32;
+    nameInput.placeholder = _connectionText(13);
+    nameInput.setAttribute('aria-label', _connectionText(13));
+    const create = document.createElement('button');
+    create.type = 'button';
+    create.className = 's-btn';
+    create.textContent = _connectionText(17);
+    form.append(nameInput, create);
+    const error = document.createElement('div');
+    error.style.cssText = 'display:none;font-size:.74rem;color:var(--danger, #e5534b)';
+    panel.append(search, list, form, error);
+    box.append(button, panel);
+    wrap.append(label, box, hint);
+    let users = [];
+    try { users = (await (await fetch('/api/mvmai/cli-users')).json()).users || []; } catch (_) {}
+    users = users.filter(name => name !== 'root');
+    const normalize = v => v.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+    const setValue = (next, notify) => {
+      value = next;
+      button.textContent = next || '—';
+      if (notify) box.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const close = () => { panel.style.display = 'none'; form.style.display = 'none'; error.style.display = 'none'; };
+    const item = (text, onclick, extra = '') => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.textContent = text;
+      el.style.cssText = 'text-align:left;padding:6px 8px;border:0;border-radius:6px;background:none;color:inherit;cursor:pointer;font:inherit;' + extra;
+      el.onmouseenter = () => { el.style.background = 'var(--hover, rgba(128,128,128,.2))'; };
+      el.onmouseleave = () => { el.style.background = 'none'; };
+      el.onclick = onclick;
+      return el;
+    };
+    const render = () => {
+      const q = normalize(search.value.trim());
+      list.replaceChildren(item(_connectionText(12), () => {
+        form.style.display = 'flex';
+        nameInput.focus();
+      }, 'font-weight:600;color:var(--accent)'));
+      const shown = users.filter(name => normalize(name).includes(q));
+      if (!shown.length) {
+        const none = document.createElement('div');
+        none.style.cssText = 'padding:6px 8px;font-size:.8rem;color:var(--text-dim)';
+        none.textContent = _connectionText(15);
+        list.append(none);
+      }
+      shown.forEach(name => list.append(item(name, () => { setValue(name, true); close(); }, name === value ? 'font-weight:600' : '')));
+    };
+    button.onclick = () => {
+      if (panel.style.display === 'none') {
+        panel.style.display = 'flex';
+        search.value = '';
+        render();
+        search.focus();
+      } else close();
+    };
+    search.addEventListener('input', render);
+    document.addEventListener('mousedown', event => { if (box.isConnected && !box.contains(event.target)) close(); });
+    box.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+    create.onclick = async () => {
+      error.style.display = 'none';
+      create.disabled = true;
+      try {
+        const res = await fetch('/api/mvmai/linux-users', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: nameInput.value.trim() })
+        });
+        if (!res.ok) throw new Error('failed');
+        const data = await res.json();
+        users = (data.users || []).filter(name => name !== 'root');
+        nameInput.value = '';
+        setValue(data.name, true);
+        close();
+      } catch (_) {
+        error.textContent = _connectionText(16);
+        error.style.display = 'block';
+      } finally { create.disabled = false; }
+    };
+    nameInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); create.click(); } });
+    setValue(users.includes(saved?.linux_user) ? saved.linux_user : '', false);
   },
   async renderConnectionForm(wrap, saved, personal, globals) {
     const isBg = (window.mvmOS?.lang || 'en') === 'bg';
@@ -1012,11 +1127,13 @@ mvmOS.registerApp({
     for (const row of personal.querySelectorAll('.mvmai-personal-connection')) {
       await row.formReady;
       const users = [...row.querySelectorAll('fieldset input:checked')].map(input => input.value);
+      const account = row.querySelector('.mvmai-linux-user')?.value;
+      if (!account) continue;
       // An unassigned row is a draft and has no effect on a profile.
       if (!users.length) continue;
       if (users.some(user => seen.has(user))) throw new Error(_connectionText(8));
       users.forEach(user => seen.add(user));
-      entries.push({ id: row.dataset.id, users, settings: this.readConnectionForm(row) });
+      entries.push({ id: row.dataset.id, users, settings: { linux_user: account } });
     }
     const result = await fetch('/api/mvmai/connections', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entries)

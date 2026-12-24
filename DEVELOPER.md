@@ -702,9 +702,9 @@ refresh(container, size);
 
 Reset `container._built = false` at the top of `init()` — `init` is called again on size change with the same container.
 
-### Widget and live wallpaper from an installed app
+### Widget, live wallpaper and screensaver from an installed app
 
-An installed app can offer a desktop widget and a live wallpaper without any separate widget package. The app's `main.js` registers them; mvmOS lists them by itself (App Store → mvmOS Widgets → Apps, and Settings → Wallpaper → Live theme) and nothing is downloaded. Requires a core that has `mvmOS.registerSurface` (set `min_core_version` accordingly).
+An installed app can offer a desktop widget, a live wallpaper and a screensaver without any separate widget package. The app's `main.js` registers them; mvmOS lists them by itself (App Store → mvmOS Widgets → Apps, and Settings → Wallpaper → Live theme, Settings → Screensaver → Screensaver from an app) and nothing is downloaded. Requires a core that has `mvmOS.registerSurface` (set `min_core_version` accordingly).
 
 ```js
 mvmOS.registerSurface('my-app', {
@@ -715,11 +715,14 @@ mvmOS.registerSurface('my-app', {
   wallpaper: {         // optional
     mount(container, { mode: 'wallpaper', reducedMotion }) { return { destroy() {}, pause() {}, resume() {} }; },
   },
+  screensaver: {       // optional, full screen, destroyed when the screensaver ends
+    mount(container, { mode: 'screensaver', reducedMotion }) { return { destroy() {} }; },
+  },
 });
 ```
 
 - `mount` may be `async` and must return a handle with `destroy()`; `pause()`/`resume()` are optional (called when the browser tab is hidden).
-- The container fills the widget, or the whole desktop behind icons and windows. A wallpaper never receives the mouse; the widget header carries the app's name, and clicking the name (or the context-menu item “Open app”) opens the app, so the surface itself needs no click handling. If an element inside the widget should open the app, call `mvmOS.openApp('my-app')` from it.
+- The container fills the widget, or the whole desktop behind icons and windows. A wallpaper and a screensaver never receive the mouse or keyboard (any input wakes the desktop); the widget header carries the app's name, and clicking the name (or the context-menu item “Open app”) opens the app, so the surface itself needs no click handling. If an element inside the widget should open the app, call `mvmOS.openApp('my-app')` from it.
 - The surface draws the same data as the app for the current Apps Hub profile (`AppHub.getToken()`); redraw on `apphub_login` / `apphub_logout`, and draw nothing useful for a signed-out profile.
 - Never ask for permissions (such as location) from a surface: it is mounted at every desktop start.
 - Colours follow the theme tokens; where the surface paints its own scene, define its text colours explicitly and check contrast.

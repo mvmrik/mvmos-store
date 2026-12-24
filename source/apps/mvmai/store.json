@@ -41,7 +41,8 @@
     "App integrations can hand a conversation over into a saved mvmAI chat.",
     "Administrators can save named model configurations (provider, model and reasoning level) and reuse them for new chats or to switch a chat.",
     "Use outside MCP servers as tools: connect them per Apps Hub profile over HTTP, or as a local command for administrators; read-only tools run at once and all others wait for approval.",
-    "Let Claude Code, Claude Desktop and other MCP clients use your mvmOS apps, with one token per person or computer, and describe your own software (such as a Laravel project) as a custom MCP app with its own tools, notes and limits."
+    "Let Claude Code, Claude Desktop and other MCP clients use your mvmOS apps, with one token per person or computer, and describe your own software (such as a Laravel project) as a custom MCP app with its own tools, notes and limits.",
+    "Sign in to Claude and Codex without a terminal: mvmAI shows the address and one-time code, and can install a missing CLI for the Linux account a profile runs as."
   ],
   "requirements": [
     "An API key for one of the supported providers, or a local Ollama install, or another supported CLI tool already installed on the server."
@@ -108,7 +109,8 @@
         "应用集成可将对话转交到已保存的 mvmAI 聊天中继续。",
         "管理员可保存具名模型配置（服务提供商、模型和推理级别），并将其用于新聊天或切换现有聊天。",
         "将外部 MCP 服务器用作工具：按 Apps Hub 个人资料通过 HTTP 连接，管理员也可通过本地命令连接；只读工具立即运行，其他所有工具均等待批准。",
-        "让 Claude Code、Claude Desktop 及其他 MCP 客户端使用你的 mvmOS 应用，为每个人或每台计算机分配一个令牌；还可将你自己的软件（如 Laravel 项目）定义为自定义 MCP 应用，设置专属工具、说明和限制。"
+        "让 Claude Code、Claude Desktop 及其他 MCP 客户端使用你的 mvmOS 应用，为每个人或每台计算机分配一个令牌；还可将你自己的软件（如 Laravel 项目）定义为自定义 MCP 应用，设置专属工具、说明和限制。",
+        "无需终端，即可登录 Claude 和 Codex：mvmAI 会显示登录地址和一次性验证码，还能为运行配置所使用的 Linux 账户安装缺失的 CLI。"
       ],
       "requirements": [
         "需要受支持服务提供商的 API 密钥、本地安装的 Ollama，或服务器上已安装的其他受支持 CLI 工具。"
@@ -168,7 +170,8 @@
         "App-Integrationen können eine Unterhaltung an einen gespeicherten mvmAI-Chat übergeben.",
         "Administratoren können benannte Modellkonfigurationen (Anbieter, Modell und Denkstufe) speichern und für neue Chats oder zum Wechseln der Konfiguration eines Chats wiederverwenden.",
         "Nutze externe MCP-Server als Werkzeuge: Verbinde sie pro Apps Hub-Profil über HTTP oder als Administrator über einen lokalen Befehl. Rein lesende Werkzeuge werden sofort ausgeführt, alle anderen warten auf Zustimmung.",
-        "Ermögliche Claude Code, Claude Desktop und anderen MCP-Clients den Zugriff auf deine mvmOS-Apps – mit einem Token pro Person oder Computer. Beschreibe deine eigene Software, etwa ein Laravel-Projekt, als benutzerdefinierte MCP-App mit eigenen Werkzeugen, Hinweisen und Limits."
+        "Ermögliche Claude Code, Claude Desktop und anderen MCP-Clients den Zugriff auf deine mvmOS-Apps – mit einem Token pro Person oder Computer. Beschreibe deine eigene Software, etwa ein Laravel-Projekt, als benutzerdefinierte MCP-App mit eigenen Werkzeugen, Hinweisen und Limits.",
+        "Bei Claude und Codex ganz ohne Terminal anmelden: mvmAI zeigt die Adresse und den Einmalcode an und kann eine fehlende CLI für das Linux-Konto installieren, unter dem ein Profil ausgeführt wird."
       ],
       "requirements": [
         "Ein API-Schlüssel für einen der unterstützten Anbieter, eine lokale Ollama-Installation oder ein anderes unterstütztes CLI-Werkzeug, das bereits auf dem Server installiert ist."
@@ -228,7 +231,8 @@
         "Las integraciones de aplicaciones pueden transferir una conversación a un chat guardado de mvmAI.",
         "Los administradores pueden guardar configuraciones de modelos con nombre (proveedor, modelo y nivel de razonamiento) y reutilizarlas en nuevos chats o aplicarlas a un chat existente.",
         "Utiliza servidores MCP externos como herramientas: conéctalos por perfil de Apps Hub mediante HTTP o, para los administradores, mediante un comando local; las herramientas de solo lectura se ejecutan de inmediato y todas las demás esperan aprobación.",
-        "Permite que Claude Code, Claude Desktop y otros clientes MCP utilicen tus aplicaciones de mvmOS, con un token por persona u ordenador, y define tu propio software (como un proyecto de Laravel) como una aplicación MCP personalizada con sus propias herramientas, notas y límites."
+        "Permite que Claude Code, Claude Desktop y otros clientes MCP utilicen tus aplicaciones de mvmOS, con un token por persona u ordenador, y define tu propio software (como un proyecto de Laravel) como una aplicación MCP personalizada con sus propias herramientas, notas y límites.",
+        "Inicia sesión en Claude y Codex sin usar la terminal: mvmAI muestra la dirección y el código de un solo uso, y puede instalar la CLI si falta en la cuenta de Linux con la que se ejecuta un perfil."
       ],
       "requirements": [
         "Una clave de API de uno de los proveedores compatibles, una instalación local de Ollama u otra herramienta de línea de comandos compatible que ya esté instalada en el servidor."
@@ -288,7 +292,8 @@
         "Интеграции приложений могут переносить обсуждение в сохранённый чат mvmAI.",
         "Администраторы могут сохранять именованные конфигурации моделей (провайдер, модель и уровень рассуждений) и использовать их для новых чатов или переключения существующих.",
         "Используйте внешние MCP-серверы как инструменты: подключайте их для каждого профиля Apps Hub по HTTP, а для администраторов — также через локальную команду. Инструменты только для чтения запускаются сразу, все остальные ждут одобрения.",
-        "Предоставьте Claude Code, Claude Desktop и другим MCP-клиентам доступ к приложениям mvmOS с отдельным токеном для каждого человека или компьютера. Опишите собственное ПО (например, проект Laravel) как отдельное MCP-приложение со своими инструментами, инструкциями и ограничениями."
+        "Предоставьте Claude Code, Claude Desktop и другим MCP-клиентам доступ к приложениям mvmOS с отдельным токеном для каждого человека или компьютера. Опишите собственное ПО (например, проект Laravel) как отдельное MCP-приложение со своими инструментами, инструкциями и ограничениями.",
+        "Войдите в Claude и Codex без терминала: mvmAI покажет адрес и одноразовый код, а при необходимости установит недостающий CLI для учётной записи Linux, от имени которой запускается профиль."
       ],
       "requirements": [
         "Ключ API одного из поддерживаемых провайдеров, локальная установка Ollama или другой поддерживаемый инструмент командной строки, уже установленный на сервере."
@@ -348,7 +353,8 @@
         "Les intégrations d’applications peuvent transférer un échange vers une discussion mvmAI enregistrée.",
         "Les administrateurs peuvent enregistrer des configurations de modèles nommées (fournisseur, modèle et niveau de raisonnement) et les réutiliser pour de nouvelles discussions ou pour changer la configuration d’une discussion.",
         "Utilisez les serveurs MCP externes comme outils : connectez-les pour chaque profil Apps Hub via HTTP ou, pour les administrateurs, au moyen d’une commande locale ; les outils en lecture seule s’exécutent immédiatement et tous les autres attendent une approbation.",
-        "Permettez à Claude Code, Claude Desktop et aux autres clients MCP d’utiliser vos applications mvmOS, avec un jeton par personne ou par ordinateur, et décrivez vos propres logiciels (comme un projet Laravel) sous forme d’application MCP personnalisée avec ses propres outils, notes et limites."
+        "Permettez à Claude Code, Claude Desktop et aux autres clients MCP d’utiliser vos applications mvmOS, avec un jeton par personne ou par ordinateur, et décrivez vos propres logiciels (comme un projet Laravel) sous forme d’application MCP personnalisée avec ses propres outils, notes et limites.",
+        "Connectez-vous à Claude et Codex sans terminal : mvmAI affiche l’adresse et le code à usage unique, et peut installer un CLI manquant pour le compte Linux sous lequel un profil s’exécute."
       ],
       "requirements": [
         "Une clé API pour l’un des fournisseurs pris en charge, une installation locale d’Ollama ou un autre outil en ligne de commande compatible déjà installé sur le serveur."
@@ -408,7 +414,8 @@
         "Integrações de apps podem transferir uma conversa para um chat salvo do mvmAI.",
         "Administradores podem salvar configurações de modelo com nome (provedor, modelo e nível de raciocínio) e reutilizá-las em novos chats ou para trocar a configuração de um chat.",
         "Use servidores MCP externos como ferramentas: conecte-os por perfil do Apps Hub via HTTP ou, para administradores, por um comando local; ferramentas somente de leitura são executadas imediatamente, e todas as outras aguardam aprovação.",
-        "Permita que Claude Code, Claude Desktop e outros clientes MCP usem seus apps do mvmOS, com um token por pessoa ou computador, e defina seu próprio software (como um projeto Laravel) como um app MCP personalizado com ferramentas, notas e limites próprios."
+        "Permita que Claude Code, Claude Desktop e outros clientes MCP usem seus apps do mvmOS, com um token por pessoa ou computador, e defina seu próprio software (como um projeto Laravel) como um app MCP personalizado com ferramentas, notas e limites próprios.",
+        "Entre no Claude e no Codex sem usar o terminal: o mvmAI exibe o endereço e o código de uso único e pode instalar uma CLI ausente para a conta Linux usada para executar um perfil."
       ],
       "requirements": [
         "Uma chave de API de um dos provedores compatíveis, uma instalação local do Ollama ou outra ferramenta de CLI compatível já instalada no servidor."
@@ -468,7 +475,8 @@
         "Интеграциите с приложения могат да прехвърлят разговор в запазен чат в mvmAI.",
         "Администраторите могат да запазват именувани конфигурации на модели (доставчик, модел и ниво на разсъждение) и да ги използват отново за нови чатове или за превключване на чат.",
         "Използвайте външни MCP сървъри като инструменти: свързвайте ги за всеки профил в Apps Hub през HTTP или чрез локална команда за администратори; инструментите само за четене се изпълняват веднага, а всички останали изчакват одобрение.",
-        "Позволете на Claude Code, Claude Desktop и други MCP клиенти да използват приложенията ви в mvmOS с отделен токен за всеки човек или компютър и опишете собствения си софтуер (например Laravel проект) като персонализирано MCP приложение със собствени инструменти, бележки и ограничения."
+        "Позволете на Claude Code, Claude Desktop и други MCP клиенти да използват приложенията ви в mvmOS с отделен токен за всеки човек или компютър и опишете собствения си софтуер (например Laravel проект) като персонализирано MCP приложение със собствени инструменти, бележки и ограничения.",
+        "Влезте в Claude и Codex без терминал: mvmAI показва адреса и еднократния код и може да инсталира липсващ CLI за потребителския акаунт в Linux, под който се изпълнява даден профил."
       ],
       "requirements": [
         "API ключ за един от поддържаните доставчици, локална инсталация на Ollama или друг поддържан CLI инструмент, вече инсталиран на сървъра."
@@ -528,7 +536,8 @@
         "アプリ連携から、会話をmvmAIの保存済みチャットへ引き継げます。",
         "管理者は、プロバイダー、モデル、推論レベルの組み合わせに名前を付けて保存し、新しいチャットで再利用したり、既存のチャットを切り替えたりできます。",
         "外部のMCPサーバーをツールとして利用できます。Apps HubプロフィールごとにHTTP経由で接続でき、管理者はローカルコマンドとしても接続できます。読み取り専用のツールはすぐに実行され、それ以外はすべて承認を待ちます。",
-        "Claude Code、Claude DesktopなどのMCPクライアントからmvmOSのアプリを利用できます。ユーザーまたはコンピューターごとにトークンを発行でき、Laravelプロジェクトなど独自のソフトウェアも、専用のツール、説明、制限を備えたカスタムMCPアプリとして定義できます。"
+        "Claude Code、Claude DesktopなどのMCPクライアントからmvmOSのアプリを利用できます。ユーザーまたはコンピューターごとにトークンを発行でき、Laravelプロジェクトなど独自のソフトウェアも、専用のツール、説明、制限を備えたカスタムMCPアプリとして定義できます。",
+        "ターミナルを使わずにClaudeやCodexにサインイン。mvmAIが認証用のアドレスとワンタイムコードを表示し、プロファイルの実行に使用するLinuxアカウントに必要なCLIがない場合は、インストールもできます。"
       ],
       "requirements": [
         "対応プロバイダーのAPIキー、ローカルにインストールしたOllama、またはサーバーにインストール済みの対応CLIツールが必要です。"

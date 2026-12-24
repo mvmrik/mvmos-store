@@ -1,7 +1,7 @@
 import json, os, re, secrets, sqlite3, sys
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Header, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel, Field
 from typing import Optional
 
@@ -199,6 +199,18 @@ async def logout(x_gh_token: Optional[str] = Header(default=None)):
                 conn.execute("DELETE FROM gh_tokens WHERE token=?", (x_gh_token,))
                 conn.commit()
     return JSONResponse({"ok": True})
+
+@_pub.get("/voice/names/{slug}.ogg")
+async def voice_name(slug: str):
+    """The spoken surname of the name catalogue, by the slug of its Latin spelling (see tools/make-name-voice.py).
+    Any game can ask for it; a surname that is not in the catalogue has no clip."""
+    if not re.fullmatch(r"[a-z0-9-]{1,60}", slug):
+        raise HTTPException(404)
+    root = os.path.join(APP_DIR, "public", "voice", "names")
+    path = os.path.join(root, slug + ".ogg")
+    if not os.path.isfile(path):
+        raise HTTPException(404)
+    return FileResponse(path, media_type="audio/ogg", headers={"Cache-Control": "public, max-age=86400"})
 
 @_pub.get("/me")
 async def me(x_gh_token: Optional[str] = Header(default=None)):

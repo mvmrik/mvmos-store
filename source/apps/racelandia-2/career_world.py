@@ -923,6 +923,9 @@ def _scores(world, weekend, level, phase):
             row['position'] = i + 1
             if row['points'] is None:
                 row['points'] = D['season'].POINTS[i] if i < len(D['season'].POINTS) else 0
+        fastest = D['economy'].fastest_lap(rows)
+        if fastest:
+            fastest['points'] += D['economy'].FASTEST_LAP_POINTS
     return rows
 
 

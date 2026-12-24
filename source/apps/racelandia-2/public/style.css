@@ -104,6 +104,10 @@
 .ap-lights { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; background: rgba(8,12,20,.8); padding: 14px 20px; border-radius: 16px; }
 .ap-lights[hidden], .ap-banner[hidden] { display: none; }
 .ap-lights i { width: 36px; height: 36px; border-radius: 50%; background: #3a0d0d; border: 3px solid #000; } .ap-lights i.on { background: #ff2a1f; box-shadow: 0 0 18px #ff2a1f; }
+.ap-goals { position: absolute; top: 32%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 3; }
+.ap-goal-note { background: #6920ad; color: #fff; padding: 7px 16px; border-radius: 10px; font-size: 17px; font-weight: 800; text-align: center; max-width: calc(100vw - 20px); animation: ap-goal-in .35s ease-out; }
+@keyframes ap-goal-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ap-goal-note { animation: none; } }
 .ap-banner { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); background: rgba(8,12,20,.85); padding: 10px 22px; border-radius: 12px; font-size: 22px; font-weight: 800; color: var(--yellow); }
 .ap-tag { position: absolute; transform: translate(-50%, -100%); background: rgba(8,12,20,.75); border-radius: 6px; padding: 1px 6px; font-size: 11px; white-space: nowrap; }
 .ap-ctl { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; flex-wrap: wrap; background: linear-gradient(transparent, rgba(8,12,20,.85)); }
@@ -1573,6 +1577,8 @@
   pointer-events: none;
   overflow-wrap: anywhere;
 }
+.ap-comm { position: absolute; z-index: 3; bottom: 22%; inset-inline: 8px; width: max-content; max-width: min(520px, calc(100% - 24px)); margin-inline: auto; padding: .5em 1.1em; border-radius: 10px; background: rgba(8,12,20,.88); color: #fff; font: 700 clamp(15px, 2.4vw, 20px)/1.25 system-ui, sans-serif; text-align: center; pointer-events: none; overflow-wrap: anywhere; }
+.ap-comm[hidden] { display: none; }
 .ap-fastest-banner span { display: block; margin-top: .2em; font-size: .73em; font-style: normal; }
 
 /* league weekend: live countdown of the practice, qualifying and race days */

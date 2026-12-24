@@ -7,6 +7,17 @@ export function displayName(identity, lang, rules = {}) {
   return readable.includes(identity.native_script) ? identity.native : identity.latin;
 }
 
+// The family name alone, in the spelling displayName would choose: what an abbreviation or a spoken line has to use.
+export function familyName(identity, lang, rules = {}) {
+  if (!identity || identity.custom_name) return '';
+  const family = identity.family_names?.[identity.gender] || identity.family_names?.male;
+  if (!family) return '';
+  const languages = Object.fromEntries(Object.entries(rules.language_scripts || {}).map(([k,v]) => [k.toLowerCase(),v]));
+  const locale = String(lang || 'en').replaceAll('_','-').toLowerCase();
+  const readable = languages[locale] || languages[locale.split('-')[0]] || ['Latn'];
+  return readable.includes(identity.native_script) ? family.native : family.latin;
+}
+
 export function formatTree(value, {lang = 'en', rules = {}, identities = new Map()} = {}) {
   // Learn all identities before displaying any row: a classification may precede
   // its roster in a response. The consumer can retain this index for later events.

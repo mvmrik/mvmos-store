@@ -1,135 +1,144 @@
 {
   "tagline": "See the weather down the road",
-  "description": "Travel down an animated road through the weather forecast. Pick a day or time to see the light, clouds, wind and precipitation change around you.\n\nSeven days are laid out along the road, with today closest to you, and the data for each day sits right on the asphalt. Sun, rain, snow, fog, wind and thunder are all animated, and a click on the Sun or the Moon keeps it in view.\n\nPlaces and units\nSearch more than 34,000 cities and save places to your Apps Hub profile. Temperature, wind speed and pressure follow the units you chose in mvmOS settings or in your profile.\n\nOn your desktop\nAn installed Weather can be added as a desktop widget and used as a live wallpaper, with no extra download. Its tile in Apps Hub shows the current weather in place of the icon.",
+  "description": "Travel down an animated road through the weather forecast. Pick a day or time to see the light, clouds, wind and precipitation change around you.\n\nSeven days are laid out along the road, with today closest to you, and the data for each day sits right on the asphalt. Sun, rain, snow, fog, wind and thunder are all animated, and a click on the Sun or the Moon keeps it in view. Click the open day to see its detailed forecast with charts by hour, and hold a press on the road to see every day together.\n\nPlaces and units\nSearch more than 34,000 cities and save places to your Apps Hub profile. Temperature, wind speed and pressure follow the units you chose in mvmOS settings or in your profile.\n\nOn your desktop\nAn installed Weather can be added as a desktop widget, used as a live wallpaper and used as a screensaver, with no extra download. Its tile in Apps Hub shows the current weather in place of the icon.",
   "capabilities": [
     "Explore seven days at a time and continue through the available forecast.",
     "Search for a city and save places to your Apps Hub profile.",
     "Animated sun, moon, clouds, rain, snow, fog, wind and thunder on the road.",
     "Forecast from MET Norway, DWD, NWS and SMHI, with an automatic fallback.",
     "Temperature, wind and pressure in the units you choose.",
-    "Desktop widget and live wallpaper from the installed app.",
+    "Desktop widget, live wallpaper and screensaver from the installed app.",
     "A live weather icon on the Apps Hub tile.",
-    "Find villages and small places too, not only the bundled cities, with a live search that remembers them."
+    "Find villages and small places too, not only the bundled cities, with a live search that remembers them.",
+    "A detailed forecast for each day, and for all days together, with charts, Sun and Moon times and visibility."
   ],
   "i18n": {
-    "ja": {
-      "short_description": "アニメーションで描かれる天気予報の道を進み、Apps Hubのプロフィールに地点を保存。デスクトップにはウィジェットやライブ壁紙として表示できます。",
-      "tagline": "道の先に広がる天気を見よう",
-      "description": "アニメーションで描かれる道を進みながら、これからの天気を見てみましょう。日付や時刻を選ぶと、周囲の光や雲、風、雨や雪の様子が変化します。\n\n道には今日を手前に7日分の予報が並び、各日の気象データがアスファルトの上に表示されます。太陽、雨、雪、霧、風、雷はすべてアニメーションで表現。太陽や月をクリックすると、画面内に表示したままにできます。\n\n地点と単位\n34,000を超える都市を検索し、Apps Hubのプロフィールに地点を保存できます。気温、風速、気圧は、mvmOSの設定またはプロフィールで選んだ単位で表示されます。\n\nデスクトップで使う\nインストール済みのWeatherは、追加のダウンロードなしでデスクトップウィジェットとして配置したり、ライブ壁紙として使ったりできます。Apps Hubのタイルには、アイコンの代わりに現在の天気が表示されます。",
-      "capabilities": [
-        "7日分の天気を一度に確認し、提供されている予報の範囲内でさらに先まで見られます。",
-        "都市を検索し、Apps Hubのプロフィールに地点を保存できます。",
-        "道の上に太陽、月、雲、雨、雪、霧、風、雷をアニメーションで表示します。",
-        "MET Norway、DWD、NWS、SMHIの予報に対応し、必要に応じて予報の提供元を自動で切り替えます。",
-        "気温、風速、気圧を、お好みの単位で表示できます。",
-        "インストール済みのアプリをデスクトップウィジェットやライブ壁紙として使えます。",
-        "Apps Hubのタイルに、現在の天気を反映したアイコンを表示します。",
-        "同梱の都市だけでなく、村や小さな場所もライブ検索で見つけられ、検索した場所は記憶されます。"
-      ]
-    },
-    "es": {
-      "short_description": "Recorre una carretera con la previsión del tiempo animada, guarda lugares en tu perfil de Apps Hub y lleva la app a tu escritorio como widget o fondo animado.",
-      "tagline": "Descubre el tiempo que te espera en el camino",
-      "description": "Recorre una carretera animada que te lleva por la previsión del tiempo. Elige un día o una hora para ver cómo cambian la luz, las nubes, el viento y las precipitaciones a tu alrededor.\n\nLa previsión de siete días se extiende a lo largo de la carretera, con el día de hoy más cerca de ti y los datos de cada día sobre el asfalto. El sol, la lluvia, la nieve, la niebla, el viento y los truenos cobran vida con animaciones, y un clic en el Sol o la Luna los mantiene a la vista.\n\nLugares y unidades\nBusca entre más de 34,000 ciudades y guarda lugares en tu perfil de Apps Hub. La temperatura, la velocidad del viento y la presión se muestran en las unidades que hayas elegido en los ajustes de mvmOS o en tu perfil.\n\nEn tu escritorio\nUna vez instalada, Weather se puede añadir como widget de escritorio y usar como fondo de pantalla animado, sin descargas adicionales. Su mosaico en Apps Hub muestra el tiempo actual en lugar del icono.",
-      "capabilities": [
-        "Consulta siete días a la vez y sigue avanzando por la previsión disponible.",
-        "Busca una ciudad y guarda lugares en tu perfil de Apps Hub.",
-        "Sol, luna, nubes, lluvia, nieve, niebla, viento y truenos animados a lo largo de la carretera.",
-        "Previsión de MET Norway, DWD, NWS y SMHI, con cambio automático a una fuente alternativa si es necesario.",
-        "Temperatura, viento y presión en las unidades que elijas.",
-        "Widget de escritorio y fondo de pantalla animado desde la app instalada.",
-        "Un icono que muestra el tiempo en directo en el mosaico de Apps Hub.",
-        "Encuentra también pueblos y lugares pequeños, no solo las ciudades incluidas, con una búsqueda en vivo que los recuerda."
-      ]
-    },
-    "zh-CN": {
-      "short_description": "沿着公路探索动态天气预报，将地点保存到你的 Apps Hub 个人资料，还能以小组件或动态壁纸的形式将天气呈现在桌面上。",
-      "tagline": "沿途天气，一路看见",
-      "description": "沿着一条动态公路，探索未来的天气。选择日期或时间，看周围的光线、云层、风和降水随之变化。\n\n未来七天沿公路依次展开，今天就在离你最近的地方，每天的天气数据直接显示在路面上。阳光、雨雪、雾、风和雷电都有生动的动画效果，点击太阳或月亮，即可让它始终保持在视野中。\n\n地点与单位\n搜索超过 34,000 座城市，并将地点保存到你的 Apps Hub 个人资料。温度、风速和气压会采用你在 mvmOS 设置或个人资料中选择的单位。\n\n桌面上的天气\n安装 Weather 后，即可将其添加为桌面小组件，或用作动态壁纸，无需额外下载。它在 Apps Hub 中的磁贴会以当前天气取代应用图标。",
-      "capabilities": [
-        "一次查看七天的天气，还可继续浏览预报范围内的后续天气。",
-        "搜索城市，并将地点保存到你的 Apps Hub 个人资料。",
-        "公路上呈现太阳、月亮、云层、雨、雪、雾、风和雷电的动态效果。",
-        "天气预报来自 MET Norway、DWD、NWS 和 SMHI，数据源不可用时自动切换。",
-        "按你选择的单位显示温度、风速和气压。",
-        "安装应用后，即可使用桌面小组件和动态壁纸。",
-        "Apps Hub 磁贴上的图标实时显示天气。",
-        "除内置城市外，还能通过实时搜索找到村庄和小地点，并会记住它们。"
-      ]
-    },
-    "de": {
-      "short_description": "Folge einer Straße durch die animierte Wettervorhersage, speichere Orte in deinem Apps Hub-Profil und nutze die App als Widget oder Live-Hintergrund auf deinem Desktop.",
-      "tagline": "Entdecke das Wetter entlang der Straße",
-      "description": "Fahre auf einer animierten Straße durch die Wettervorhersage. Wähle einen Tag oder eine Uhrzeit und erlebe, wie sich Licht, Wolken, Wind und Niederschlag um dich herum verändern.\n\nSieben Tage liegen entlang der Straße vor dir, wobei der heutige Tag dir am nächsten ist. Die Wetterdaten für jeden Tag stehen direkt auf dem Asphalt. Sonne, Regen, Schnee, Nebel, Wind und Gewitter sind animiert. Mit einem Klick auf die Sonne oder den Mond bleiben sie im Blick.\n\nOrte und Einheiten\nDurchsuche mehr als 34,000 Städte und speichere Orte in deinem Apps Hub-Profil. Temperatur, Windgeschwindigkeit und Luftdruck werden in den Einheiten angezeigt, die du in den mvmOS-Einstellungen oder in deinem Profil gewählt hast.\n\nAuf deinem Desktop\nNach der Installation lässt sich Weather ohne zusätzlichen Download als Desktop-Widget und als Live-Hintergrund nutzen. Die Kachel in Apps Hub zeigt anstelle des Symbols das aktuelle Wetter.",
-      "capabilities": [
-        "Erkunde jeweils sieben Tage und blättere durch die gesamte verfügbare Vorhersage.",
-        "Suche nach einer Stadt und speichere Orte in deinem Apps Hub-Profil.",
-        "Animierte Sonne, Mond, Wolken, Regen, Schnee, Nebel, Wind und Gewitter entlang der Straße.",
-        "Wettervorhersagen von MET Norway, DWD, NWS und SMHI mit automatischem Wechsel zu einer alternativen Quelle bei Ausfällen.",
-        "Temperatur, Wind und Luftdruck in den Einheiten deiner Wahl.",
-        "Desktop-Widget und Live-Hintergrund direkt aus der installierten App.",
-        "Ein Wettersymbol auf der Apps Hub-Kachel, das das aktuelle Wetter zeigt.",
-        "Finde auch Dörfer und kleine Orte, nicht nur die mitgelieferten Städte, mit einer Live-Suche, die sie sich merkt."
-      ]
-    },
-    "pt-BR": {
-      "short_description": "Percorra uma estrada com a previsão do tempo animada, salve lugares no seu perfil do Apps Hub e leve tudo para sua área de trabalho como widget ou papel de parede animado.",
-      "tagline": "Veja o tempo ao longo da estrada",
-      "description": "Viaje por uma estrada animada que acompanha a previsão do tempo. Escolha um dia ou horário para ver a luz, as nuvens, o vento e a precipitação mudarem ao seu redor.\n\nSete dias se distribuem ao longo da estrada, com o dia de hoje mais perto de você e os dados de cada dia exibidos no próprio asfalto. Sol, chuva, neve, neblina, vento e trovões ganham vida com animações, e basta clicar no Sol ou na Lua para mantê-los à vista.\n\nLugares e unidades\nPesquise entre mais de 34,000 cidades e salve lugares no seu perfil do Apps Hub. A temperatura, a velocidade do vento e a pressão seguem as unidades escolhidas nas configurações do mvmOS ou no seu perfil.\n\nNa sua área de trabalho\nDepois de instalado, o Weather pode ser adicionado como widget à área de trabalho e usado como papel de parede animado, sem downloads extras. Seu bloco no Apps Hub mostra o tempo atual no lugar do ícone.",
-      "capabilities": [
-        "Explore sete dias de cada vez e avance pela previsão disponível.",
-        "Pesquise uma cidade e salve lugares no seu perfil do Apps Hub.",
-        "Sol, lua, nuvens, chuva, neve, neblina, vento e trovões animados ao longo da estrada.",
-        "Previsão do MET Norway, DWD, NWS e SMHI, com troca automática de fonte quando necessário.",
-        "Temperatura, vento e pressão nas unidades que você escolher.",
-        "Widget para a área de trabalho e papel de parede animado a partir do aplicativo instalado.",
-        "Ícone dinâmico do tempo no bloco do Apps Hub.",
-        "Encontre também vilarejos e lugares pequenos, não só as cidades incluídas, com uma busca ao vivo que os lembra."
-      ]
-    },
-    "fr": {
-      "short_description": "Suivez une route au fil de prévisions météo animées, enregistrez des lieux dans votre profil Apps Hub et affichez l’application sur votre bureau sous forme de widget ou de fond d’écran animé.",
-      "tagline": "Découvrez la météo au fil de la route",
-      "description": "Parcourez une route animée au fil des prévisions météo. Choisissez un jour ou une heure pour voir la lumière, les nuages, le vent et les précipitations évoluer autour de vous.\n\nSept jours se succèdent le long de la route, avec la journée d’aujourd’hui au premier plan et les données de chaque jour affichées à même l’asphalte. Soleil, pluie, neige, brouillard, vent et orages prennent vie grâce aux animations. Un clic sur le Soleil ou la Lune permet de les garder en vue.\n\nLieux et unités\nRecherchez parmi plus de 34,000 villes et enregistrez des lieux dans votre profil Apps Hub. La température, la vitesse du vent et la pression s’affichent dans les unités choisies dans les paramètres de mvmOS ou dans votre profil.\n\nSur votre bureau\nUne fois installée, Weather peut être ajoutée comme widget sur votre bureau et utilisée comme fond d’écran animé, sans téléchargement supplémentaire. Sa tuile dans Apps Hub affiche la météo actuelle à la place de l’icône.",
-      "capabilities": [
-        "Explorez les prévisions par périodes de sept jours et poursuivez jusqu’à la fin des prévisions disponibles.",
-        "Recherchez une ville et enregistrez des lieux dans votre profil Apps Hub.",
-        "Soleil, lune, nuages, pluie, neige, brouillard, vent et orages animés le long de la route.",
-        "Prévisions de MET Norway, DWD, NWS et SMHI, avec basculement automatique vers une autre source si nécessaire.",
-        "Température, vent et pression dans les unités de votre choix.",
-        "Widget de bureau et fond d’écran animé accessibles depuis l’application installée.",
-        "Une icône météo en temps réel sur la tuile Apps Hub.",
-        "Trouvez aussi des villages et de petits lieux, pas seulement les villes fournies, grâce à une recherche en direct qui s'en souvient."
-      ]
-    },
-    "ru": {
-      "short_description": "Отправляйтесь по дороге сквозь анимированный прогноз погоды, сохраняйте места в профиле Apps Hub и добавляйте прогноз на рабочий стол в виде виджета или живых обоев.",
-      "tagline": "Узнайте, какая погода ждёт впереди",
-      "description": "Отправляйтесь по анимированной дороге сквозь прогноз погоды. Выберите день или время и наблюдайте, как вокруг вас меняются освещение, облака, ветер и осадки.\n\nВдоль дороги расположены семь дней: сегодняшний — ближе всего к вам, а данные на каждый день отображаются прямо на асфальте. Солнце, дождь, снег, туман, ветер и гроза оживают в анимации, а щелчок по Солнцу или Луне позволяет удерживать их в поле зрения.\n\nМеста и единицы измерения\nИщите среди более чем 34,000 городов и сохраняйте места в профиле Apps Hub. Температура, скорость ветра и давление отображаются в единицах, выбранных в настройках mvmOS или в вашем профиле.\n\nНа рабочем столе\nУстановленное приложение Weather можно добавить на рабочий стол в виде виджета или использовать как живые обои без дополнительных загрузок. На его плитке в Apps Hub вместо значка отображается текущая погода.",
-      "capabilities": [
-        "Просматривайте прогноз на семь дней и переходите дальше в пределах доступного прогноза.",
-        "Находите города и сохраняйте места в профиле Apps Hub.",
-        "Анимированные солнце, луна, облака, дождь, снег, туман, ветер и гроза вдоль дороги.",
-        "Прогноз от MET Norway, DWD, NWS и SMHI с автоматическим переключением на резервный источник.",
-        "Температура, ветер и давление в выбранных вами единицах измерения.",
-        "Виджет для рабочего стола и живые обои из установленного приложения.",
-        "Значок с текущей погодой на плитке в Apps Hub.",
-        "Находите также деревни и небольшие населённые пункты, а не только встроенные города: поиск работает в реальном времени и запоминает их."
-      ]
-    },
     "bg": {
-      "short_description": "Следвайте пътя през анимираната прогноза за времето, запазвайте места в профила си в Apps Hub и добавете приложението на работния си плот като уиджет или жив тапет.",
-      "tagline": "Вижте какво време ви очаква по пътя",
-      "description": "Поемете по анимиран път през прогнозата за времето. Изберете ден или час, за да видите как светлината, облаците, вятърът и валежите се променят около вас.\n\nСедем дни са подредени по протежение на пътя, като днешният е най-близо до вас, а данните за всеки ден са изписани направо върху асфалта. Слънцето, дъждът, снегът, мъглата, вятърът и гръмотевиците са анимирани, а с щракване върху Слънцето или Луната ги задържате в полезрението си.\n\nМеста и мерни единици\nТърсете сред повече от 34,000 града и запазвайте места в профила си в Apps Hub. Температурата, скоростта на вятъра и налягането се показват в мерните единици, които сте избрали в настройките на mvmOS или в профила си.\n\nНа работния ви плот\nСлед инсталиране Weather може да се добави като уиджет на работния плот и да се използва като жив тапет, без допълнително изтегляне. Плочката му в Apps Hub показва текущото време на мястото на иконата.",
+      "short_description": "Следвайте пътя през анимираната прогноза за времето, запазвайте места в профила си в Apps Hub и добавете приложението на работния си плот като уиджет, жив тапет или скрийнсейвър.",
+      "tagline": "Вижте времето по пътя напред",
+      "description": "Поемете по анимиран път през прогнозата за времето. Изберете ден или час и вижте как светлината, облаците, вятърът и валежите се променят около вас.\n\nСедем дни са подредени по протежение на пътя, като днешният е най-близо до вас, а данните за всеки ден са изписани направо върху асфалта. Слънцето, дъждът, снегът, мъглата, вятърът и гръмотевиците са анимирани, а с щракване върху Слънцето или Луната ги задържате в полезрението си. Щракнете върху отворения ден, за да видите подробната му прогноза с почасови графики, или натиснете и задръжте върху пътя, за да видите всички дни заедно.\n\nМеста и мерни единици\nТърсете сред повече от 34,000 града и запазвайте места в профила си в Apps Hub. Температурата, скоростта на вятъра и налягането се показват в мерните единици, които сте избрали в настройките на mvmOS или в профила си.\n\nНа работния ви плот\nСлед инсталиране Weather може да се добави като уиджет на работния плот, да се използва като жив тапет или скрийнсейвър без допълнително изтегляне. Плочката му в Apps Hub показва текущото време вместо иконата.",
       "capabilities": [
-        "Разглеждайте по седем дни наведнъж и продължавайте напред в наличната прогноза.",
-        "Търсете град и запазвайте места в профила си в Apps Hub.",
+        "Разглеждайте по седем дни наведнъж и продължавайте напред през наличната прогноза.",
+        "Търсете градове и запазвайте места в профила си в Apps Hub.",
         "Анимирани слънце, луна, облаци, дъжд, сняг, мъгла, вятър и гръмотевици по пътя.",
         "Прогноза от MET Norway, DWD, NWS и SMHI с автоматично преминаване към резервен източник.",
         "Температура, вятър и налягане в избраните от вас мерни единици.",
-        "Уиджет за работния плот и жив тапет от инсталираното приложение.",
+        "Уиджет за работния плот, жив тапет и скрийнсейвър чрез инсталираното приложение.",
         "Икона с актуалното време върху плочката в Apps Hub.",
-        "Намирай и села и малки места, не само вградените градове, с търсене на живо, което ги запомня."
+        "Откривайте и села и малки населени места извън включените градове чрез търсене в реално време, което ги запомня.",
+        "Подробна прогноза за всеки ден и за всички дни заедно, с графики, часове на изгрев и залез на Слънцето и Луната и данни за видимостта."
+      ]
+    },
+    "ja": {
+      "short_description": "アニメーションで描かれる天気予報の道をたどり、お気に入りの場所をApps Hubのプロフィールに保存。デスクトップのウィジェット、ライブ壁紙、スクリーンセーバーとしても使えます。",
+      "tagline": "この先の天気を、道の向こうに",
+      "description": "アニメーションで描かれる道を進みながら、これからの天気を見てみましょう。日付や時刻を選ぶと、周囲の光や雲、風、雨や雪の様子が変化します。\n\n道には7日分の予報が並び、いちばん手前が今日。それぞれの日の気象データが、路面に直接表示されます。太陽、雨、雪、霧、風、雷はすべてアニメーションで表現され、太陽や月をクリックすると、画面内に表示し続けられます。表示中の日をクリックすると、時間ごとのグラフ付きの詳しい予報が開きます。道を長押しすると、すべての日の予報をまとめて確認できます。\n\n場所と単位\n34,000以上の都市を検索し、お気に入りの場所をApps Hubのプロフィールに保存できます。気温、風速、気圧は、mvmOSの設定またはプロフィールで選んだ単位で表示されます。\n\nデスクトップでも\nWeatherをインストールすれば、追加のダウンロードなしで、デスクトップのウィジェット、ライブ壁紙、スクリーンセーバーとして使えます。Apps Hubのタイルには、アイコンの代わりに現在の天気が表示されます。",
+      "capabilities": [
+        "7日分の天気を一度に確認し、その先も提供されている予報まで見られます。",
+        "都市を検索し、お気に入りの場所をApps Hubのプロフィールに保存できます。",
+        "太陽、月、雲、雨、雪、霧、風、雷を、道の上にアニメーションで表現します。",
+        "MET Norway、DWD、NWS、SMHIの予報を利用し、取得できない場合は別の提供元へ自動で切り替えます。",
+        "気温、風速、気圧を、お好みの単位で表示できます。",
+        "インストールしたアプリを、デスクトップのウィジェット、ライブ壁紙、スクリーンセーバーとして使えます。",
+        "Apps Hubのタイルに、現在の天気を反映したアイコンを表示します。",
+        "収録済みの都市だけでなく、村や小さな地域もリアルタイム検索で見つけられます。検索した場所は記憶されます。",
+        "日ごとの詳しい予報も、全日程をまとめた予報も確認できます。グラフ、日の出・日の入りと月の出・月の入りの時刻、視程も表示します。"
+      ]
+    },
+    "zh-CN": {
+      "short_description": "沿着公路探索动态天气预报，将地点保存到你的 Apps Hub 个人资料，还可将应用用作桌面小组件、动态壁纸或屏幕保护程序。",
+      "tagline": "沿途天气，一路尽览",
+      "description": "沿着动态公路，探索未来天气。选择日期或时间，看周围的光线、云层、风和降水随之变化。\n\n未来七天沿公路依次展开，今天离你最近，每天的天气数据就显示在路面上。阳光、雨雪、雾、风和雷电均以动画呈现，点击太阳或月亮即可让它保持在视野中。点击已展开的日期，即可查看当天的详细预报及逐小时图表；长按公路，即可同时查看所有日期的预报。\n\n地点与单位\n搜索超过 34,000 座城市，并将地点保存到你的 Apps Hub 个人资料。温度、风速和气压会采用你在 mvmOS 设置或个人资料中选择的单位。\n\n融入你的桌面\n安装 Weather 后，无需额外下载，即可将其添加为桌面小组件，或用作动态壁纸和屏幕保护程序。它在 Apps Hub 中的磁贴会以当前天气取代应用图标。",
+      "capabilities": [
+        "每次探索七天的天气，还可继续浏览预报范围内的后续天气。",
+        "搜索城市，并将地点保存到你的 Apps Hub 个人资料。",
+        "公路沿途呈现太阳、月亮、云层、雨、雪、雾、风和雷电的动态效果。",
+        "预报数据来自 MET Norway、DWD、NWS 和 SMHI，数据源不可用时自动切换至备用来源。",
+        "温度、风速和气压均采用你选择的单位。",
+        "安装应用后，即可用作桌面小组件、动态壁纸和屏幕保护程序。",
+        "Apps Hub 磁贴上的天气图标实时更新。",
+        "实时搜索不仅覆盖内置城市，还能找到村庄和小地方，并记住搜索到的地点。",
+        "可单独查看每天的详细预报，也可同时查看所有日期的预报，包括图表、日月升落时间及能见度。"
+      ]
+    },
+    "es": {
+      "short_description": "Recorre una carretera a través de una previsión meteorológica animada, guarda lugares en tu perfil de Apps Hub y lleva la app a tu escritorio como widget, fondo de pantalla animado o salvapantallas.",
+      "tagline": "Descubre el tiempo que te espera en el camino",
+      "description": "Recorre una carretera animada a través de la previsión meteorológica. Elige un día o una hora para ver cómo cambian la luz, las nubes, el viento y las precipitaciones a tu alrededor.\n\nLos siete días se distribuyen a lo largo de la carretera, con el día de hoy más cerca de ti y los datos de cada día sobre el propio asfalto. El sol, la lluvia, la nieve, la niebla, el viento y los truenos cobran vida con animaciones, y un clic en el Sol o la Luna permite mantenerlo a la vista. Haz clic en el día desplegado para ver su previsión detallada con gráficos por horas y mantén pulsada la carretera para ver todos los días a la vez.\n\nLugares y unidades\nBusca entre más de 34,000 ciudades y guarda lugares en tu perfil de Apps Hub. La temperatura, la velocidad del viento y la presión se muestran en las unidades que hayas elegido en los ajustes de mvmOS o en tu perfil.\n\nEn tu escritorio\nUna vez instalada, Weather se puede añadir como widget de escritorio y usar como fondo de pantalla animado o salvapantallas, sin descargas adicionales. Su mosaico en Apps Hub muestra el tiempo actual en lugar del icono.",
+      "capabilities": [
+        "Explora siete días a la vez y sigue avanzando por la previsión disponible.",
+        "Busca una ciudad y guarda lugares en tu perfil de Apps Hub.",
+        "Sol, luna, nubes, lluvia, nieve, niebla, viento y truenos animados en la carretera.",
+        "Previsión de MET Norway, DWD, NWS y SMHI, con cambio automático a otra fuente si es necesario.",
+        "Temperatura, viento y presión en las unidades que elijas.",
+        "Widget de escritorio, fondo de pantalla animado y salvapantallas desde la app instalada.",
+        "Un icono con el tiempo en directo en el mosaico de Apps Hub.",
+        "Encuentra también pueblos y pequeñas localidades, además de las ciudades incluidas, con una búsqueda en línea que recuerda esos lugares.",
+        "Previsión detallada de cada día y de todos los días a la vez, con gráficos, horarios del Sol y la Luna y datos de visibilidad."
+      ]
+    },
+    "fr": {
+      "short_description": "Suivez une route au fil de prévisions météo animées, enregistrez des lieux dans votre profil Apps Hub et affichez la météo sur votre bureau sous forme de widget, de fond d’écran animé ou d’économiseur d’écran.",
+      "tagline": "La météo se dévoile au fil de la route",
+      "description": "Parcourez une route animée au fil des prévisions météo. Choisissez un jour ou une heure pour voir la lumière, les nuages, le vent et les précipitations changer autour de vous.\n\nSept jours se déploient le long de la route, avec la journée d’aujourd’hui au premier plan et les données de chaque jour affichées directement sur l’asphalte. Soleil, pluie, neige, brouillard, vent et orages prennent vie grâce aux animations. Un clic sur le Soleil ou la Lune permet de les garder en vue. Cliquez sur la journée ouverte pour consulter ses prévisions détaillées et ses graphiques heure par heure, ou maintenez un appui sur la route pour afficher tous les jours ensemble.\n\nLieux et unités\nRecherchez parmi plus de 34,000 villes et enregistrez des lieux dans votre profil Apps Hub. La température, la vitesse du vent et la pression s’affichent dans les unités choisies dans les paramètres de mvmOS ou dans votre profil.\n\nSur votre bureau\nUne fois installée, l’application Weather peut servir de widget de bureau, de fond d’écran animé ou d’économiseur d’écran, sans téléchargement supplémentaire. Sa vignette dans Apps Hub affiche la météo actuelle à la place de l’icône.",
+      "capabilities": [
+        "Explorez les prévisions par périodes de sept jours et poursuivez au fil des prévisions disponibles.",
+        "Recherchez une ville et enregistrez des lieux dans votre profil Apps Hub.",
+        "Soleil, lune, nuages, pluie, neige, brouillard, vent et orages s’animent le long de la route.",
+        "Prévisions de MET Norway, DWD, NWS et SMHI, avec recours automatique à une autre source si nécessaire.",
+        "Température, vent et pression dans les unités de votre choix.",
+        "Widget de bureau, fond d’écran animé et économiseur d’écran à partir de l’application installée.",
+        "Une icône météo actualisée en direct sur la vignette Apps Hub.",
+        "Trouvez aussi des villages et des petites localités, au-delà des villes incluses, grâce à une recherche en direct qui les garde en mémoire.",
+        "Des prévisions détaillées pour chaque jour ou pour tous les jours à la fois, avec des graphiques, les heures de lever et de coucher du Soleil et de la Lune, ainsi que la visibilité."
+      ]
+    },
+    "de": {
+      "short_description": "Folge einer Straße durch die animierte Wettervorhersage, speichere Orte in deinem Apps Hub-Profil und nutze die App auf deinem Desktop als Widget, Live-Hintergrund oder Bildschirmschoner.",
+      "tagline": "Entdecke das Wetter entlang der Straße",
+      "description": "Reise auf einer animierten Straße durch die Wettervorhersage. Wähle einen Tag oder eine Uhrzeit und erlebe, wie sich Licht, Wolken, Wind und Niederschlag um dich herum verändern.\n\nSieben Tage liegen entlang der Straße vor dir, wobei der heutige Tag dir am nächsten ist. Die Wetterdaten für jeden Tag stehen direkt auf dem Asphalt. Sonne, Regen, Schnee, Nebel, Wind und Gewitter sind animiert. Ein Klick auf die Sonne oder den Mond hält das jeweilige Himmelsobjekt im Blick. Klicke auf den aufgeklappten Tag, um seine detaillierte Vorhersage mit stündlichen Diagrammen zu sehen. Halte die Straße gedrückt, um alle Tage zusammen anzuzeigen.\n\nOrte und Einheiten\nDurchsuche mehr als 34,000 Städte und speichere Orte in deinem Apps Hub-Profil. Temperatur, Windgeschwindigkeit und Luftdruck werden in den Einheiten angezeigt, die du in den mvmOS-Einstellungen oder in deinem Profil gewählt hast.\n\nAuf deinem Desktop\nNach der Installation lässt sich Weather ohne zusätzlichen Download als Desktop-Widget, Live-Hintergrund und Bildschirmschoner nutzen. Die Kachel in Apps Hub zeigt anstelle des Symbols das aktuelle Wetter.",
+      "capabilities": [
+        "Erkunde jeweils sieben Tage und gehe dann weiter durch die verfügbare Vorhersage.",
+        "Suche nach einer Stadt und speichere Orte in deinem Apps Hub-Profil.",
+        "Animierte Sonne, Mond, Wolken, Regen, Schnee, Nebel, Wind und Gewitter entlang der Straße.",
+        "Vorhersagen von MET Norway, DWD, NWS und SMHI mit automatischem Wechsel zu einer alternativen Quelle bei Ausfällen.",
+        "Temperatur, Wind und Luftdruck in den von dir gewählten Einheiten.",
+        "Desktop-Widget, Live-Hintergrund und Bildschirmschoner direkt aus der installierten App.",
+        "Ein Wettersymbol auf der Apps Hub-Kachel, das das aktuelle Wetter zeigt.",
+        "Finde auch Dörfer und kleine Orte über die mitgelieferten Städte hinaus – mit einer Live-Suche, die sich diese Orte merkt.",
+        "Eine detaillierte Vorhersage für jeden einzelnen Tag und für alle Tage zusammen, mit Diagrammen, Auf- und Untergangszeiten von Sonne und Mond sowie Sichtweite."
+      ]
+    },
+    "pt-BR": {
+      "short_description": "Siga por uma estrada em meio à previsão do tempo animada, salve locais no seu perfil do Apps Hub e leve essa experiência para sua área de trabalho como widget, papel de parede animado ou proteção de tela.",
+      "tagline": "Veja o tempo ao longo da estrada",
+      "description": "Percorra uma estrada animada em meio à previsão do tempo. Escolha um dia ou horário para ver a luz, as nuvens, o vento e a precipitação mudarem ao seu redor.\n\nSete dias se distribuem ao longo da estrada, com o dia de hoje mais perto de você e os dados de cada dia exibidos no próprio asfalto. Sol, chuva, neve, neblina, vento e trovões ganham vida com animações, e um clique no Sol ou na Lua mantém o astro à vista. Clique no dia em exibição para ver a previsão detalhada com gráficos por hora e mantenha a estrada pressionada para ver todos os dias juntos.\n\nLocais e unidades\nPesquise entre mais de 34,000 cidades e salve locais no seu perfil do Apps Hub. A temperatura, a velocidade do vento e a pressão seguem as unidades que você escolheu nas configurações do mvmOS ou no seu perfil.\n\nNa sua área de trabalho\nDepois de instalado, o Weather pode ser adicionado como widget à área de trabalho ou usado como papel de parede animado e proteção de tela, sem precisar baixar mais nada. Seu bloco no Apps Hub mostra as condições atuais do tempo no lugar do ícone.",
+      "capabilities": [
+        "Explore sete dias de cada vez e avance pela previsão disponível.",
+        "Pesquise uma cidade e salve locais no seu perfil do Apps Hub.",
+        "Sol, lua, nuvens, chuva, neve, neblina, vento e trovões animados ao longo da estrada.",
+        "Previsão de MET Norway, DWD, NWS e SMHI, com troca automática de fonte se necessário.",
+        "Temperatura, vento e pressão nas unidades que você escolher.",
+        "Widget para a área de trabalho, papel de parede animado e proteção de tela a partir do aplicativo instalado.",
+        "Ícone com as condições do tempo em tempo real no bloco do Apps Hub.",
+        "Encontre também vilarejos e pequenas localidades, além das cidades já incluídas, com uma busca em tempo real que memoriza esses locais.",
+        "Previsão detalhada para cada dia e para todos os dias juntos, com gráficos, horários do Sol e da Lua e visibilidade."
+      ]
+    },
+    "ru": {
+      "short_description": "Отправляйтесь в путь по дороге с анимированным прогнозом погоды, сохраняйте места в профиле Apps Hub и добавляйте приложение на рабочий стол как виджет, живые обои или заставку.",
+      "tagline": "Узнайте, какая погода ждёт впереди",
+      "description": "Отправляйтесь в путь по анимированной дороге сквозь прогноз погоды. Выберите день или время и наблюдайте, как вокруг меняются освещение, облака, ветер и осадки.\n\nВдоль дороги расположены семь дней: сегодняшний — ближе всего к вам, а данные на каждый день отображаются прямо на асфальте. Солнце, дождь, снег, туман, ветер и гроза оживают в анимации, а щелчок по Солнцу или Луне позволяет удерживать их в поле зрения. Нажмите на раскрытый день, чтобы увидеть подробный прогноз с почасовыми графиками, или нажмите и удерживайте дорогу, чтобы увидеть все дни сразу.\n\nМеста и единицы измерения\nИщите среди более чем 34,000 городов и сохраняйте места в профиле Apps Hub. Температура, скорость ветра и давление отображаются в единицах, выбранных в настройках mvmOS или в вашем профиле.\n\nНа рабочем столе\nУстановленное приложение Weather можно добавить на рабочий стол как виджет, использовать в качестве живых обоев или заставки без дополнительных загрузок. На его плитке в Apps Hub вместо значка отображается текущая погода.",
+      "capabilities": [
+        "Просматривайте прогноз на семь дней сразу и переходите дальше в пределах доступного прогноза.",
+        "Ищите города и сохраняйте места в профиле Apps Hub.",
+        "Анимированные солнце, луна, облака, дождь, снег, туман, ветер и гроза вдоль дороги.",
+        "Прогноз от MET Norway, DWD, NWS и SMHI с автоматическим переключением на резервный источник.",
+        "Температура, ветер и давление в выбранных вами единицах измерения.",
+        "Виджет рабочего стола, живые обои и заставка — всё в установленном приложении.",
+        "Значок с текущей погодой на плитке Apps Hub.",
+        "Находите деревни и небольшие населённые пункты, а не только города из встроенного списка: поиск в реальном времени запоминает найденные места.",
+        "Подробный прогноз на каждый день и на все дни сразу: графики, время восхода и захода Солнца и Луны, а также видимость."
       ]
     }
   }

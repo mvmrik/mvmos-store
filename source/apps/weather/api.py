@@ -744,6 +744,47 @@ async def _met(key):
     return await asyncio.shield(_inflight[key])
 
 
+# Visibility is not given by MET Norway, so it is added from Open-Meteo for every provider that leaves it out.
+VISIBILITY_URL = "https://api.open-meteo.com/v1/forecast"
+_visibility = OrderedDict()
+
+
+async def _visibility_series(key):
+    cached = _visibility.get(key)
+    if cached and cached[0] > time.time():
+        return cached[1]
+    series = {}
+    try:
+        async with httpx.AsyncClient(timeout=6) as client:
+            response = await client.get(VISIBILITY_URL, params={
+                "latitude": key[0], "longitude": key[1], "hourly": "visibility",
+                "timezone": "UTC", "timeformat": "unixtime", "forecast_days": 10}, headers={"User-Agent": WEATHER_USER_AGENT})
+            response.raise_for_status()
+            hourly = response.json()["hourly"]
+            series = {int(at): float(value) for at, value in zip(hourly["time"], hourly["visibility"]) if value is not None}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        logger.warning("Weather visibility unavailable: %s", exc)
+    _visibility[key] = (time.time() + (3600 if series else 300), series)
+    _visibility.move_to_end(key)
+    while len(_visibility) > 256:
+        _visibility.popitem(last=False)
+    return series
+
+
+async def _add_visibility(result, key):
+    series = await _visibility_series(key)
+    if not series:
+        return result
+    points = []
+    for point in result["points"]:
+        if point.get("visibility") is None:
+            value = series.get(point["time"] // 3600 * 3600)
+            if value is not None:
+                point = {**point, "visibility": value}
+        points.append(point)
+    return {**result, "points": points}
+
+
 @router.get("/forecast/{city_id}")
 @desktop_router.get("/forecast/{city_id}")
 async def forecast(city_id: int, user_id: str = Depends(_profile)):
@@ -769,6 +810,7 @@ async def _forecast_for(city_id: int, user_id: str):
         if primary is None:
             raise HTTPException(502, "forecast_unavailable")
     result = _merge(primary, secondary) if secondary and second else primary
+    result = await _add_visibility(result, key)
     result = {**result, "providers": list(dict.fromkeys(point.get("provider") for point in result["points"] if point.get("provider")))}
     try:
         await asyncio.to_thread(_remember_place, user_id, city_id, result)

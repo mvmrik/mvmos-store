@@ -61,9 +61,12 @@
     return -Math.sin((point?.direction ?? 0) * Math.PI / 180) * (point?.wind ?? 0);
   }
 
+  // A wet symbol with no measured precipitation is not precipitation: nothing falls, so nothing is drawn.
+  const dry = point => typeof point?.precipitation === 'number' && point.precipitation < .05;
+
   function moisture(point) {
     const type = condition(point);
-    if (!['rain', 'sleet', 'thunder'].includes(type)) return 0;
+    if (!['rain', 'sleet', 'thunder'].includes(type) || dry(point)) return 0;
     return clamp(.4 + (point.precipitation ?? 0) / (point.hours || 1) * .22, .4, 1) * (type === 'sleet' ? .6 : 1);
   }
 
@@ -71,7 +74,7 @@
     let total = 0, any = false;
     for (const point of points) {
       const type = condition(point);
-      const share = type === 'snow' ? 1 : type === 'sleet' ? .5 : 0;
+      const share = dry(point) ? 0 : type === 'snow' ? 1 : type === 'sleet' ? .5 : 0;
       if (!share) continue;
       any = true;
       total += share * (point.precipitation ?? (point.hours || 1) * .5);
@@ -88,8 +91,8 @@
       gust: Math.max(0, (point?.gust ?? point?.wind ?? 0) - (point?.wind ?? 0)),
       cloud: Math.max((point?.clouds ?? 25) / 100, rain ? .7 : 0),
       rain,
-      snow: type === 'snow' ? 1 : type === 'sleet' ? .45 : 0,
-      cover: type === 'snow' ? .86 : type === 'sleet' ? .37 : 0,
+      snow: dry(point) ? 0 : type === 'snow' ? 1 : type === 'sleet' ? .45 : 0,
+      cover: dry(point) ? 0 : type === 'snow' ? .86 : type === 'sleet' ? .37 : 0,
       fog: type === 'fog' ? 1 : 0,
       dark: point?.night ? 1 : 0,
       thunder: type === 'thunder' ? 1 : 0
@@ -134,7 +137,7 @@
     // Every day gets its own sky: the clouds' shapes and places follow the chosen day, and cross-fade when it changes.
     let cloudSeed = 0, cloudBefore = null, cloudFade = 1;
     let signNames = null, signShade = null;
-    let activePoint, wipeStart = null, wipeSnow = false;
+    let activePoint, wipeStart = null, wipeSnow = false, openDay = 0;
     let season = seasons[2], grassHeight = 1;
 
     function image(name) {
@@ -1146,7 +1149,9 @@
           ctx.fillRect(left, Math.floor(y * pixelScale) / pixelScale, right - left, 1 / pixelScale);
         }
         const forecastWet = (weather[index]?.wet || 0) * (1 - (weather[index]?.snow || 0));
-        const wet = i === 0 ? Math.max(air.rain, forecastWet * .58) : forecastWet;
+        // The stretch you stand on shows only what falls at the chosen hour, the same as the scenery beside it;
+        // the days ahead show the worst of their forecast.
+        const wet = i === 0 ? (air.rain || 0) * (1 - (weather[index]?.snow || 0)) : forecastWet;
         if (wet < .02) continue;
         for (let j = 0; j < 19; j++) {
           const seed = index * 83 + j * 2;
@@ -1492,6 +1497,17 @@
     }
     resize();
     frame = requestAnimationFrame(tick);
+    // The road is wiped clean only while rain or snow is really falling at the opened hour, by itself or by a held click.
+    // The road shows the worst of its day, so a day whose road is white or wet is wiped even when the opened hour itself is dry.
+    function wipeReadings() {
+      if (!details || wipeStart !== null) return;
+      const today = weather[openDay];
+      wipeSnow = destination.snow > .02 || (today?.snow ?? 0) > .02;
+      if (!wipeSnow && destination.rain <= .02 && (today?.wet ?? 0) <= .02) return;
+      wipeStart = elapsed;
+      dirty = true;
+    }
+
     return {
       flagAt(clientX, clientY) {
         const box = canvas.getBoundingClientRect();
@@ -1517,15 +1533,9 @@
         holding = hold;
         dirty = true;
       },
-      clearReadings() {
-        if (!details || wipeStart !== null) return;
-        const day = weather[Math.round(target / segmentLength)];
-        wipeSnow = Math.max(destination.snow, day?.snow ?? 0) > .02;
-        if (!wipeSnow && Math.max(destination.rain, destination.fog, day?.wet ?? 0, day?.fog ?? 0) <= .02) return;
-        wipeStart = elapsed;
-        dirty = true;
-      },
+      clearReadings() { wipeReadings(); },
       set(nextDays, day, point, jump = false, details = false, latitude = 0) {
+        const hourChanged = activePoint !== undefined && activePoint?.time !== point?.time;
         if (days !== nextDays || activePoint !== point) {
           activePoint = point;
           wipeStart = null;
@@ -1535,17 +1545,25 @@
           weather = days.map(({sample, points}) => ({
             wind: crosswind(sample),
             speed: sample.wind ?? 0,
+            // The strongest gust of the whole day, so a windy day ahead shows on its flag even when the midday sample is calm.
+            gust: Math.max(0, Math.max(...points.map(point => point.gust ?? point.wind ?? 0)) - (sample.wind ?? 0)),
             temperature: sample.temperature,
             wet: Math.max(...points.map(moisture)),
+            now: moisture(points[0]),
             fog: points.filter(point => condition(point) === 'fog').length / points.length,
             snow: snowCover(points)
           }));
         }
         dirty = true;
+        const opening = details && (!inspected || Math.round(target / segmentLength) !== day);
         inspected = details;
         target = day * segmentLength;
+        openDay = day;
         if (jump) camera = target;
         destination = atmosphere(point);
+        // Going to a day with rain, snow or fog clears the road by itself.
+        // Moving to another hour of the opened day clears the road too, when rain or snow falls at that hour.
+        if ((opening || hourChanged) && !jump) wipeReadings();
         const seed = Math.floor((point?.time ?? 0) / 86400) % 997;
         if (seed !== cloudSeed) {
           cloudBefore = cloudSeed;

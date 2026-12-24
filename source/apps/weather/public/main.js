@@ -48,7 +48,8 @@
   }
   mvmOS.registerSurface('weather', {
     widget: {sizes: ['s', 'm', 'l'], defaultSize: 'm', aspect: 1.1, mount: (container, options) => surface('widget').mount(container, options)},
-    wallpaper: surface('wallpaper')
+    wallpaper: surface('wallpaper'),
+    screensaver: surface('screensaver')
   });
   mvmOS.registerApp({
     id: 'weather',

@@ -11,6 +11,7 @@ never sent back to the browser.
 import asyncio
 import base64
 import contextvars
+import grp
 import hashlib
 import json
 import logging
@@ -34,7 +35,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from backend.auth import get_current_session, require_admin
+from backend.auth import get_current_session, require_admin, user_can_sudo
 
 router = APIRouter(prefix="/api/mvmai", tags=["mvmai"])
 
@@ -126,7 +127,12 @@ def _read_connections():
 
 
 @router.get("/connections")
-def get_connections(session=Depends(require_admin)):
+def get_connections(session=Depends(get_current_session)):
+    # Reading needs no password, so opening the settings never asks for one;
+    # changing connections or accounts does (PUT and POST below). Only an
+    # administrator-capable user (root or sudo) may see who uses which account.
+    if session.get("effective_user") != "root" and not user_can_sudo(session["effective_user"]):
+        raise HTTPException(403, "forbidden")
     premium = sys.modules.get("backend.premium")
     module = premium.load_premium_backend("mvmai") if premium else None
     enabled = bool(module and hasattr(module, "resolve_connection") and module.is_available())
@@ -159,6 +165,47 @@ def put_connections(entries: list[dict], session=Depends(require_admin)):
     return {"ok": True}
 
 
+class NewLinuxUser(BaseModel):
+    name: str
+
+
+@router.post("/linux-users")
+def create_linux_user(body: NewLinuxUser, session=Depends(require_admin)):
+    """Make a plain Linux account for a personal connection: no password, no
+    sudo or other groups, a private home, only enough to run its own CLI."""
+    premium = sys.modules.get("backend.premium")
+    module = premium.load_premium_backend("mvmai") if premium else None
+    if not module or not hasattr(module, "validate_connections") or not module.is_available():
+        raise HTTPException(403, "premium_required")
+    name = body.name.strip()
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
+        raise HTTPException(400, "invalid_name")
+    try:
+        pwd.getpwnam(name)
+        raise HTTPException(409, "user_exists")
+    except KeyError:
+        pass
+    try:
+        grp.getgrnam(name)
+        raise HTTPException(409, "user_exists")
+    except KeyError:
+        pass
+    cmd = ["useradd", "--create-home", "--user-group", "--shell", "/bin/bash", "--", name]
+    if os.geteuid() != 0:
+        cmd = ["sudo", "-n"] + cmd
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HTTPException(500, "create_failed") from exc
+    if proc.returncode != 0:
+        raise HTTPException(500, "create_failed")
+    try:
+        os.chmod(pwd.getpwnam(name).pw_dir, 0o700)
+    except (KeyError, OSError):
+        pass
+    return {"ok": True, "name": name, "users": _linux_accounts()}
+
+
 def resolve_connection(user_id=None, *, public=False, cfg=None) -> dict:
     """Resolve the settings once for the authenticated Apps Hub profile."""
     cfg = _read_cfg() if cfg is None else cfg
@@ -166,8 +213,96 @@ def resolve_connection(user_id=None, *, public=False, cfg=None) -> dict:
         premium = sys.modules.get("backend.premium")
         module = premium.load_premium_backend("mvmai") if premium else None
         if module and hasattr(module, "resolve_connection") and module.is_available():
+            default = cfg
             cfg = module.resolve_connection(cfg, user_id, _read_connections())
+            if cfg.get("_personal_connection"):
+                cfg = _apply_own_account(cfg, default, user_id)
     return resolve_public_config(cfg) if public else cfg
+
+
+# ── A profile with its own Linux account ─────────────────────────────────────
+# Chats run on that account's CLI and cost no credits. Pictures are the profile's
+# choice: through its own Codex (free, no daily limit) or, when it chose nothing,
+# through the server's default generator with the default's rules and price.
+
+_LOGIN_CACHE: dict = {}
+_OWN_CHAT_ORDER = ("claude-cli", "codex-cli")
+
+
+def _login_cache_set(provider_id: str, eu: str, value) -> None:
+    _LOGIN_CACHE[(provider_id, eu)] = (time.time(), value)
+
+
+def _cli_login_state(provider: dict, cmd_bin: str, eu: str, home: str, personal: bool = False):
+    """Signed in (True/False) for a CLI that can say so, else whether its login
+    folder exists; None only for a CLI with neither."""
+    state = _cli_is_logged_in(provider, cmd_bin, eu, home, personal)
+    marker = _CLI_HOME_MARKER.get(provider["id"])
+    if state is None and marker:
+        state = os.path.isdir(os.path.join(home, marker))
+    return state
+
+
+def _own_login_state(provider_id: str, eu: str) -> bool:
+    hit = _LOGIN_CACHE.get((provider_id, eu))
+    if hit and time.time() - hit[0] < 60:
+        return bool(hit[1])
+    provider = next((p for p in CLI_PROVIDERS if p["id"] == provider_id), None)
+    home = _home_for(eu)
+    cmd_bin = _which(provider["cmd"], home) if provider else None
+    state = bool(cmd_bin and _cli_login_state(provider, cmd_bin, eu, home, True))
+    _login_cache_set(provider_id, eu, state)
+    return state
+
+
+def _profile_db():
+    conn = sqlite3.connect(_DB_PATH)
+    conn.execute("CREATE TABLE IF NOT EXISTS profile_ai (user_id TEXT PRIMARY KEY, images TEXT NOT NULL DEFAULT '')")
+    return conn
+
+
+_PICTURE_CLIS = ("codex-cli", "claude-cli", "gemini-cli")
+
+
+def profile_images_choice(user_id: str) -> str:
+    """The CLI the profile chose to make its pictures ("codex-cli", ...), or ""
+    for the server's default generator."""
+    try:
+        with _profile_db() as conn:
+            row = conn.execute("SELECT images FROM profile_ai WHERE user_id=?", (user_id,)).fetchone()
+    except sqlite3.Error:
+        return ""
+    value = row[0] if row else ""
+    return "codex-cli" if value == "own" else value if value in _PICTURE_CLIS else ""
+
+
+def set_profile_images_choice(user_id: str, choice: str) -> None:
+    with _profile_db() as conn:
+        conn.execute("INSERT OR REPLACE INTO profile_ai (user_id, images) VALUES (?, ?)",
+                     (user_id, choice if choice in _PICTURE_CLIS else ""))
+
+
+def _apply_own_account(cfg: dict, default: dict, user_id: str) -> dict:
+    eu = cfg["linux_user"]
+    out = dict(cfg)
+    for provider in CLI_PROVIDERS:
+        out["cli_user_" + provider["id"]] = eu
+    # The CLI that is signed in for the account; Claude first when both are.
+    out["provider"] = next((pid for pid in _OWN_CHAT_ORDER if _own_login_state(pid, eu)), _OWN_CHAT_ORDER[0])
+    out["model"] = ""
+    chosen = profile_images_choice(user_id)
+    if chosen:
+        out["_own_images"] = True
+        out["pub_images_enabled"] = True
+        out["pub_images_daily"] = 0
+        out["_image_cfg"] = {"image_backend": chosen, "cli_user_" + chosen: eu,
+                             "_personal_connection": cfg["_personal_connection"]}
+    else:
+        for key in ("pub_images_enabled", "pub_images_daily", "use_image_credits"):
+            if key in default:
+                out[key] = default[key]
+        out["_image_cfg"] = dict(default)
+    return out
 
 
 # ── AI Projects (admin-only; never exposed through the generic, un-gated
@@ -1563,6 +1698,11 @@ def _wrap_as_user(argv: list[str], eu: str) -> list[str]:
     so an arbitrary chat prompt in argv never passes through a shell."""
     if not eu or eu == "root":
         return argv
+    try:
+        if pwd.getpwuid(os.geteuid()).pw_name == eu:
+            return argv      # already that account, nothing to switch to
+    except KeyError:
+        pass
     if os.geteuid() == 0:
         return ["runuser", "-u", eu, "--"] + argv
     return ["sudo", "runuser", "-u", eu, "--"] + argv
@@ -1612,7 +1752,16 @@ def _cli_environment(eu, home, *, personal=False):
 
 def _which(cmd: str, home: str) -> str | None:
     try:
-        return shutil.which(cmd, path=_cli_search_path(home))
+        path = _cli_search_path(home)
+        if home != "/root":
+            # An account runs its own copy first and cannot start the private
+            # folder of another one (root's, or a different user's).
+            own = home.rstrip("/") + "/"
+            entries = path.split(os.pathsep)
+            path = os.pathsep.join(
+                [e for e in entries if e.startswith(own)] +
+                [e for e in entries if not e.startswith(own) and not e.startswith(("/root", "/home/"))])
+        return shutil.which(cmd, path=path)
     except Exception:
         return None
 
@@ -1636,7 +1785,7 @@ def _cli_user_candidates(explicit: str | None = None, configured: str | None = N
     return list(dict.fromkeys(name for name in names if name))
 
 
-def _cli_is_logged_in(provider: dict, cmd_bin: str, eu: str, home: str) -> bool | None:
+def _cli_is_logged_in(provider: dict, cmd_bin: str, eu: str, home: str, personal: bool = False) -> bool | None:
     """Check login state without reading or copying credential files."""
     auth_args = {
         "claude-cli": ["auth", "status"],
@@ -1647,7 +1796,7 @@ def _cli_is_logged_in(provider: dict, cmd_bin: str, eu: str, home: str) -> bool 
     try:
         proc = subprocess.run(
             _wrap_as_user([cmd_bin] + auth_args, eu), capture_output=True, text=True, timeout=10,
-            env={**os.environ, "HOME": home, "USER": eu, "LOGNAME": eu, "PATH": _cli_search_path(home)},
+            env=_cli_environment(eu, home, personal=personal), stdin=subprocess.DEVNULL,
         )
         return proc.returncode == 0
     except Exception:

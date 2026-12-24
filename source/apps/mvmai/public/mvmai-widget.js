@@ -375,6 +375,16 @@
       .mvmai-header{display:flex;align-items:center;gap:.6rem;padding:.75rem .9rem;flex-shrink:0;
         border-bottom:1px solid var(--pub-border,#45475a)}
       .mvmai-header-title{font-weight:700;font-size:1rem}
+      .mvmai-header{position:relative}
+      .mvmai-more-btn{display:none;margin-left:auto;background:none;border:0;cursor:pointer;font-size:1.1rem;line-height:1;padding:.2rem .5rem;border-radius:.4rem;color:inherit;opacity:.8}
+      .mvmai-more-btn:hover{opacity:1;background:var(--pub-surface2,#313244)}
+      .mvmai-header.mvmai-collapsed .mvmai-more-btn{display:inline-block}
+      .mvmai-more-menu{position:absolute;right:.5rem;top:calc(100% + 2px);z-index:30;display:flex;flex-direction:column;gap:.1rem;min-width:11rem;max-width:calc(100% - 1rem);padding:.3rem;
+        background:var(--pub-surface1,#1e1e2e);color:var(--pub-fg,#cdd6f4);border:1px solid var(--pub-border,#45475a);border-radius:.5rem;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+      .mvmai-more-menu[hidden]{display:none}
+      .mvmai-more-menu>button{display:flex;align-items:center;gap:.6rem;width:100%;margin:0!important;max-width:none;text-align:left;opacity:1;padding:.5rem .6rem;font-size:.9rem;white-space:nowrap}
+      .mvmai-more-label{display:none;font-size:.82rem}
+      .mvmai-more-menu .mvmai-more-label{display:inline;overflow:hidden;text-overflow:ellipsis}
       .mvmai-header-title{display:none}
       .mvmai-browser-btn,.mvmai-browser-dialog button{font:inherit;color:var(--pub-fg,#cdd6f4);
         background:var(--pub-surface1,#1e1e2e);border:1px solid var(--pub-border,#45475a);border-radius:.4rem;padding:.3rem .6rem;cursor:pointer}
@@ -514,6 +524,24 @@
       .mvmai-usage-reset{font-weight:600;margin-left:auto;flex-shrink:0}
       .mvmai-usage-next{display:none}
       .mvmai-composer-model[hidden]{display:none}
+      .mvmai-foot{display:inline-flex;align-items:center;justify-content:flex-end;gap:.7rem;max-width:100%;min-width:0;vertical-align:middle}
+      .mvmai-foot[hidden]{display:none}
+      .mvmai-foot .mvmai-composer-label{flex:0 1 auto;min-width:0}
+      .mvmai-foot .mvmai-usage-row{flex:none}
+      .mvmai-foot.mvmai-foot-bar{display:flex;width:100%;justify-content:space-between;gap:.6rem;padding:0 .75rem .5rem;font-size:.72rem;color:var(--pub-fg2,#a6adc8)}
+      .mvmai-foot-bar .mvmai-composer-label{flex:1 1 auto;min-width:0;max-width:none;color:var(--pub-fg,#cdd6f4)}
+      .mvmai-foot-bar .mvmai-usage-row{flex:none}
+      .mvmai-foot.mvmai-foot-bar[hidden]{display:none}
+      .mvmai-composer-model:not(.mvmai-foot){flex-wrap:nowrap;gap:.6rem;padding-bottom:.35rem}
+      .mvmai-composer-model:not(.mvmai-foot) .mvmai-composer-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .mvmai-composer-model:not(.mvmai-foot) .mvmai-foot{flex:0 0 auto}
+      .mvmai-composer-model:not(.mvmai-foot) .mvmai-usage-mini-track{width:2.4rem}
+      .mvmai-foot .mvmai-composer-label{font:inherit;color:var(--text,inherit);max-width:16rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .mvmai-foot .mvmai-composer-label.mvmai-model-change{border:0;background:none;padding:0;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
+      .mvmai-foot .mvmai-composer-label.mvmai-model-change:hover{color:var(--accent,#89b4fa)}
+      .mvmai-usage-mini{display:inline-flex;align-items:center;gap:.3rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .mvmai-usage-mini-track{position:relative;width:3rem;height:.32rem;border-radius:.2rem;overflow:hidden;background:color-mix(in srgb,var(--text,#cdd6f4) 18%,transparent)}
+      .mvmai-usage-mini-fill{position:absolute;inset:0;background:linear-gradient(to right,#53c878 0%,#8bce55 35%,#e8ce49 55%,#ee9852 75%,#e55b63 100%)}
       .mvmai-composer-label.mvmai-model-change{border:0;background:none;color:inherit;padding:0;
         font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
       .mvmai-composer-label.mvmai-model-change:hover{color:var(--pub-accent,#89b4fa)}
@@ -597,6 +625,32 @@
       .mvmai-gal-btn+.mvmai-price{margin-left:.6rem}
       .mvmai-mcp-btn{background:none;border:0;cursor:pointer;font-size:1rem;line-height:1;padding:.2rem .4rem;border-radius:.4rem;color:inherit;opacity:.8}
       .mvmai-mcp-btn:hover{opacity:1;background:var(--pub-surface2,#313244)}
+      .mvmai-login-btn{position:relative;background:none;border:0;cursor:pointer;font-size:1rem;line-height:1;padding:.2rem .4rem;border-radius:.4rem;color:inherit;opacity:.8}
+      .mvmai-login-btn:hover{opacity:1;background:var(--pub-surface2,#313244)}
+      .mvmai-login-btn[data-state]::after{content:"";position:absolute;right:.1rem;top:.1rem;width:.5rem;height:.5rem;border-radius:50%;border:1px solid var(--pub-surface1,#181825)}
+      .mvmai-login-btn[data-state="in"]::after{background:var(--pub-green,#a6e3a1)}
+      .mvmai-login-btn[data-state="out"]::after{background:var(--pub-red,#f38ba8)}
+      .mvmai-login-row{display:flex;flex-direction:column;gap:.5rem;padding:.7rem;border-radius:.6rem;background:var(--pub-surface2,#313244)}
+      .mvmai-login-name{font-weight:700;font-size:.9rem}
+      .mvmai-login-state{font-size:.8rem;display:flex;align-items:center;gap:.4rem}
+      .mvmai-login-state::before{content:"";width:.55rem;height:.55rem;border-radius:50%;background:var(--pub-dim,#6c7086)}
+      .mvmai-login-state.in::before{background:var(--pub-green,#a6e3a1)}
+      .mvmai-login-state.out::before{background:var(--pub-red,#f38ba8)}
+      .mvmai-login-select{width:100%;box-sizing:border-box;background:var(--pub-surface1,#181825);color:var(--pub-fg,#cdd6f4);
+        border:1px solid var(--pub-border,#45475a);border-radius:.5rem;padding:.45rem .6rem;font:inherit;font-size:.84rem}
+      .mvmai-login-step{font-size:.8rem}
+      .mvmai-login-link{display:block;overflow-wrap:anywhere;font-size:.78rem;color:var(--pub-accent,#89b4fa)}
+      .mvmai-login-codebox{display:flex;align-items:stretch;gap:.4rem}
+      .mvmai-login-code{flex:1;font:700 1.4rem ui-monospace,monospace;letter-spacing:.12em;text-align:center;padding:.5rem;border-radius:.5rem;background:var(--pub-surface1,#181825);user-select:all;-webkit-user-select:all;cursor:text}
+      .mvmai-login-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+      .mvmai-login-btn-x{border:0;border-radius:.5rem;padding:.45rem 1rem;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;
+        background:var(--pub-surface1,#181825);color:var(--pub-fg,#cdd6f4);border:1px solid var(--pub-border,#45475a)}
+      .mvmai-login-btn-x:hover:not(:disabled){filter:brightness(1.15)}
+      .mvmai-login-btn-x:disabled{opacity:.5;cursor:default}
+      .mvmai-login-btn-x.primary{background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e));border-color:transparent}
+      .mvmai-login-btn-x.danger{color:var(--pub-red,#f38ba8)}
+      .mvmai-login-dialog .mvmai-pub-dialog-actions{justify-content:flex-end}
+      .mvmai-login-dialog .mvmai-pub-dialog{width:min(92vw,420px);max-width:none;overflow-y:auto}
       .mvmai-mcp-btn+.mvmai-price{margin-left:.6rem}
       .mvmai-mcp-btn.pinned{opacity:1;background:var(--pub-accent,#89b4fa);color:var(--pub-on-accent,var(--pub-surface1,#1e1e2e));font-weight:700;font-size:1rem}
       .mvmai-mcp-btn.pinned::after{content:attr(data-n);margin-left:.25rem;font-size:.85rem}
@@ -953,12 +1007,15 @@
         .mvmai-usage-list.switchable .mvmai-usage-next{display:inline;position:relative;z-index:1;
           color:#111;font-size:1rem;line-height:1;flex-shrink:0}
         .mvmai-widget:not(.mvmai-desktop) .mvmai-inputbar{flex-wrap:wrap;gap:.5rem;padding:.65rem .75rem}
-        .mvmai-widget:not(.mvmai-desktop) .mvmai-input{order:-1;flex:0 0 100%;min-width:0;min-height:5rem;
+        .mvmai-widget:not(.mvmai-desktop) .mvmai-input{order:-1;flex:0 0 100%;min-width:0;min-height:3.6rem;
           max-height:35dvh;font-size:1rem}
         .mvmai-widget:not(.mvmai-desktop) .mvmai-app-btn,
         .mvmai-widget:not(.mvmai-desktop) .mvmai-attach,
         .mvmai-widget:not(.mvmai-desktop) .mvmai-stop,
-        .mvmai-widget:not(.mvmai-desktop) .mvmai-send{min-height:2.75rem}
+        .mvmai-widget:not(.mvmai-desktop) .mvmai-send{min-height:2.2rem;height:2.2rem}
+        .mvmai-widget:not(.mvmai-desktop) .mvmai-attach{width:2.2rem}
+        .mvmai-widget:not(.mvmai-desktop) .mvmai-send,
+        .mvmai-widget:not(.mvmai-desktop) .mvmai-stop{padding:0 .8rem;font-size:.82rem}
         .mvmai-widget:not(.mvmai-desktop) .mvmai-send{margin-left:auto}
       }
     `;
@@ -1151,6 +1208,7 @@
             <span class="mvmai-project-badge" hidden></span>
             <button class="mvmai-gal-btn" type="button" title="${esc(t('mvmai_gal_title'))}">🖼</button>
             <button class="mvmai-mcp-btn" type="button" title="${esc(t('mvmai_mcp_title'))}">🔌</button>
+            ${me.cli_login ? '<button class="mvmai-login-btn" type="button" title="' + esc(t('mvmai_login_btn')) + '">🔑</button>' : ''}
             ${hasBrowserControls ? '<button class="mvmai-browser-btn" type="button">' + esc(t('mvmai_browser_title')) + '</button>' : ''}
             ${terminalButtonShown() ? '<button class="mvmai-term-btn" type="button" title="' + esc(t('mvmai_pub_term_title')) + '">🖥</button>' : ''}
             ${priceHint}
@@ -1176,6 +1234,35 @@
       var listEl = root.querySelector('.mvmai-list');
       var inputEl = root.querySelector('.mvmai-input');
       var composerModelEl = root.querySelector('.mvmai-composer-model');
+      // Where the model and the usage live: in the footer (window footer on the
+      // desktop, Apps Hub footer on the public page); on a phone between the
+      // attach and send buttons, as the model with both limits under it; and
+      // only when neither exists, in the row above the input.
+      var footHost = null;
+      var footRow = composerModelEl;
+      if (footRow) {
+        footHost = document.createElement('span');
+        footHost.className = 'mvmai-foot';
+        footHost.hidden = true;
+        var phoneQuery = window.matchMedia('(max-width:640px)');
+        var placeHost = function () {
+          var footCustom = isDesktop
+            ? (root.closest('.window') && root.closest('.window').querySelector('.window-footer-custom'))
+            : document.querySelector('.mvm-ftr');
+          var sendBtn = root.querySelector('.mvmai-send');
+          var mode = phoneQuery.matches && sendBtn ? 'bar' : (footCustom ? 'foot' : 'row');
+          footHost.classList.toggle('mvmai-foot-bar', mode === 'bar');
+          footRow.hidden = mode !== 'row';
+          if (mode === 'bar') { var inputBar = root.querySelector('.mvmai-inputbar'); inputBar.after(footHost); }
+          else if (mode === 'foot') {
+            if (isDesktop) footCustom.appendChild(footHost);
+            else { footHost.style.cssText = 'order:-1;flex:1 1 auto;justify-content:flex-start;margin-right:auto'; footCustom.prepend(footHost); }
+          } else footRow.appendChild(footHost);
+        };
+        placeHost();
+        if (phoneQuery.addEventListener) phoneQuery.addEventListener('change', function () { placeHost(); refreshComposer(); });
+        composerModelEl = footHost;
+      }
       var sendEl = root.querySelector('.mvmai-send');
       var stopEl = root.querySelector('.mvmai-stop');
       var queueEl = root.querySelector('.mvmai-queue');
@@ -1219,6 +1306,57 @@
       var usageStore = loadUsageStore();
       var usageDisplayKey = null;
       var histBtn = root.querySelector('.mvmai-hist-btn');
+      // When the header buttons do not fit (phones, narrow windows) they move
+      // into a menu behind one button. The same elements are moved, so every
+      // handler and state mark keeps working.
+      (function () {
+        var header = root.querySelector('.mvmai-header');
+        var first = header && header.querySelector('.mvmai-gal-btn');
+        if (!header || !first || !window.ResizeObserver) return;
+        var items = ['.mvmai-gal-btn', '.mvmai-mcp-btn', '.mvmai-login-btn', '.mvmai-browser-btn', '.mvmai-term-btn']
+          .map(function (sel) { return header.querySelector(sel); }).filter(Boolean);
+        var moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'mvmai-more-btn';
+        moreBtn.textContent = '⋯';
+        moreBtn.title = t('mvmai_more');
+        moreBtn.setAttribute('aria-haspopup', 'true');
+        var menu = document.createElement('div');
+        menu.className = 'mvmai-more-menu';
+        menu.hidden = true;
+        first.before(moreBtn);
+        header.appendChild(menu);
+        items.forEach(function (btn) {
+          if (btn.title && !btn.querySelector('.mvmai-more-label')) {
+            var label = document.createElement('span');
+            label.className = 'mvmai-more-label';
+            label.textContent = btn.title;
+            btn.appendChild(label);
+          }
+        });
+        var collapsed = false;
+        function place(toMenu) {
+          items.forEach(function (btn) { if (toMenu) menu.appendChild(btn); else moreBtn.before(btn); });
+          collapsed = toMenu;
+          header.classList.toggle('mvmai-collapsed', toMenu);
+          if (!toMenu) menu.hidden = true;
+        }
+        var busy = false;
+        function fit() {
+          if (busy || !root.isConnected) return;
+          busy = true;
+          place(false);
+          if (header.scrollWidth > header.clientWidth + 1) place(true);
+          busy = false;
+        }
+        new ResizeObserver(fit).observe(header);
+        moreBtn.onclick = function (event) { event.stopPropagation(); menu.hidden = !menu.hidden; };
+        menu.addEventListener('click', function (event) { if (event.target.closest('button')) setTimeout(function () { menu.hidden = true; }, 0); });
+        document.addEventListener('click', function (event) {
+          if (!menu.hidden && !menu.contains(event.target) && event.target !== moreBtn) menu.hidden = true;
+        });
+        fit();
+      })();
       var newChatBtn = root.querySelector('.mvmai-new-chat');
       var appBtn = root.querySelector('.mvmai-app-btn');
       var appPop = root.querySelector('.mvmai-app-pop');
@@ -1293,6 +1431,26 @@
       function usageBar(window, label) {
         if (!window || !Number.isFinite(Number(window.used_percent))) return null;
         var percent = Math.round(Number(window.used_percent));
+        {
+          var mini = document.createElement('span');
+          mini.className = 'mvmai-usage-mini';
+          var track = document.createElement('span');
+          track.className = 'mvmai-usage-mini-track';
+          var miniFill = document.createElement('span');
+          miniFill.className = 'mvmai-usage-mini-fill';
+          miniFill.style.clipPath = 'inset(0 ' + (100 - Math.max(0, Math.min(100, percent))) + '% 0 0)';
+          track.appendChild(miniFill);
+          mini.append(document.createTextNode(label + ' ' + percent + '%'), track);
+          var tip = label + ' ' + percent + '%';
+          if (window.resets_at) tip += ' · 🕒 ' + resetCountdown(window.resets_at);
+          mini.title = tip;
+          mini.setAttribute('role', 'progressbar');
+          mini.setAttribute('aria-label', tip);
+          mini.setAttribute('aria-valuemin', '0');
+          mini.setAttribute('aria-valuemax', '100');
+          mini.setAttribute('aria-valuenow', String(Math.max(0, Math.min(100, percent))));
+          return mini;
+        }
         var bar = document.createElement('span');
         bar.className = 'mvmai-usage-bar';
         var fill = document.createElement('span');
@@ -1345,38 +1503,22 @@
           if (displayKey !== usageDisplayKey) { usageDisplayKey = displayKey; usageVisibleIndex = 0; }
           usageVisibleIndex %= bars.length;
           var list = document.createElement('span');
-          list.className = 'mvmai-usage-list';
-          if (bars.length > 1) {
-            list.classList.add('switchable');
+          list.className = 'mvmai-foot mvmai-usage-row';
+          if (footHost && footHost.classList.contains('mvmai-foot-bar') && bars.length > 1) {
+            // Phone: one limit next to the model, a tap shows the other one.
+            var showOnly = function () { bars.forEach(function (bar, i) { bar.style.display = i === usageVisibleIndex ? '' : 'none'; }); };
+            var tapNext = function () { usageVisibleIndex = (usageVisibleIndex + 1) % bars.length; showOnly(); };
+            list.style.cursor = 'pointer';
             list.title = t('mvmai_pub_usage_switch');
-            bars.forEach(function (bar) {
-              var next = document.createElement('span');
-              next.className = 'mvmai-usage-next';
-              next.setAttribute('aria-hidden', 'true');
-              next.textContent = '›';
-              bar.appendChild(next);
-            });
-            function showNext() {
-              if (!window.matchMedia('(max-width:640px)').matches) return;
-              usageVisibleIndex = (usageVisibleIndex + 1) % bars.length;
-              bars.forEach(function (bar, i) { bar.classList.toggle('current', i === usageVisibleIndex); });
-              list.setAttribute('aria-label', t('mvmai_pub_usage_switch') + ': ' + bars[usageVisibleIndex].getAttribute('aria-label'));
-            }
-            list.onclick = showNext;
-            list.onkeydown = function (event) {
-              if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); showNext(); }
-            };
-            if (window.matchMedia('(max-width:640px)').matches) {
-              list.setAttribute('role', 'button');
-              list.tabIndex = 0;
-              list.setAttribute('aria-label', t('mvmai_pub_usage_switch') + ': ' + bars[usageVisibleIndex].getAttribute('aria-label'));
-            }
+            list.setAttribute('role', 'button');
+            list.tabIndex = 0;
+            list.onclick = tapNext;
+            list.onkeydown = function (event) { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); tapNext(); } };
+            showOnly();
           }
-          bars.forEach(function (bar, i) {
-            bar.classList.toggle('current', i === usageVisibleIndex);
-            list.appendChild(bar);
-          });
+          bars.forEach(function (bar) { list.appendChild(bar); });
           composerModelEl.appendChild(list);
+          return;
         } else {
           var unavailable = document.createElement('span');
           unavailable.textContent = t('mvmai_pub_usage_unavailable');
@@ -2525,6 +2667,260 @@
       // ── Connectors ───────────────────────────────────────────────────────
       // The profile's own MCP servers. They belong to the profile, not to a
       // chat: once added, their tools are there in every chat.
+      // Signing in to the CLI model that runs this profile's chats, without a
+      // terminal: the address and code come from the CLI itself (see cli_login.py).
+      var loginBtn = root.querySelector('.mvmai-login-btn');
+      var loginDialog = null;
+      function loginPaintDot(targets) {
+        if (!loginBtn) return;
+        var out = targets.some(function (x) { return x.logged_in === false; });
+        var known = targets.some(function (x) { return x.logged_in === true; });
+        if (out) loginBtn.dataset.state = 'out';
+        else if (known) loginBtn.dataset.state = 'in';
+        else delete loginBtn.dataset.state;
+      }
+      function loginRefreshDot() {
+        if (!loginBtn) return Promise.resolve();
+        return api('/cli-login').then(function (data) {
+          if (data.__status === 200) loginPaintDot(data.targets || []);
+        }).catch(function () {});
+      }
+      function openLoginDialog() {
+        if (loginDialog) return;
+        var backdrop = document.createElement('div');
+        backdrop.className = 'mvmai-pub-dialog-backdrop mvmai-login-dialog';
+        backdrop.innerHTML = '<div class="mvmai-pub-dialog" role="dialog" aria-modal="true" aria-label="' + esc(t('mvmai_login_title')) + '">' +
+          '<div class="mvmai-pub-dialog-title">' + esc(t('mvmai_login_title')) + '</div>' +
+          '<div class="mvmai-login-body"></div>' +
+          '<div class="mvmai-pub-dialog-err mvmai-login-err" hidden></div>' +
+          '<div class="mvmai-pub-dialog-actions"><button type="button" class="mvmai-login-close mvmai-login-btn-x">'+esc(t('mvmai_login_close'))+'</button></div></div>';
+        root.appendChild(backdrop);
+        loginDialog = backdrop;
+        var body = backdrop.querySelector('.mvmai-login-body');
+        var errEl = backdrop.querySelector('.mvmai-login-err');
+        var timer = null, busy = false, typing = false, lastKey = '', lastTargets = [];
+        var loginImages = null;
+        function close() {
+          clearTimeout(timer); timer = null;
+          backdrop.remove(); loginDialog = null;
+          loginRefreshDot();
+        }
+        backdrop.querySelector('.mvmai-login-close').onclick = close;
+        backdrop.addEventListener('mousedown', function (e) { if (e.target === backdrop) close(); });
+        // Works on a secure page and falls back to a hidden field on a plain one.
+        function copyText(text) {
+          return new Promise(function (resolve, reject) {
+            var fallback = function () {
+              var area = document.createElement('textarea');
+              area.value = text; area.setAttribute('readonly', '');
+              area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+              backdrop.appendChild(area); area.select();
+              var ok = false;
+              try { ok = document.execCommand('copy'); } catch (_) {}
+              area.remove();
+              ok ? resolve() : reject();
+            };
+            if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(resolve, fallback);
+            else fallback();
+          });
+        }
+        function showError(key) { errEl.textContent = key ? t(key) : ''; errEl.hidden = !key; }
+        function post(path, provider, code) {
+          busy = true;
+          return api('/cli-login/' + path, {method: 'POST', body: JSON.stringify({provider: provider, code: code || ''})})
+            .then(function (data) { busy = false; return data; }, function (e) { busy = false; throw e; });
+        }
+        function render(targets) {
+          lastTargets = targets;
+          // A half-typed code must survive the periodic refresh.
+          var key = JSON.stringify([loginImages]) + JSON.stringify(targets.map(function (x) {
+            return [x.provider, x.logged_in, x.installed, x.install, x.pending && [x.pending.running, x.pending.ok, x.pending.url, x.pending.code, x.pending.needs_code, x.pending.submitted]];
+          }));
+          if (key === lastKey || typing) return;
+          lastKey = key;
+          body.textContent = '';
+          targets.forEach(function (x) {
+            var row = document.createElement('div');
+            row.className = 'mvmai-login-row';
+            var name = document.createElement('div');
+            name.className = 'mvmai-login-name';
+            name.textContent = x.name + (x.user ? ' · ' + t('mvmai_login_account', {user: x.user}) : '');
+            row.appendChild(name);
+            var pend = x.pending && x.pending.running ? x.pending : null;
+            var state = document.createElement('div');
+            state.className = 'mvmai-login-state ' + (!x.installed ? 'out' : x.logged_in === true ? 'in' : x.logged_in === false ? 'out' : '');
+            state.textContent = t(!x.installed ? 'mvmai_login_not_installed' : x.logged_in === true ? 'mvmai_login_signed_in' : x.logged_in === false ? 'mvmai_login_signed_out' : 'mvmai_login_unknown');
+            row.appendChild(state);
+            var actions = document.createElement('div');
+            actions.className = 'mvmai-login-actions';
+            function button(label, handler, kind) {
+              var b = document.createElement('button');
+              b.type = 'button'; b.className = 'mvmai-login-btn-x' + (kind ? ' ' + kind : ''); b.textContent = label; b.onclick = handler;
+              actions.appendChild(b); return b;
+            }
+            if (!x.installed) {
+              if (x.install && x.install.running) {
+                var installing = document.createElement('div');
+                installing.className = 'mvmai-pub-dialog-hint';
+                installing.textContent = t('mvmai_login_installing');
+                row.appendChild(installing);
+              } else {
+                if (x.install && x.install.ok === false) {
+                  var installFailed = document.createElement('div');
+                  installFailed.className = 'mvmai-pub-dialog-err';
+                  installFailed.textContent = t('mvmai_login_install_failed');
+                  row.appendChild(installFailed);
+                }
+                button(t('mvmai_login_install'), function () {
+                  showError('');
+                  post('install', x.provider).then(function (data) {
+                    if (data.__status !== 200) showError('mvmai_login_install_failed');
+                    lastKey = ''; setTimeout(function () { poll(true); }, 800);
+                  }).catch(function () { showError('mvmai_login_install_failed'); });
+                }, 'primary');
+              }
+            } else if (pend) {
+              var step1 = document.createElement('div');
+              step1.className = 'mvmai-login-step';
+              step1.textContent = t(pend.url ? 'mvmai_login_open' : 'mvmai_login_starting');
+              row.appendChild(step1);
+              if (pend.url) {
+                var link = document.createElement('a');
+                link.className = 'mvmai-login-link'; link.href = pend.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+                link.textContent = pend.url;
+                if (pend.code) link.onclick = function () { copyText(pend.code).catch(function () {}); };
+                row.appendChild(link);
+                var step2 = document.createElement('div');
+                step2.className = 'mvmai-login-step';
+                if (pend.code) {
+                  step2.textContent = t('mvmai_login_enter_code');
+                  row.appendChild(step2);
+                  var box = document.createElement('div');
+                  box.className = 'mvmai-login-codebox';
+                  var code = document.createElement('div');
+                  code.className = 'mvmai-login-code'; code.textContent = pend.code;
+                  var copy = document.createElement('button');
+                  copy.type = 'button'; copy.className = 'mvmai-login-btn-x'; copy.textContent = t('mvmai_login_copy');
+                  copy.onclick = function () {
+                    copyText(pend.code).then(function () {
+                      copy.textContent = t('mvmai_login_copied');
+                      setTimeout(function () { copy.textContent = t('mvmai_login_copy'); }, 1500);
+                    }).catch(function () {});
+                  };
+                  box.appendChild(code); box.appendChild(copy);
+                  row.appendChild(box);
+                } else if (pend.needs_code) {
+                  step2.textContent = t('mvmai_login_paste_code');
+                  row.appendChild(step2);
+                  var input = document.createElement('input');
+                  input.type = 'text'; input.autocomplete = 'off'; input.spellcheck = false;
+                  input.disabled = !!pend.submitted;
+                  input.oninput = function () { typing = !!input.value; };
+                  row.appendChild(input);
+                  var send = button(t('mvmai_login_send'), function () {
+                    var value = input.value.trim();
+                    if (!value || busy) return;
+                    showError('');
+                    post('code', x.provider, value).then(function (data) {
+                      typing = false; lastKey = '';
+                      if (data.__status !== 200) showError('mvmai_login_bad_code');
+                      poll(true);
+                    }).catch(function () { showError('mvmai_login_error'); });
+                  }, 'primary');
+                  send.disabled = !!pend.submitted;
+                  input.onkeydown = function (e) { if (e.key === 'Enter') send.click(); };
+                }
+              }
+              var waiting = document.createElement('div');
+              waiting.className = 'mvmai-pub-dialog-hint';
+              waiting.textContent = t('mvmai_login_waiting') + (pend.expires_in ? ' · ' + t('mvmai_login_expires', {min: Math.max(1, Math.ceil(pend.expires_in / 60))}) : '');
+              row.appendChild(waiting);
+              button(t('mvmai_login_cancel'), function () {
+                typing = false; lastKey = '';
+                post('cancel', x.provider).then(function () { poll(true); });
+              });
+            } else if (x.can_login === false) {
+              var manual = document.createElement('div');
+              manual.className = 'mvmai-pub-dialog-hint';
+              manual.textContent = t('mvmai_login_manual');
+              row.appendChild(manual);
+            } else {
+              if (x.pending && x.pending.running === false && x.pending.ok === false && x.logged_in !== true) {
+                var failed = document.createElement('div');
+                failed.className = 'mvmai-pub-dialog-err';
+                failed.textContent = t('mvmai_login_failed');
+                row.appendChild(failed);
+              }
+              var mainBtn = button(t(x.logged_in === true ? 'mvmai_login_logout' : 'mvmai_login_start'), function () {
+                showError('');
+                if (x.logged_in === true) {
+                  if (!window.confirm(t('mvmai_login_logout_confirm', {name: x.name}))) return;
+                  post('logout', x.provider).then(function () { lastKey = ''; poll(true); });
+                } else {
+                  post('start', x.provider).then(function (data) {
+                    if (data.__status !== 200) showError('mvmai_login_error');
+                    lastKey = ''; setTimeout(function () { poll(true); }, 1500);
+                  }).catch(function () { showError('mvmai_login_error'); });
+                }
+              }, x.logged_in === true ? 'danger' : 'primary');
+            }
+            row.appendChild(actions);
+            body.appendChild(row);
+          });
+          if (loginImages) {
+            var imgRow = document.createElement('div');
+            imgRow.className = 'mvmai-login-row';
+            var imgLabel = document.createElement('div');
+            imgLabel.className = 'mvmai-login-name';
+            imgLabel.textContent = t('mvmai_login_images_label');
+            var imgSelect = document.createElement('select');
+            imgSelect.className = 'mvmai-login-select';
+            [{id: 'default', name: t('mvmai_login_images_default')}].concat(loginImages.options || []).forEach(function (o) {
+              var opt = document.createElement('option');
+              opt.value = o.id;
+              opt.textContent = o.name + (o.id !== 'default' && !o.ready ? ' (' + t('mvmai_login_images_not_signed') + ')' : '');
+              imgSelect.appendChild(opt);
+            });
+            imgSelect.value = loginImages.choice;
+            imgSelect.onchange = function () {
+              showError('');
+              var chosen = imgSelect.value;
+              api('/cli-login/images', {method: 'POST', body: JSON.stringify({choice: chosen})}).then(function (data) {
+                if (data.__status !== 200) showError('mvmai_login_error');
+                lastKey = ''; poll(true);
+              }).catch(function () { showError('mvmai_login_error'); });
+            };
+            var imgHint = document.createElement('div');
+            imgHint.className = 'mvmai-pub-dialog-hint';
+            var picked = (loginImages.options || []).filter(function (o) { return o.id === loginImages.choice; })[0];
+            imgHint.textContent = t(loginImages.choice === 'default' || !picked
+              ? 'mvmai_login_images_default_hint'
+              : !picked.ready ? 'mvmai_login_images_own_needs'
+              : picked.id === 'codex-cli' ? 'mvmai_login_images_own_hint' : 'mvmai_login_images_svg_hint');
+            imgRow.append(imgLabel, imgSelect, imgHint);
+            body.appendChild(imgRow);
+          }
+        }
+        function poll(now) {
+          clearTimeout(timer);
+          if (!backdrop.isConnected) return;
+          var go = function () {
+            api('/cli-login').then(function (data) {
+              if (!backdrop.isConnected) return;
+              if (data.__status === 200) { loginPaintDot(data.targets || []); loginImages = data.images || null; render(data.targets || []); }
+              var running = (data.targets || []).some(function (x) { return (x.pending && x.pending.running) || (x.install && x.install.running); });
+              timer = setTimeout(function () { poll(); }, running ? 3000 : 15000);
+            }).catch(function () { timer = setTimeout(function () { poll(); }, 15000); });
+          };
+          if (now) go(); else timer = setTimeout(go, 0);
+        }
+        body.textContent = t('mvmai_login_unknown');
+        poll(true);
+      }
+      if (loginBtn) {
+        loginBtn.onclick = openLoginDialog;
+        loginRefreshDot();
+      }
       var mcpBtn = root.querySelector('.mvmai-mcp-btn');
       // What is pinned to the chat on screen: its own connectors once it is
       // saved, the ones chosen so far while it is still a new chat.
@@ -6733,6 +7129,7 @@
     }
 
     return { destroy: function () {
+      if (footHost) footHost.remove();
       clearInterval(projectPoll); clearInterval(providerPoll); clearInterval(usagePoll); clearInterval(browserPoll); clearTimeout(titleRefreshTimer);
       if (sessionMenuCleanup) sessionMenuCleanup();
       if (mobileSidebarCleanup) mobileSidebarCleanup();

@@ -30,10 +30,18 @@ def ranked_prize(place, level, *, individual=False):
     return max(0, 11 - place) * (500_000 if individual else 1_000_000) // level
 
 
+FASTEST_LAP_POINTS = 1
+
+
+def fastest_lap(rows):
+    """The row with the fastest lap of the race, wherever it finished; only a disqualified car cannot have it."""
+    return min((row for row in rows if row.get('best_lap') and row.get('dnf') != 'dsq'),
+               key=lambda row: (row['best_lap'], row.get('best_at', 0), row['position']), default=None)
+
+
 def race_awards(rows, level):
     order = team_order(rows)
-    fastest = min((row for row in rows if row.get('best_lap') and row.get('dnf') != 'dsq'),
-                  key=lambda row: (row['best_lap'], row.get('best_at', 0), row['position']), default=None)
+    fastest = fastest_lap(rows)
     teams = {owner: ranked_prize(place, level) for place, owner in enumerate(order, 1)}
     drivers = {row['id']: ranked_prize(row['position'], level, individual=True)
                for row in rows if not row.get('dnf')}

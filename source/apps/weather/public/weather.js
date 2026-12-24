@@ -5,7 +5,7 @@
   let assetLoad;
   function load() {
     if (assetLoad) return assetLoad;
-    assetLoad = Promise.all(['weather.css', 'i18n.js', 'scene.js', 'sky.js', ...(!mvmOS.dateTimePicker ? ['/datetime-picker.js'] : [])].map(file => {
+    assetLoad = Promise.all(['weather.css', 'i18n.js', 'scene.js', 'sky.js', 'detail.js', ...(!mvmOS.dateTimePicker ? ['/datetime-picker.js'] : [])].map(file => {
       return new Promise((resolve, reject) => {
         const path = file.startsWith('/') ? file : base + file;
         const isStyle = file.endsWith('.css');
@@ -155,9 +155,27 @@
       segment.onclick = () => {
         if (performance.now() < swipeUntil) return;
         const index = Number(segment.dataset.day);
-        if (!inspected || index !== dayIndex) selectDay(index, undefined, true);
-        scene.clearReadings();
+        if (inspected && index === dayIndex) openDetail();
+        else selectDay(index, undefined, true);
       };
+      // A press that is held on the road opens the forecast of all days; a quick click still opens the day.
+      let roadHold = 0, roadStart = null;
+      const stopRoadHold = () => { clearTimeout(roadHold); roadHold = 0; };
+      segment.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        stopRoadHold();
+        roadStart = [event.clientX, event.clientY];
+        roadHold = setTimeout(() => {
+          roadHold = 0;
+          swipeUntil = performance.now() + 700;
+          openOverview();
+        }, 550);
+      });
+      segment.addEventListener('pointermove', event => {
+        if (roadHold && roadStart && Math.hypot(event.clientX - roadStart[0], event.clientY - roadStart[1]) > 10) stopRoadHold();
+      });
+      for (const name of ['pointerup', 'pointercancel', 'pointerleave']) segment.addEventListener(name, stopRoadHold);
+      segment.addEventListener('contextmenu', event => { if (roadHold || performance.now() < swipeUntil) event.preventDefault(); });
       road.append(segment);
       return segment;
     });
@@ -225,6 +243,7 @@
       for (const entry of days) {
         const name = weekdays.format(new Date(entry.date + 'T12:00:00Z'));
         entry.label.range = name.charAt(0).toLocaleUpperCase(lang) + name.slice(1);
+        entry.label.day = number.format(Number(entry.date.split('-')[2]));
       }
       previous.disabled = !days.length || dayIndex === 0;
       today.disabled = !days.length;
@@ -254,6 +273,9 @@
         const name = dayIndex + i === 0 ? t('today') : weekdays.format(new Date(target.date + 'T12:00:00Z'));
         segment.setAttribute('aria-label', `${name}, ${picker.format(target.date, {type: 'date', lang})}`);
         segment.setAttribute('aria-pressed', inspected && i === 0);
+        const opensDetail = inspected && i === 0;
+        if (opensDetail) segment.setAttribute('aria-haspopup', 'dialog'); else segment.removeAttribute('aria-haspopup');
+        segment.title = opensDetail ? t('openDetails') : '';
       });
       renderSky();
       if (!point || !inspected) {
@@ -309,11 +331,53 @@
       if (heldMode) applyHeld();
     }
 
+    // Clicking the day that is already open shows its detailed forecast over the app.
+    let detail = null;
+    function openDetail() {
+      const day = days[dayIndex];
+      if (!day || detail) return;
+      detail = WeatherDetail.open({
+        day: {...day, start: day.sample, sample: dayIndex === 0 ? day.sample : daySummary(day)}, next: days[dayIndex + 1]?.points[0], place, lang, t, picker, units, number, decimal, percent, showDate, publicPage, host: ui,
+        sky: WeatherSky, icon: WeatherScene.icon, describe,
+        onClose: () => { detail = null; }
+      });
+    }
+
+    // Holding the road shows every day together, as one point per day, in the same window as one day's details.
+    function openOverview() {
+      if (detail || !days.length) return;
+      detail = WeatherDetail.open({
+        days: days.map((entry, index) => ({...entry, sample: index === 0 ? entry.sample : daySummary(entry)})),
+        place, lang, t, picker, units, number, decimal, percent, showDate, publicPage, host: ui,
+        sky: WeatherSky, icon: WeatherScene.icon, describe,
+        onClose: () => { detail = null; }
+      });
+    }
+
     function setOrb(element, slot) {
       element.style.setProperty('--orb-x', `${slot.x * 100}%`);
       element.style.setProperty('--orb-y', `${slot.y * 100}%`);
       element.dataset.body = slot.arc.sun ? 'sun' : 'moon';
       WeatherSky.paint(element.querySelector('canvas'), slot);
+    }
+
+    // The panel of an opened day shows the hour that is selected (first the hour closest to midday), and changes with it.
+    // The whole day (what the road shows ahead, and the detailed forecast) is taken from all its hours.
+    function daySummary(day) {
+      const point = day.sample;
+      if (!day.summary) {
+        const numbers = key => day.points.map(entry => entry[key]).filter(value => typeof value === 'number');
+        const winds = numbers('wind'), gusts = day.points.map(entry => entry.gust ?? entry.wind).filter(value => typeof value === 'number');
+        const rain = numbers('precipitation');
+        day.summary = {
+          ...point,
+          symbol: day.wettest?.symbol ?? point.symbol,
+          wind: winds.length ? winds.reduce((a, b) => a + b, 0) / winds.length : point.wind,
+          gust: gusts.length ? Math.max(...gusts) : point.gust,
+          precipitation: rain.length ? rain.reduce((a, b) => a + b, 0) : point.precipitation
+        };
+      }
+      return day.summary;
     }
 
     function renderSky() {
@@ -476,6 +540,8 @@
     const minuteUnit = new Intl.NumberFormat(lang, {style: 'unit', unit: 'minute', unitDisplay: 'narrow', maximumFractionDigits: 0});
     const minuteChange = new Intl.NumberFormat(lang, {style: 'unit', unit: 'minute', unitDisplay: 'narrow', signDisplay: 'exceptZero', maximumFractionDigits: 0});
     const meterFormat = new Intl.NumberFormat(lang, {style: 'unit', unit: 'meter', maximumFractionDigits: 0});
+    const kilometerFormat = new Intl.NumberFormat(lang, {style: 'unit', unit: 'kilometer', maximumFractionDigits: 1});
+    const sight = meters => meters < 1000 ? meterFormat.format(Math.round(meters / 10) * 10) : kilometerFormat.format(meters / 1000);
     const clock = epoch => typeof epoch === 'number' ? showDate(epoch, 'time') : '—';
     const duration = seconds => {
       const minutes = Math.round(seconds / 60);
@@ -544,6 +610,7 @@
       const dew = 243.12 * gamma / (17.62 - gamma);
       const comfort = dew < 10 ? 'dewDry' : dew < 16 ? 'dewComfortable' : dew < 21 ? 'dewHumid' : 'dewMuggy';
       const cells = [{glyph: 'drop', label: t('humidity'), value: percent.format(point.humidity / 100), bearing: null, degrees: ''}];
+      if (typeof point.visibility === 'number') cells.push({glyph: 'fog', label: t('visibility'), value: sight(point.visibility), bearing: null, degrees: ''});
       let range = '';
       const ahead = later(point, 3);
       if (ahead && typeof ahead.pressure === 'number' && typeof point.pressure === 'number') {
@@ -557,8 +624,44 @@
       return {icon: '💧', temperature: tempShort(dew), condition: `${t('dewPoint')} · ${t(comfort)}`, range, cells};
     }
 
+    // While a reading is held, the other days on the road show the same reading instead of their date:
+    // wind and the day's strongest gust, sunrise and sunset, humidity and visibility. The hour is the one that is selected.
+    function heldLabels(slot) {
+      const clockOfDay = slot.point.time - picker.toEpoch(days[slot.day].date + 'T00:00');
+      days.forEach((entry, index) => {
+        if (index === slot.day) return;
+        const start = picker.toEpoch(entry.date + 'T00:00');
+        const wanted = start == null ? null : start + clockOfDay;
+        const point = wanted == null ? null : entry.points.reduce((best, next) =>
+          !best || Math.abs(next.time - wanted) < Math.abs(best.time - wanted) ? next : best, null);
+        let left = '', right = '';
+        if (heldMode === 'wind' && point) {
+          if (typeof point.wind === 'number') left = speed(point.wind);
+          const peak = Math.max(...entry.points.map(next => next.gust ?? next.wind ?? 0));
+          if (peak > 0) right = speed(peak);
+        } else if (heldMode === 'body') {
+          const next = picker.toEpoch(new Date(Date.parse(entry.date + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10) + 'T00:00');
+          if (start != null && next != null) {
+            const info = WeatherSky.bodyDay(start, next, place, days[slot.day] && timeline[slotIndex].arc.sun ? 'sun' : 'moon');
+            // The earlier event of the day is on the left. For the Sun that is the sunrise; the Moon can set in the morning before it rises.
+            const events = [['↑', info.rise], ['↓', info.set]].sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity));
+            left = `${events[0][0]} ${clock(events[0][1])}`;
+            right = `${events[1][0]} ${clock(events[1][1])}`;
+          }
+        } else if (heldMode === 'air' && point) {
+          if (typeof point.humidity === 'number') left = percent.format(point.humidity / 100);
+          if (typeof point.visibility === 'number') right = sight(point.visibility);
+        }
+        if (left || right) {
+          entry.label.day = left;
+          entry.label.range = right;
+        }
+      });
+    }
+
     function applyHeld(clear = false) {
       const slot = timeline[slotIndex];
+      if (slot) heldLabels(slot);
       const build = slot && {wind: windDetails, body: bodyDetails, air: airDetails}[heldMode];
       const content = build?.(slot);
       if (content) {
@@ -734,13 +837,18 @@
       const todayDate = picker.fromEpoch(Date.now() / 1000, {type: 'date'});
       return [...grouped].filter(([date]) => date >= todayDate).map(([date, entries]) => {
         const midday = picker.toEpoch(date + 'T12:00');
+        // Every day is opened at the hour closest to midday. What the day brings (rain, snow, the strongest wind) is
+        // taken from all its hours: see `wettest` here and `shown` below.
+        const amount = point => /rain|snow|sleet|thunder/.test(point.symbol || '') && typeof point.precipitation === 'number'
+          ? point.precipitation : 0;
+        const wettest = entries.reduce((best, point) => amount(point) > amount(best) ? point : best, entries[0]);
         const sample = entries.filter(point => point.symbol).reduce((best, point) => {
           return !best || Math.abs(point.time - midday) < Math.abs(best.time - midday) ? point : best;
         }, null) || entries[0];
         const intervalWithinDay = point => point.hours && picker.fromEpoch(point.time + point.hours * 3600 - 1, {type: 'date'}) === date;
         const min = Math.min(...entries.map(point => Math.min(point.temperature, intervalWithinDay(point) ? point.min ?? Infinity : Infinity)));
         const max = Math.max(...entries.map(point => Math.max(point.temperature, intervalWithinDay(point) ? point.max ?? -Infinity : -Infinity)));
-        return {date, min, max, sample, points: entries, label: dateLabel(date)};
+        return {date, min, max, sample, wettest: amount(wettest) >= .05 ? wettest : null, points: entries, label: dateLabel(date)};
       }).map((day, i) => {
         if (i !== 0 || day.date !== todayDate) return day;
         const now = Date.now() / 1000;
@@ -751,6 +859,7 @@
     }
 
     let loadedAt = 0;
+    let shownHour = Math.floor(Date.now() / 3600000);
     const REFRESH_MS = 30 * 60 * 1000;
 
     // The place the person chose last is kept in this browser and opened again after a reload.
@@ -824,14 +933,25 @@
         offset += day.points.length;
       }
       loadedAt = Date.now();
+      shownHour = Math.floor(Date.now() / 3600000);
       showStatus(null);
       selectDay(0, undefined, false, true);
     }
 
     // Quiet refresh: only for a visible, untouched view, so it never moves what the person is looking at.
+    // The hour moves on by itself: when the clock passes into a new hour (or day) an untouched view
+    // is regrouped from the forecast it already has, so "now" follows the time without a request.
     async function refreshQuietly() {
-      if (!place || !data || document.hidden || Date.now() - loadedAt < REFRESH_MS) return;
+      if (!place || !data || document.hidden) return;
       if (pinned || dayIndex !== 0 || slotIndex !== 0 || hold) return;
+      const hour = Math.floor(Date.now() / 3600000);
+      if (hour !== shownHour) {
+        shownHour = hour;
+        const fetchedAt = loadedAt;
+        try { applyForecast(data, {signal: {aborted: false}}); } catch (error) { /* keep what is shown */ }
+        loadedAt = fetchedAt;
+      }
+      if (Date.now() - loadedAt < REFRESH_MS) return;
       const request = forecastRequest = new AbortController();
       try {
         applyForecast(await api('/forecast/' + place.id, {signal: request.signal}), request);
@@ -1095,7 +1215,7 @@
     function locate() {
       return new Promise((resolve, reject) => {
         if (!navigator.geolocation) return reject(new Error('unsupported'));
-        navigator.geolocation.getCurrentPosition(resolve, reject, {timeout: 12000, maximumAge: 600000});
+        navigator.geolocation.getCurrentPosition(resolve, reject, {timeout: 15000, maximumAge: 60000});
       }).then(({coords}) => api(`/nearest?lat=${coords.latitude.toFixed(4)}&lon=${coords.longitude.toFixed(4)}`));
     }
 
@@ -1198,10 +1318,13 @@
       }
       if (settingsResult.status === 'fulfilled') settings = {primary: 'auto', secondary: 'auto', ...settingsResult.value};
       else if (settingsResult.reason?.name === 'AbortError') return;
-      const last = remembered();
-      let first = last && last !== 'auto' ? last : saved.find(city => city.id === settings.default) || saved[0] || sofia;
+      // With Automatic chosen (in the settings, or last in the search list) the place of this device is found at every
+      // opening; a city picked from the saved places only holds until the next opening.
+      const automatic = settings.default === 'auto' || remembered() === 'auto';
+      const last = automatic ? null : remembered();
+      let first = last || saved.find(city => city.id === settings.default) || saved[0] || sofia;
       let failed = false;
-      if (last ? last === 'auto' : settings.default === 'auto') {
+      if (automatic) {
         showStatus('locating');
         try {
           // The desktop draws this at every start, so it never asks for the location itself.
@@ -1222,6 +1345,7 @@
     return {
       destroy() {
         lifetime.abort();
+        detail?.close();
         frameObserver?.disconnect();
         closeResults();
         forecastRequest?.abort();

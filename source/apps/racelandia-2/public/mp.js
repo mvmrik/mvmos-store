@@ -37,6 +37,13 @@
     return flag && name ? flag + ' ' + name : name;
   }
 
+  // three letters of the family name (the part that is said aloud), in the spelling the player reads; none without an identity
+  function shortName(person) {
+    const identity = person?.name_identity || nameIdentities.get(person?.id || person?.pid || person?.pilot_id || person?.key);
+    const family = identity && nameFormatter?.familyName ? nameFormatter.familyName(identity, window.mvmOS?.lang || 'en', nameRules) : '';
+    return Array.from(family.trim()).slice(0, 3).join('').toLocaleUpperCase();
+  }
+
   let render, on;
   const uiReady = import(asset('/apps/' + GAME_ID + '/ui.js')).then(ui => { render = ui.render; on = ui.on; });
 
@@ -68,7 +75,7 @@
   let mods = null, builder = null, tracksCat = null, builtTracks = {}, view = null, run = null, runGroup = null, qualSession = false, track = null, summary = null, pending = null, busy = false;
   let pb = { t: 0, speed: 1, playing: false, sent: false, skip: false, msg: null };
   let radio = null, radioMsgs = [], radioId = 0;
-  let trainingStarting = false, lastGains = null, lastPotential = null, over = null, sndOn = true, snd = null, posAcc = 0, hudAcc = 0, myCol = 0, saveTimer = 0;
+  let trainingStarting = false, lastGains = null, lastPotential = null, over = null, sndOn = true, sndMode = 'full', soundLoaded = false, snd = null, posAcc = 0, hudAcc = 0, myCol = 0, saveTimer = 0;
   let history = [], histTrack = '', sec = null, secColors = {}, pitModal = false, tyreWait = false;
   const peers = {};
   let fitN = 0;
@@ -210,8 +217,9 @@
     const AUDIO = await import(asset('/apps/' + GAME_ID + '/engine-audio.js'));
     const ANALYSIS = await import(asset('/apps/' + GAME_ID + '/analysis.js'));
     const RADIO = await import(asset('/apps/' + GAME_ID + '/radio.js'));
+    const COMMENTARY = await import(asset('/apps/' + GAME_ID + '/commentary.js'));
     if (!FX) FX = await import(asset('/apps/' + GAME_ID + '/specialist-fx.js'));
-    mods = { THREE: three, SIM, VIEW, TIMING, RACE, DIVISION, AUDIO, ANALYSIS, FX, RADIO };
+    mods = { THREE: three, SIM, VIEW, TIMING, RACE, DIVISION, AUDIO, ANALYSIS, FX, RADIO, COMMENTARY };
     if (!tracksCat) tracksCat = await (await fetch(asset('/pub/' + GAME_ID + '/tracks.json'))).json();
     return mods;
   }
@@ -278,7 +286,7 @@
     remountedMenus.clear();
     homeAdviceFilter = pendingAdviceFilter = null;
     adviceFilterFailed = false;
-    closeGarageView();sndStop();clearInterval(divisionTimer);divisionTimer=null;clearInterval(hallTimer);hallTimer=null;
+    closeGarageView();sndStop();scStop();clearInterval(divisionTimer);divisionTimer=null;clearInterval(hallTimer);hallTimer=null;
     clearTimeout(resumeTimer);resumeBusy=false;resumeError='';pending=null;pitModal=false;G=null;
     if(view){view.destroy();view=null;}
     if(divisionPlayback){divisionPlayback.destroy();divisionPlayback=null;}
@@ -403,6 +411,7 @@
     stateRevision++;
     G = d; G.live = !!d.weather_live;
     homeAdviceFilter ??= d.home_advice_filter ?? 'all';
+    if(!soundLoaded){soundLoaded=true;sndMode=['full','effects','off'].includes(d.sound_mode)?d.sound_mode:'full';sndOn=sndMode!=='off';}
     if(!d.tracks.some(t=>t.id===curTrack))curTrack=d.tracks[0]?.id || 'own';
     { const f = forecasts[curTrack + ':' + Math.floor(Date.now() / 3600e3)]; if (f) { G.forecast = f.forecast; G.live = f.live; G.fc = f; cfg.hour = Math.floor(nowFrac()); } }
     if(d.division?.locked_setup)setups[roundTrack(d.division)]={...d.division.locked_setup};
@@ -758,7 +767,7 @@
     if(run&&!run.done&&pb.msg?.session===msg.session){busy=false;pb.playing=true;go('track');return;}
     if(divisionPlayback?.session===msg.session){busy=false;go('track');return;}
     onGo(msg).catch(async error=>{
-      console.error(error);pending=null;busy=false;sndStop();
+      console.error(error);pending=null;busy=false;sndStop();scStop();
       if(view){view.destroy();view=null;}
       if(divisionPlayback){divisionPlayback.destroy();divisionPlayback=null;}
       run=null;await load2();resumeError=_t('ap_no_webgl');go('garage');
@@ -797,7 +806,7 @@
     bindResume(host);
     const refresh=async(path,body)=>{
       const r=await api(path,body);if(!r.ok){notifyGame(careerError(r.d.error));await load2();if(screen==='driver')paintDriver();else if(screen==='team')paintTeam();else paintGarage();return;}
-      if(path==='/session/abandon'){summary=null;sndStop();if(divisionPlayback){divisionPlayback.destroy();divisionPlayback=null;}pb.playing=false;pb.sent=true;busy=false;pending=null;run=null;if(view){view.destroy();view=null;}render($('#ap-track'), '');}
+      if(path==='/session/abandon'){summary=null;sndStop();scStop();if(divisionPlayback){divisionPlayback.destroy();divisionPlayback=null;}pb.playing=false;pb.sent=true;busy=false;pending=null;run=null;if(view){view.destroy();view=null;}render($('#ap-track'), '');}
       adopt(r.d);lastGains=null;lastPotential=null;paintStatus();if(screen==='driver')paintDriver();else if(screen==='team')paintTeam();else paintGarage();
     };
     host.querySelectorAll('[data-new-career]').forEach(b=>on(b, 'click',async()=>{
@@ -2069,6 +2078,8 @@
     const countryFlag = country => country && /^[A-Z]{2}$/.test(country)
       ? `<span title="${esc(new Intl.DisplayNames([window.mvmOS?.lang || 'en'],{type:'region'}).of(country))}">${String.fromCodePoint(...[...country].map(c=>c.charCodeAt(0)+127397))}</span> ` : '';
 
+    // the standings open with the division the player is in; the others follow in their usual order
+    const divisionsFirst = () => [...league.divisions.filter(d => d.level === league.division), ...league.divisions.filter(d => d.level !== league.division)];
     const driversOf = division => division.drivers ?? (division.level === league.division ? league.drivers : []);
     const driverTable = drivers => `<div class="ap-scroll"><table class="ap-table">
       <tr><th>#</th><th>${esc(_t('ap_tab_driver'))}</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_season_points'))}</th><th>${esc(_t('ap_wins'))}</th></tr>
@@ -2128,14 +2139,14 @@
         break;
       case 'standings':
         content = `
-${league.divisions.map(div=>`<div class="ap-card">
+${divisionsFirst().map(div=>`<div class="ap-card">
         <h2>${esc(_t('ap_division',{n:div.level}))} · ${div.teams.length}/10</h2>
         <div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_points'))}</th><th>${esc(_t('ap_wins'))}</th></tr>
           ${div.teams.map((team,i)=>`<tr class="${team.mine?'best':''}"><td>${i+1}</td><td>${esc(teamLabel(team.name,team.mine))}</td><td>${team.points}</td><td>${team.wins}</td></tr>`).join('')}</table></div></div>`).join('')}
         `;
         break;
       case 'drivers':
-        content = league.divisions.map(division => {
+        content = divisionsFirst().map(division => {
           const drivers = driversOf(division);
           return `<div class="ap-card" data-driver-division="${division.level}">
             <h2>${esc(_t('ap_division', { n: division.level }))}</h2>
@@ -2570,16 +2581,16 @@ ${league.divisions.map(div=>`<div class="ap-card">
   }
 
   async function onGo(msg) {
-    sndStop();
+    sndStop();scStop();
     if(divisionPlayback){divisionPlayback.destroy();divisionPlayback=null;}
     if(msg.kind==='d5_race'||msg.kind==='academy_race'){
       const kart=msg.kind==='academy_race';
-      if(view){view.destroy();view=null;}run=null;sndStop();pb.playing=false;
+      if(view){view.destroy();view=null;}run=null;sndStop();scStop();pb.playing=false;
       pending=msg;busy=true;if(msg.driver)G.driver=msg.driver;G.career.active_session={id:msg.session,kind:msg.kind};paintStatus();
       go('track');const host=$('#ap-track');render(host, `<div class="ap-load">${esc(_t('ap_preparing'))}</div>`);
       try{
         const M=await loadMods();track=useTrack(msg.track);if(!track)throw new Error('track');
-        divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,my_logo:G.team?.team_logo||'🦅',team_logos:G.team_logos||{},site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist')),tyre_notes:kart?{}:Object.fromEntries((G.division?.slots||[]).map(x=>[x.key,x.tyre_notes||{}])),tyre_cliff:CLIFF},t:_t,money,time:lapStr,personName,recordDates,recordTrackName:trackName(msg.track),RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,enabled:sndOn,changed:value=>{sndOn=value;}},
+        divisionPlayback=M.DIVISION.playRace({host,M,track,payload:{...msg,my_logo:G.team?.team_logo||'🦅',team_logos:G.team_logos||{},site:siteOf(msg.track),tyre_cost:G.tyre_cost,spares:G.warehouse.parts,wx_half:wxH(),tyre_err:FX.tyreErr(lvl('strategist')),tyre_notes:kart?{}:Object.fromEntries((G.division?.slots||[]).map(x=>[x.key,x.tyre_notes||{}])),tyre_cliff:CLIFF},t:_t,money,time:lapStr,personName,shortName,recordDates,recordTrackName:trackName(msg.track),RaceModel:M.RACE.Race,sound:{factory:M.AUDIO.createEngineAudio,context:audioContext,mode:sndMode,changed:setSoundMode},
           confirmRetire:()=>confirmGame(_t('ap_pit_retire_confirm')),
           sendRetire:async command=>(await api('/race/retire',{session:msg.session, ...command})).ok,
           sendMode:command=>new Promise(resolve=>{modeAck=resolve;send({type:'ap_mode',mode:command.mode,at:command.t,car:command.car||'player'});}),
@@ -2768,6 +2779,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
             <div class="ap-gauges"><div title="${esc(_t('ap_hud_fuel'))}">⛽ <b id="h-fuel"></b></div><div title="${esc(_t('ap_hud_ers'))}"><b id="h-ers"></b></div><div id="h-wx"></div></div></div>
           <div class="ap-lights" id="h-lights" hidden></div>
           <div class="ap-banner" id="h-banner" hidden></div>
+          <div class="ap-goals" id="h-goals" aria-live="polite"></div>
           <div id="h-active-rivals" class="ap-active-rivals"></div><div id="h-names"></div>
           <div class="ap-radio shut" id="h-radio"><button type="button" class="ap-radio-head" id="h-radio-head" aria-expanded="false" aria-label="${esc(_t('ap_radio'))}"><span><span class="ap-radio-ic">🎙️</span><span class="ap-radio-tt"> ${esc(_t('ap_radio'))}</span></span><i aria-hidden="true">▾</i></button><div class="ap-radio-list" id="h-radio-list" aria-live="polite"></div></div>
         </div>
@@ -2776,7 +2788,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
           ${cars.length > 1 ? `<div class="ap-watch" id="h-cars">${cars.map((c, i) => `<button data-car="${i}" data-team-car="${esc(c.key)}" title="${esc(_t('ap_watch_car'))}">${esc(personName(c))}</button>`).join('')}</div>` : ''}
           <button class="ap-boxbtn" id="h-box"></button>
           <div class="ap-modewrap"><button class="ap-boxbtn ap-modebtn" id="h-mode" aria-haspopup="true" aria-expanded="false"></button><div class="ap-modemenu" id="h-modemenu" hidden>${['auto', 'push', 'easy', 'charge'].map(k => `<button type="button" data-mode="${k}">${esc(_t('ap_mode_' + k))}</button>`).join('')}</div></div>
-          <div class="ap-speeds" id="h-speeds"><button id="h-rp"></button><button id="h-snd">${sndOn ? '🔊' : '🔇'}</button></div>
+          <div class="ap-speeds" id="h-speeds"><button id="h-rp"></button><button id="h-snd">${mods.DIVISION.soundIcon(sndMode)}</button></div>
         </div>
       </div>`;
     M.DIVISION.bindTrackRecords(host.querySelector('.ap-view'), {
@@ -2813,7 +2825,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
     rpQueue = []; rpActive = null; rpBanner = null;
     viewCar = carIdx; tvDir = new M.DIVISION.TvDirector(); tvTagEl = null; tvCar = null; tvWas = false; tvClock = 0; tvNext = 0;
     M.DIVISION.bindReplayButton($('#h-rp'), _t, mode => { if (mode === 'off') { rpQueue = []; endReplay(); } });
-    const paintSound=M.DIVISION.bindSoundButton($('#h-snd'),{engine:()=>snd,enabled:()=>sndOn,t:_t,set:value=>{sndOn=value;if(!value)sndStop();else sndStart();}});
+    const paintSound=M.DIVISION.bindSoundButton($('#h-snd'),{engine:()=>snd,mode:()=>sndMode,t:_t,setMode:setSoundMode});
     view.paintSound=paintSound;
     host.querySelectorAll('[data-car]').forEach(b => b.addEventListener('click', () => switchCar(+b.dataset.car)));
     $('#h-order').addEventListener('click', e => {
@@ -2953,6 +2965,28 @@ ${league.divisions.map(div=>`<div class="ap-card">
   }
 
   // Pit decisions may already be simulated ahead of the replay. Show the tyres at the watched time.
+  // A goal of a practice reached by either car is announced for a few seconds, with the name of the driver and how many
+  // of the goals it makes; the car that is not watched is announced as well.
+  const goalSeen = new Map(), goalNotes = [];
+  function paintGoalNotes() {
+    const host = $('#h-goals'); if (!host) return;
+    const t = pb.t, now = performance.now();
+    for (const car of cars) {
+      const ref = car.msg?.practice_ref;
+      if (!ref || !isPracticeSession(car.msg) || !car.run?.laps) continue;
+      const g = mods.TIMING.practiceGoals(car.run.laps.filter(l => l.t0 + l.time <= t + 1e-6), ref);
+      const prev = goalSeen.get(car.key);
+      if (prev && t >= prev.t && t - prev.t < 3 && g.hits > prev.hits) {
+        const fresh = g.items.filter(x => x.hit && !(prev.wet === g.wet && prev.keys.has(x.key)));
+        const goal = fresh.map(x => x.lap ? _t('ap_goal_lap') : (x.c ? _t('ap_c_' + x.c) + ' ' : '🌧 ') + 'S' + (x.sec + 1)).join(', ');
+        goalNotes.push({ text: _t('ap_goal_note', { who: car.name || '', goal, hits: g.hits, n: g.n }), until: now + 5000 });
+      }
+      goalSeen.set(car.key, { t, hits: g.hits, wet: g.wet, keys: new Set(g.items.filter(x => x.hit).map(x => x.key)) });
+    }
+    while (goalNotes.length && goalNotes[0].until <= now) goalNotes.shift();
+    const html = goalNotes.map(n => `<div class="ap-goal-note">${esc(n.text)}</div>`).join('');
+    if (host.dataset.html !== html) { host.dataset.html = html; host.innerHTML = html; }
+  }
   function compoundAt(car, time) {
     return car.run.pits.findLast(p => p.t <= time)?.compound || car.msg.compound;
   }
@@ -3460,6 +3494,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
       const ownTiming = mods.TIMING.qualifyingTiming(own.run, pb.t, ownLap, ownBase);
       paintOrder(ownTiming.bestLap, ownTiming, { ...S, t: pb.t, lap: ownLap }, showLapSplits ? mods.TIMING.sessionBestLap(recordField(), pb.t, pb.lightsOut, ownTiming.bestLapData, mateTiming?.bestLapData) : null);
     } else paintOrder(timing.bestLap,timing,S,sessionBest);
+    paintGoalNotes();
     const latest=timing.latest, bn=$('#h-banner');
     if (latest && latest.valid && S.t-latest.t < 3) {
       const split = showLapSplits ? splitsOf(timing.cells, timing)[latest.sec] : null;
@@ -3520,6 +3555,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
       const delta=x=>x==null?'—':'+'+x.toFixed(3);
       caption.hidden=false;const ownText=_t('ap_position',{n:own.position,m:rows.length})+' · '+delta(own.gap);if(caption.textContent!==ownText)caption.textContent=ownText;
       const head=host.closest('.ap-tower').querySelector('.ap-tower-head span'),heading=_t('ap_best')+' / '+_t('ap_gap');if(head.textContent!==heading)head.textContent=heading;
+      scStep(rows,elapsed);
       const ownRow=rows.find(r=>r.mine);
       const ownRun=cars[carIdx]?.run||run,pit=ownRun.pits.findLast(p=>p.t<=pb.t);
       Object.assign(ownRow,{compound:pit?.compound||cars[carIdx]?.msg.compound||pb.msg.compound,status:ownRow.knocked?'knocked':trackStatusAt(ownRun,pb.t),cells});
@@ -3782,7 +3818,12 @@ ${league.divisions.map(div=>`<div class="ap-card">
   let pitAck = null;
   let modeAck = null;
 
-  // ── engine sound (optional, off with the speaker button) ──
+  // ── engine sound and commentary: the speaker button cycles everything / no commentary / nothing, kept in the database ──
+  function setSoundMode(mode) {
+    sndMode = mode; sndOn = mode !== 'off';
+    if (!sndOn) sndStop(); else sndStart();
+    api('/sound-mode', { mode }).catch(() => {});
+  }
   function sndStart() {
     if(!sndOn||snd||!mods?.AUDIO)return;
     try{snd=mods.AUDIO.createEngineAudio({enabled:sndOn,context:audioContext()});}catch(_){snd=null;}
@@ -3792,6 +3833,24 @@ ${league.divisions.map(div=>`<div class="ap-card">
       camera:view?.camera,playing:pb.playing&&screen==='track'&&!pb.sent&&sndOn&&S.fuel>0&&!finished(run)});
   }
   function sndStop() {if(snd){snd.destroy();snd=null;}}
+  // the commentator of a practice or qualifying session: made with the session, fed by the classification
+  let sc = null;
+  function scStop() {if(sc){sc.c.destroy();sc=null;}}
+  function scStep(rows, elapsed) {
+    if (!mods?.COMMENTARY || !pb.msg) return;
+    if (sc && sc.msg !== pb.msg) scStop();
+    const host = $('#ap-track .ap-view'); if (!host) return;
+    if (!sc) {
+      const scope = qualSession ? 'quali' : isPracticeSession(pb.msg) ? 'practice' : null;
+      if (!scope) return;
+      sc = { msg: pb.msg, c: mods.COMMENTARY.createCommentary({ race: null, payload: pb.msg, t: _t, host, asset: p => window.asset ? window.asset(p) : p,
+        nameOf: id => personName(rowName.get(id) || { id }) || id, enabled: () => sndMode === 'full', scope, water: () => run?.condNow?.water || 0,
+        identityOf: id => nameIdentities.get(id) }) };
+    }
+    rows.forEach(r => rowName.set(r.pid, r));
+    sc.c.stepSession({ elapsed, duration: pb.msg.duration, rows });
+  }
+  const rowName = new Map();
 
   // ── the run is over: report, then read the result ──
   function finishRun() {
@@ -3802,7 +3861,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
     if (allRuns().some(r => mods.TIMING.heldLap(r.laps, pb.t))) {
       pb.summaryAt = performance.now() + mods.TIMING.SECTOR_HOLD_SECONDS * 1000;
     }
-    sndStop();
+    sndStop();scStop();
     // fuel burnt per lap on laps without a stop (the outlap excluded), so the team can advise the fuel to load next time
     const fuelPerLap = r => { const used = []; r.laps.forEach((l, i) => { const p = r.laps[i - 1]; if (i >= 1 && p && !l.pit && !p.pit && p.fuel > l.fuel) used.push(p.fuel - l.fuel); }); return used.length ? +(used.reduce((x, y) => x + y, 0) / used.length).toFixed(3) : 0; };
     const reportOf = r => ({ duration: r.finishT ? r.finishT - r.lightsOut : Math.max(0, r.t - r.lightsOut),
@@ -3941,7 +4000,7 @@ ${league.divisions.map(div=>`<div class="ap-card">
 
   // ── the room is over ──
   function onOver(msg) {
-    over = msg; sndStop();
+    over = msg; sndStop();scStop();
     go('garage');
     closeGarageView();
     const host = $('#ap-garage');
