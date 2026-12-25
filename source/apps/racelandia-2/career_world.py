@@ -774,7 +774,47 @@ def _order(world, ids):
     return sorted(ids, key=lambda ident: (-world['teams'][ident]['points'], -world['teams'][ident]['wins'], ident))
 
 
+def season_number(week):
+    """The league formation is season 1 and every block of SEASON rounds after it counts on."""
+    return 1 if week <= FORMATION else (week - FORMATION - 1) // SEASON + 2
+
+
+def _archive_season(d, world, week):
+    """Keep the finished season before the points are cleared and the teams move between divisions."""
+    history = world.setdefault('history', [])
+    number = season_number(week)
+    if any(entry['season'] == number for entry in history):
+        return
+    first = 1 if number == 1 else FORMATION + (number - 2) * SEASON + 1
+    divisions = []
+    for level in LEVELS:
+        teams = []
+        for team_id in _order(world, _members(world, level)):
+            team = world['teams'][team_id]
+            mine = team_id == HUMAN
+            teams.append(dict(name=d['team_name'] if mine else team['name'], mine=mine, points=team['points'],
+                              wins=team['wins'], fans=team.get('fans', 0)))
+        drivers = [dict(name=p['name'], team=p['team'], mine=p['owner'] == HUMAN, points=p['points'], wins=p['wins'])
+                   for p in driver_order(world, level)]
+        divisions.append(dict(level=level, teams=teams, drivers=drivers))
+    races = []
+    for result in world['results']:
+        if not first <= result['week'] <= week:
+            continue
+        rows = result['classification']
+        winner = next((row for row in rows if not row.get('dnf')), None)
+        races.append(dict(
+            round=result['week'] - first + 1, track=result['track'],
+            winner=dict(name=winner['name'], team=winner['team']) if winner else None,
+            mine=[dict(name=row['name'], position=row.get('position') or i + 1, points=row.get('points', 0), dnf=bool(row.get('dnf')))
+                  for i, row in enumerate(rows) if row['owner'] == HUMAN]))
+    history.append(dict(season=number, formation=number == 1, division=world['teams'][HUMAN]['division'],
+                        divisions=divisions, races=races))
+
+
 def _promote(conn, d, world, week, weekend):
+    if week == FORMATION or (week > FORMATION and (week - FORMATION) % SEASON == 0):
+        _archive_season(d, world, week)
     if week <= FORMATION:
         for level in reversed(LEVELS[:-1]):
             participants = weekend['members'][str(level)]
@@ -1228,12 +1268,12 @@ def _grow_fans(world, rows, level):
     ranks = {p['id']: place for place, p in enumerate(drivers, 1)}
     for place, owner in enumerate(order, 1):
         own = [row for row in rows if row['owner'] == owner]
-        growth = D['economy'].fan_growth(
-            (place, len(order)), [(row['position'], len(rows)) for row in own],
+        team = world['teams'][owner]
+        growth = D['economy'].fan_change(
+            team.get('fans', 0), (place, len(order)), [(row['position'], len(rows)) for row in own],
             (standings.index(owner) + 1, len(standings)),
             [(ranks[row['id']], len(drivers)) for row in own],
         )
-        team = world['teams'][owner]
         team.update(fans=team.get('fans', 0) + growth, last_fan_growth=growth)
 
 
@@ -1560,7 +1600,7 @@ def public_league(d, world, *, human_entries=()):
             drivers=_division_driver_standings(d, world, level, members, human_entries),
         ))
     return dict(week=week, formation=week <= FORMATION, round=round_number,
-                season=0 if week <= FORMATION else (week - FORMATION - 1) // SEASON + 1,
+                season=season_number(week), history=world.get('history', []),
                 friday=_event_at(world, (week - 1) * 4), phase_until=_event_at(world, world['event']),
                 # the three days of the weekend: practices on Friday, qualifying on Saturday, the race on Sunday
                 windows=[dict(phase=name, start=_event_at(world, (week - 1) * 4 + k), end=_event_at(world, (week - 1) * 4 + k + 1))

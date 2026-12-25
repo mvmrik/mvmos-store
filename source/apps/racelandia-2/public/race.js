@@ -3,7 +3,7 @@ const PIT_LANE=1.6;   // the fast lane of the pit lane is this far from its cent
 const DT=.1, TYRES={S:[1.018,.000015],M:[1,.000009],H:[.986,.000005],I:[.91,.000011],W:[.86,.000008]};
 // Water on the track: speed is scaled by 1/sqrt(1+(water/WD)^1.2). Keep in sync with race_engine.py.
 const WD={S:.7,M:.7,H:.7,I:5,W:20};   // the rain tyres are made for water: little of their pace goes with it
-export function waterAt(cfg,t){const w=cfg.weather||{},u=Math.min(1,Math.max(0,(t-cfg.lights)/Math.max(1,w.span??840)));return (w.w0||0)+((w.w1||0)-(w.w0||0))*u;}
+export function waterAt(cfg,t){const w=cfg.weather||{};if(w.curve?.length){const c=w.curve,x=Math.max(0,t-cfg.lights)/(w.cstep||60),i=Math.min(c.length-1,Math.floor(x)),j=Math.min(c.length-1,i+1);return c[i]+(c[j]-c[i])*Math.min(1,x-i);}const u=Math.min(1,Math.max(0,(t-cfg.lights)/Math.max(1,w.span??840)));return (w.w0||0)+((w.w1||0)-(w.w0||0))*u;}
 const waterFactor=(c,w)=>w>0?1/Math.sqrt(1+(w/WD[c])**1.2):1;
 // the grip of a compound on this much water: the strategist's way of telling which tyres the track wants
 export const compoundGrip=(c,w)=>TYRES[c][0]*waterFactor(c,w);
@@ -265,6 +265,23 @@ export function tyreRuleMet(used){
   const u=new Set(used);
   return u.has('I')||u.has('W')||['S','M','H'].filter(x=>u.has(x)).length>=2;
 }
+// A computer driver changing his plan while he drives (mirrored in race_engine.py): rain that came or went, or tyres worn out.
+// The better the driver, the sooner he sees it. Returns the tyre to stop for, or null to stay out.
+function reactTyre(c,e,lap,wn,wa){
+  const comp=c.compound,need=wa>1.1?'W':wa>.15?'I':null;let want=null;
+  if(comp==='S'||comp==='M'||comp==='H')want=need;
+  else if(comp==='I')want=wn<.05&&wa<.05?'M':null;
+  else if(wa<.8)want=wn<.05&&wa<.05?'M':'I';
+  if(want){
+    let mis=c.mis;
+    if(!mis||mis[0]!==want)mis=c.mis=[want,lap];
+    const delay=e.racecraft>=.66?0:e.racecraft>=.5?1:2;
+    return lap-mis[1]>=delay?want:null;
+  }
+  c.mis=null;
+  if(c.wear>.8)return need||(comp==='I'||comp==='W'?comp:comp!=='H'?'H':'M');
+  return null;
+}
 export function skillSpeed(e,base,upcoming,water,t,distance,length,fatigue){
   const sk=e.driver_skills;if(!sk)return 1;
   const bend=Math.max(0,Math.min(1,(65-base)/45)),braking=upcoming<base-2?1:0;
@@ -491,7 +508,17 @@ export class Race {
       const lap=Math.max(0,Math.trunc(old/L)),frac=mod(old,L)/L;
       if(!e.mine){
         const plan=e.pit_plan;                                    // the stops a computer driver has planned: the lap and the tyre for each
-        if(plan){if(c.stops<plan.length&&lap>=plan[c.stops].lap)c.request=plan[c.stops].tyre;}
+        if(plan){
+          const wn=waterAt(this.cfg,t),wa=waterAt(this.cfg,t+e.target*.6);
+          if(c.stops<plan.length&&lap>=plan[c.stops].lap){
+            // the tyre planned before the start gives way to what the track wants now
+            const tyre=plan[c.stops].tyre,need=wa>1.1?'W':wa>.15?'I':null;
+            c.request=need||(tyre==='I'||tyre==='W'?'M':tyre);
+          }else if(!c.request&&!c.pit&&lap>=(c.react_from||0)&&c.stops<3&&lap<this.cfg.laps-2){
+            const want=reactTyre(c,e,lap,wn,wa);
+            if(want){c.request=want;c.react_from=lap+3;c.mis=null;}
+          }
+        }
         else if(e.pit_lap&&lap>=e.pit_lap&&c.stops===0)c.request=e.pit_tyre||'H';
       }
       // traffic version 6: two cars going in at the same time line up one behind the other before the pit entry

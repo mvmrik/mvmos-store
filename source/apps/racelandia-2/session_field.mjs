@@ -15,8 +15,9 @@ const ko = job.knockout || null;
 const trackDef = job.track;
 const track = S.buildTrack({ id: trackDef.id, points: trackDef.points, width: trackDef.width, runoff: trackDef.runoff, sectors: trackDef.sectors, start: trackDef.start, grandstands: trackDef.grandstands });
 const forecast = job.forecast;
-const water = Math.max(job.weather?.w0 || 0, job.weather?.w1 || 0);
-const WET = water > 1.1 ? 'W' : water > 0.15 ? 'I' : null;
+// A rival judges the track when he leaves the box: the water on it then (it dries by itself once the rain has stopped).
+const waterAtSession = t => S.condAt(forecast, (job.hour_frac ?? job.hour) + t / 3600).water || 0;
+const wetAt = t => { const w = waterAtSession(t); return w > 1.1 ? 'W' : w > 0.15 ? 'I' : null; };
 const round = (x, n = 3) => Math.round(x * 10 ** n) / 10 ** n;
 
 // A rival's car is described by one level (the stock car is 20). One step of it is worth about 0.125 % of the lap:
@@ -33,7 +34,7 @@ function plan(rnd, L) {
   const pick = list => list[Math.floor(rnd() * list.length)];
   const uni = (a, b) => a + (b - a) * rnd();
   const dry = job.phase === 'qualifying' ? ['S', 'S', 'M'] : ['S', 'M', 'M', 'H'];
-  const tyre = () => WET || pick(dry);
+  const tyre = at => wetAt(at) || pick(dry);
   if (ko) {
     const bounds = [0, ...ko.cuts, span];
     for (let part = 0; part < bounds.length - 1; part++) {
@@ -44,18 +45,18 @@ function plan(rnd, L) {
       const n = 1 + Math.floor(rnd() * 2);
       const latest1 = b - (L * 1.15 + (n - 1) * L) - 5;
       const at1 = Math.max(exits.at(-1)?.at + 1 || 0, Math.min(earliest, Math.max(a, latest1)));
-      exits.push({ at: at1, compound: tyre(), n, part, optional: false });
+      exits.push({ at: at1, compound: tyre(at1), n, part, optional: false });
       // a second run is only driven when the first time is not safe (see `take` and session_field.py)
       const n2 = 1 + Math.floor(rnd() * 2), between = uni(20, 70);
       const at2 = at1 + L * 1.15 + n * L + L * 1.1 + between, latest2 = b - (L * 1.15 + (n2 - 1) * L) - 5;
-      const compound2 = tyre();
+      const compound2 = tyre(at2);
       if (at2 <= latest2) exits.push({ at: at2, compound: compound2, n: n2, part, optional: true });
     }
   } else {
     let at = uni(3, 90);
     while (at < span - L * 2.2) {
       const n = 2 + Math.floor(rnd() * 2);
-      exits.push({ at, compound: tyre(), n });
+      exits.push({ at, compound: tyre(at), n });
       at += L * 1.15 + n * L + L * 1.1 + uni(30, 85);
     }
   }
@@ -67,7 +68,7 @@ function drive(r) {
   const rnd = S.rng((job.seed ^ r.seed) >>> 0 || 1);
   const L = r.lap;                                  // the lap this driver is expected to do
   const exits = plan(rnd, L);
-  if (!exits.length) exits.push({ at: 3, compound: WET || 'M', n: 1 });
+  if (!exits.length) exits.push({ at: 3, compound: wetAt(3) || 'M', n: 1 });
   const burn = 0.19 * (track.len / 1000);            // kg of fuel per lap
   const lapsPlanned = exits.reduce((sum, e) => sum + e.n + 2, 0);
   const setup = { ...S.DEFAULT_SETUP, fuel: Math.max(6, Math.min(S.DEFAULT_SETUP.fuel, Math.ceil(lapsPlanned * burn * 1.35 + 2))) };

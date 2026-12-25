@@ -420,7 +420,7 @@ async def lab_research(request: Request):
     user=_user(request)
     if not user:return JSONResponse({"error":"signin"},status_code=401)
     body=await _body(request)
-    return _answer(user,data.research_start(user["id"],str(body.get("part","")),body.get("base",""),body.get("push")))
+    return _answer(user,data.research_start(user["id"],str(body.get("part","")),body.get("base",""),body.get("target")))
 
 
 @router.post("/lab/decide")

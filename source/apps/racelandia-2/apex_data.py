@@ -494,7 +494,7 @@ def public_driver(d: dict) -> dict:
         "character":dict(d.get("character") or {}) if d["has_driver"] else {},
         "name": d["name"] if d["has_driver"] else "", "age": d["age"] if d["has_driver"] else None, "age_days": int(((time.time()-d["age_origin"])/AGE_YEAR_SECONDS % 1)*365) if d["has_driver"] and d.get("age_origin") else 0,
         "start_reaction_ms":round(training_rules.start_delay(d["skills"]["reaction"],d["energy"])*1000), "driving_energy_factor":training_rules.driving_energy(1,d["skills"]["fitness"]),
-        "car_level":d["car_level"] if d["has_car"] else 0, "has_driver": bool(d["has_driver"]), "has_car": bool(d["has_car"]), "pilot_id": d["pilot_id"], "car_id": d["car_id"],
+        "car_level":d["car_level"] if d["has_car"] else 0, "car_strength":team.car_strength(d["lab"] if isinstance(d.get("lab"),dict) else parts_lab.load_lab(d.get("lab")),d.get("fitted") or {},d["parts"],d["car_level"]) if d["has_car"] else 0, "has_driver": bool(d["has_driver"]), "has_car": bool(d["has_car"]), "pilot_id": d["pilot_id"], "car_id": d["car_id"],
         "aging": d["has_driver"] and d["age"] >= 32, "skills": {k: round(sk[k], 2) for k in SKILLS} if d["has_driver"] else {},
         "budget": d["budget"], "energy": math.floor(d["energy"]*1000)/1000, "energy_regen_hour": specialists.regen_pid(d["player_id"])*3600, "trainings": d["trainings"], "runs": d["runs"],
         "reach": {k: round(reach[k], 2) for k in SKILLS} if d["has_driver"] else {},
@@ -675,31 +675,23 @@ def forecast(date_ord: int) -> list:
             rain[h] = rnd.uniform(0.3, 0.9)
     amp = 7 if kind in ("clear", "partly") else 3.5
     out = []
-    water = 0.0
     dry_hours = 6
     cloud = cloud_base
+    sol = []
     for h in range(24):
         sun = max(0.0, math.sin((h - 6) / 14 * math.pi)) if 6 <= h <= 20 else 0.0
         cloud = min(1.0, max(0.0, cloud + rnd.gauss(0, 0.08) + (0.5 - cloud) * 0.05)) if kind != "clear" else min(0.3, max(0.0, cloud + rnd.gauss(0, 0.04)))
         if rain[h] > 0:
             cloud = max(cloud, 0.8)
         air = base - amp * 0.5 + amp * max(0.0, math.sin((h - 8) / 14 * math.pi)) - 1.5 * cloud
-        evap = 0.5 - 0.2 * sun * (1 - cloud)
-        water = water * evap + 3.2 * rain[h]
-        water = min(6.0, water)
-        dry_hours = 0 if water > 0.3 else dry_hours + 1
-        solar = 20 * sun * (1 - 0.75 * cloud)
-        track = air + solar
-        if water > 0.3:
-            track = air + 1.0
-        elif water > 0.05:
-            track = air + 0.4 * solar
-        rubber = 0.955 + 0.022 * min(dry_hours, 6) / 6
-        out.append({
-            "air": round(air, 1), "track": round(track, 1), "cloud": round(cloud, 2), "rain": round(rain[h], 3),
-            "water": round(water if water > 0.02 else 0.0, 2), "sun": round(sun, 2),
-            "hum": round(40 + 40 * cloud + 20 * rain[h], 0), "rubber": round(rubber, 3),
-        })
+        sol.append(20 * sun * (1 - 0.75 * cloud))
+        out.append({"air": round(air, 1), "cloud": round(cloud, 2), "rain": round(rain[h], 3), "sun": round(sun, 2),
+                    "hum": round(40 + 40 * cloud + 20 * rain[h], 0)})
+    # the water follows the rain minute by minute and dries by itself once it stops (see drying.py)
+    season.drying().finish(out, sol)
+    for e in out:
+        dry_hours = 0 if e["water"] > 0.3 else dry_hours + 1
+        e["rubber"] = round(0.955 + 0.022 * min(dry_hours, 6) / 6, 3)
     return out
 
 
@@ -1120,12 +1112,11 @@ def _save_lab(conn, d: dict):
     conn.execute("UPDATE driver SET lab=?, warehouse=? WHERE player_id=?", (json.dumps(d["lab"]), json.dumps(d["warehouse"]), d["player_id"]))
 
 
-def research_start(player_id: str, part: str, base_id: str, push) -> str | None:
+def research_start(player_id: str, part: str, base_id: str, target) -> str | None:
     """Hire the team for one research. The price is flat and not returned, whatever they find."""
     if part not in PARTS:
         return "part"
-    push = parts_lab.clean_push(push)
-    if push is None or not isinstance(base_id, str):
+    if not isinstance(base_id, str) or not isinstance(target, dict):
         return "research"
     get_driver(player_id)
     conn = _connect()
@@ -1142,11 +1133,15 @@ def research_start(player_id: str, part: str, base_id: str, push) -> str | None:
             return "research"
         if len([g for g in lab["designs"] if g["part"] == part]) >= parts_lab.MAX_DESIGNS:
             return "designs_full"
-        cost = parts_lab.RESEARCH_COST[part]
+        target = parts_lab.clean_target(part, base, target)
+        if target is None:
+            return "research"
+        cost = parts_lab.research_cost(lab, part)
         if d["budget"] < cost:
             return "budget"
         now = time.time()
-        lab["research"] = {"part": part, "base": base["id"], "push": push, "cost": cost, "started": now,
+        lab["research"] = {"part": part, "base": base["id"], "target": target, "skill": specialists.level_of(conn, player_id, "mechanic"),
+                           "gen": lab["done"].get(part, 0), "salt": str(player_id), "cost": cost, "started": now,
                            "done_at": now + parts_lab.research_seconds(lab, part), "seed": random.getrandbits(40), "status": "running"}
         lab["done"][part] = lab["done"].get(part, 0) + 1
         team.note(conn,player_id,"research",{'part':part})
@@ -1175,7 +1170,9 @@ def research_decide(player_id: str, action: str) -> str | None:
             part = r["part"]
             ver = max(lab["next_ver"].get(part, 2), 2)
             lab["next_ver"][part] = ver + 1
-            lab["designs"].append({"id": f"{part}-{ver}", "part": part, "ver": ver, "stats": r["report"]["after"], "base": r["base"]})
+            lab["designs"].append({"id": f"{part}-{ver}", "part": part, "ver": ver, "stats": r["report"]["after"], "base": r["base"],
+                                   "params": r["report"].get("params_after"), "at": time.time()})
+        parts_lab.log_research(lab, r, action == "accept", time.time())
         lab["research"] = None
         conn.execute("UPDATE driver SET lab=? WHERE player_id=?", (json.dumps(lab), player_id))
         career_world.human_activity(conn, player_id, time.time(), 'design_accept' if action == 'accept' else 'design_reject', part=r["part"])
@@ -1324,8 +1321,21 @@ def sell_stock_below(player_id, kind, threshold, ids, expected_total):
         conn.close()
 
 
-def _public_design(g: dict, part: str) -> dict:
+def _mechanic_level(player_id):
+    conn = _connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        level = specialists.level_of(conn, player_id, "mechanic")
+        conn.commit()
+        return level
+    finally:
+        conn.close()
+
+
+def _public_design(g: dict, part: str, salt: str, level) -> dict:
     return {"id": g["id"], "ver": g["ver"], "stats": g["stats"], "stock": bool(g.get("stock")),
+            "params": parts_lab.params_of(g, part), "eff": parts_lab.efficiency(g["stats"]), "at": g.get("at"), "base": g.get("base"),
+            "hints": parts_lab.hints(part, g, level, salt),
             "cost": parts_lab.unit_cost(part, g["stats"], PARTS[part]["new"]),
             "seconds": parts_lab.build_seconds(part, g["ver"], g["stats"])}
 
@@ -1335,27 +1345,34 @@ def public_lab(d: dict) -> dict:
     research = None
     r = lab["research"]
     if r:
-        research = {k: r[k] for k in ("part", "base", "push", "cost", "started", "done_at", "status")}
+        research = {k: r[k] for k in ("part", "base", "cost", "started", "done_at", "status")}
+        research["target"] = r.get("target")
         if r["status"] == "ready":
             part, after = r["part"], r["report"]["after"]
             now_mods, new_mods = car_mods_of(d), parts_lab.car_mods(fitted_stats(d, {part: after}))
-            research["report"] = {"before": r["report"]["before"], "after": after,
+            research["report"] = {"before": r["report"]["before"], "after": after, "params_before": r["report"].get("params_before"),
+                                  "params_after": r["report"].get("params_after"),
+                                  "eff_before": parts_lab.efficiency(r["report"]["before"]), "eff_after": parts_lab.efficiency(after),
                                   "unit_cost": parts_lab.unit_cost(part, after, PARTS[part]["new"]),
                                   "seconds": parts_lab.build_seconds(part, lab["next_ver"].get(part, 2), after),
                                   "balance": new_mods["balance"], "balance_now": now_mods["balance"],
                                   "pace": new_mods["pace"], "pace_now": now_mods["pace"]}
     mods = car_mods_of(d)
+    level = _mechanic_level(d["player_id"])
     return {
         "now": time.time(),
-        "designs": {p: [_public_design(g, p) for g in parts_lab.designs_of(lab, p)] for p in PARTS},
+        "designs": {p: [_public_design(g, p, str(d["player_id"]), level) for g in parts_lab.designs_of(lab, p)] for p in PARTS},
+        "log": lab.get("log", [])[-40:],
         "fitted": {p: d["fitted"].get(p, parts_lab.stock_id(p)) for p in PARTS},
         "research": research, "queue": lab["queue"],
-        "info": {p: {"cost": parts_lab.RESEARCH_COST[p], "seconds": parts_lab.research_seconds(lab, p)} for p in PARTS},
+        "info": {p: {"cost": parts_lab.research_cost(lab, p), "seconds": parts_lab.research_seconds(lab, p)} for p in PARTS},
         "balance": mods["balance"], "pace": mods["pace"], "mass": mods["sim"]["mass"],
         "repair_cost": {p: repair_price(d, p, d["parts"][p]) for p in PARTS},
         "consts": {"segs": list(parts_lab.SEGS), "stock": parts_lab.STOCK, "safe": parts_lab.SAFE, "limit": parts_lab.LIMIT,
                    "push_min": parts_lab.PUSH_MIN, "push_max": parts_lab.PUSH_MAX, "max_batch": parts_lab.MAX_BATCH,
-                   "max_queue": parts_lab.MAX_QUEUE},
+                   "max_queue": parts_lab.MAX_QUEUE, "params": parts_lab.public_params(), "pmin": parts_lab.PARAM_MIN,
+                   "pmax": parts_lab.PARAM_MAX, "pstock": parts_lab.PARAM_STOCK, "max_move": parts_lab.MAX_MOVE,
+                   "max_total": parts_lab.MAX_TOTAL_MOVE},
     }
 
 
@@ -1830,9 +1847,7 @@ def staff_train_start(player_id: str, game: str, member_id: str):
         if not training_rules.consume(conn, player_id, now):
             return None, 'training_limit'
         difficulty = specialists.difficulty(p['level'])
-        p["energy"] -= specialists.TRAIN_ENERGY
-        p["energy_ts"] = now
-        conn.execute("UPDATE staff_member SET profile=? WHERE id=?", (json.dumps(p), member_id))
+        specialists.spend_energy(conn, player_id, row["role"], now, specialists.regen(conn, player_id), specialists.TRAIN_ENERGY)
         conn.execute("INSERT INTO training (tid,player_id,game,started,difficulty,pilot_id,subject,mechanic) VALUES (?,?,?,?,?,?,?,?)",
                      (tid, player_id, game, now, difficulty, None, member_id, 'staff'))
         conn.commit()
@@ -1940,10 +1955,8 @@ def train_finish(player_id: str, tid: str, result: dict):
         if t['mechanic']=='staff':
             row=conn.execute('SELECT * FROM staff_member WHERE id=? AND player_id=?',(t['subject'],player_id)).fetchone()
             if not row:return None,'session'
-            profile=json.loads(row['profile'])
             quick=time.time()-t['started']<specialists.MIN_SECONDS
-            p,gain=specialists.apply_training(profile,specialists.score(result),valid=not quick)
-            conn.execute('UPDATE staff_member SET profile=? WHERE id=?',(json.dumps(profile),t['subject']))
+            p,gain=specialists.apply_role_training(conn,player_id,row['role'],row['id'],specialists.score(result),valid=not quick)
             conn.execute('UPDATE training SET done=1 WHERE tid=?',(tid,))
             career_world.human_activity(conn, player_id, time.time(), 'training')
             conn.commit()
@@ -2176,7 +2189,7 @@ def start_kart(pid, language):
         roster = [dict(p, livery=liveries[i % len(liveries)]) for i, p in enumerate(roster)]
         config, tyres = kart.configuration(
             globals(), roster, circuit['profile'], circuit, random.getrandbits(31),
-            dict(w0=forecast[hour]['water'], w1=forecast[(hour + 1) % 24]['water']),
+            dict(w0=forecast[hour]['water'], w1=season.drying().water_at(forecast, hour + .33)),
         )
         token = uuid.uuid4().hex
         ticket_sales = career_world.local_tickets(
@@ -2188,7 +2201,7 @@ def start_kart(pid, language):
                                                         occupancy=ticket_sales['occupancy']),
                        entries={p['id']: dict(name=p['name'], name_identity=p['name_identity'], tyre_set=tyres,
                                                tyres=[tyres]) for p in roster},
-                       coach=specialists.coach_bonus(conn, pid))
+                       coach=0.0)
         conn.execute('INSERT INTO career_session(id,player_id,pilot_id,kind,payload,started) VALUES(?,?,?,?,?,?)',
                      (token, pid, roster[0]['id'], 'academy_race', json.dumps(payload), now))
         payload['track_records'] = session_track_records(conn, pid, payload)
@@ -2245,14 +2258,16 @@ def finish_kart(pid, token, report, language):
         entries = {entry['id']: entry for entry in cfg['entries']}
         roster = {pilot['id']: pilot for pilot in state['roster']}
         gains = {}
-        for row in classification:
+        for place, row in enumerate(classification):
             ident = row['id']
             wear, stats, mistakes = telemetry[ident]
             row['tyre_remaining'] = 100 - round(wear * 100)
             if ident in roster:
+                # places gained against the grid, -1 for a junior who did not finish
+                gained = -1.0 if row['dnf'] else (entries[ident]['grid'] - place) / max(1, len(classification) - 1)
                 gains[ident] = kart.train(roster[ident], entries[ident], laps_by[ident], cfg['laps'],
                                           wear, stats, mistakes + int(bool(row['dnf'])),
-                                          payload['coach'], training_rules)
+                                          max(-1.0, min(1.0, gained)), training_rules)
         lap_details = kart_lap_details(conn, pid, payload, laps_by, session['started'])
         ticket_sales = payload.get('tickets')
         if ticket_sales:
@@ -2586,7 +2601,7 @@ def reserve_session(player_id: str, kind: str, setup: dict, compound: str, laps:
             track=meta['track'];circuit=track_of(current,track)
             if not circuit:return None,"no_track"
             meta['pace']=circuit['ref']['pace'];meta['profile']=circuit['profile']
-            meta['time_factor']=grip_factor((meta['weather']['w0']+meta['weather']['w1'])/2)*meta['pace']
+            meta['time_factor']=grip_factor(meta['weather'].get('avg',(meta['weather']['w0']+meta['weather']['w1'])/2))*meta['pace']
             cost = 0
         opened=current;titular=None
         if driver:
@@ -3099,7 +3114,7 @@ def _settle_car(conn,player_id,token,started,run,d,msg,weekend_result=None,car_r
                 air=cond["air"],track_temp=cond["track"],spins=int(_f(msg.get("spins"),0,100)),pits=len(msg["pits"]) if isinstance(msg.get("pits"),list) else 0)
 
 
-CAREER_TABLES = ("runs", "lap_log", "laps", "training", "career_session", "track_lap_record", "team_car", "team_pilot", "team_offer", "finance_ledger", "team_loan", "crew_member", "crew_offer", "rival_field", "sponsor_contract", "sponsor_event", "training_hall_state", "staff_member", "staff_offer", "staff_retired", "academy", "academy_racing", "practice_starts", "career_world", "career_activity", "career_activity_read")
+CAREER_TABLES = ("runs", "lap_log", "laps", "training", "career_session", "track_lap_record", "team_car", "team_pilot", "team_offer", "finance_ledger", "team_loan", "crew_member", "crew_offer", "rival_field", "sponsor_contract", "sponsor_event", "training_hall_state", "staff_member", "staff_role_energy", "staff_offer", "staff_retired", "academy", "academy_racing", "practice_starts", "career_world", "career_activity", "career_activity_read")
 ARCHIVE_KEEP = 7 * 86400
 
 

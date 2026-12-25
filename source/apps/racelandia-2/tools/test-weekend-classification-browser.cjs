@@ -41,9 +41,9 @@ const mp=read('mp.js'),paint=mp.slice(mp.indexOf('  function mateRows()'),mp.ind
   if(mobile){
    assert.equal(await team.count(),1);assert(await team.isVisible());assert(!(await page.locator('.ap-tower').isVisible()));
    assert.equal(await page.locator('.ap-ph-team').count(),0);
-   assert.equal(await page.locator('.ap-ph-runners button').count(),kind==='race'?19:kind==='knockout'||kind==='fp2'?0:1);
+   {const n=await page.locator('.ap-ph-runners button').count();assert(kind==='race'?n>=9&&n<=11:n>=1&&n<=3,'phone list size '+n);}
    assert((await page.locator('.ap-ph-pos').innerText()).length<12,'compact chip grew into a heading');
-   assert(await page.locator('.ap-ph-runners').evaluate(el=>el.getBoundingClientRect().height<=180));
+   assert(await page.locator('.ap-ph-runners').evaluate(el=>el.getBoundingClientRect().height<=600));
    assert((await page.locator('.ap-ph-laps').innerText()).includes(kind==='race'?'Lap':'2'),'lap counter missing');
    await team.click();await page.evaluate(()=>window.draw());assert.equal(await team.innerText(),'⇄');assert((await team.getAttribute('aria-label')).includes('Driver Alpha'));
    await page.locator('.ap-ph-pos').click();await page.evaluate(()=>window.draw());

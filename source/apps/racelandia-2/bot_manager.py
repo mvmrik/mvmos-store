@@ -461,16 +461,30 @@ def _find_best(lab, fitted, part):
     return best, best_pace
 
 
-def _push(team, at, part, rnd):
-    """With a chief mechanic the team knows the safe zone and stays in it; without one it guesses."""
+def _target(team, team_id, at, part, base, rnd):
+    """The settings a team asks for, by the player's own rules: with a chief mechanic it moves toward the zones he
+    advises (the same zones the player sees), without one it guesses a couple of settings."""
     pl = D['parts_lab']
-    push = dict.fromkeys(pl.SEGS, 0.0)
-    if level(team, 'mechanic', at):
-        push['perf'] = float(round(pl.SAFE * .75))
-        push['dur'] = float(round(pl.SAFE * .25))
+    params = pl.params_of(base, part)
+    target = dict(params)
+    lv = level(team, 'mechanic', at)
+    zones = pl.hints(part, base, lv, str(team_id))
+    if zones:
+        moves = []
+        for key, (lo, hi, mid) in zones.items():
+            if abs(mid - params[key]) > 3:
+                moves.append((key, mid - params[key]))
+        rnd.shuffle(moves)
+        left = pl.MAX_TOTAL_MOVE
+        for key, gap in moves[:rnd.randint(3, 5)]:
+            step = int(round(max(-pl.MAX_MOVE, min(pl.MAX_MOVE, gap)) * rnd.uniform(.6, 1.0)))
+            step = max(-left, min(left, step))
+            target[key] = max(pl.PARAM_MIN, min(pl.PARAM_MAX, params[key] + step))
+            left -= abs(step)
     else:
-        push['perf'] = float(rnd.randint(4, 16))
-    return push
+        for key in rnd.sample(list(params), 2):
+            target[key] = max(pl.PARAM_MIN, min(pl.PARAM_MAX, params[key] + rnd.choice((-1, 1)) * rnd.randint(3, 8)))
+    return target, lv
 
 
 def weekend_lock(world, team_id, team):
@@ -521,7 +535,7 @@ def _garage(conn, d, world, team_id, team, at, rnd):
             part = r['part']
             ver = max(lab['next_ver'].get(part, 2), 2)
             lab['next_ver'][part] = ver + 1
-            lab['designs'].append(dict(id=f'{part}-{ver}', part=part, ver=ver, stats=r['report']['after'], base=r['base']))
+            lab['designs'].append(dict(id=f'{part}-{ver}', part=part, ver=ver, stats=r['report']['after'], base=r['base'], params=r['report'].get('params_after'), at=at))
         lab['research'] = None
         _record(conn, d, world, team_id, at, 'design_accept' if better else 'design_reject', part=part if better else r['part'])
     # fit the best built part, a better design or a fresher unit of the same design
@@ -593,22 +607,21 @@ def _garage(conn, d, world, team_id, team, at, rnd):
     if not lab.get('research'):
         options = []
         for part in parts:
-            cost = pl.RESEARCH_COST[part]
+            cost = pl.research_cost(lab, part)
             if team['balance'] - cost < 1_000_000:
                 continue
             if len([g for g in lab['designs'] if g['part'] == part]) >= pl.MAX_DESIGNS:
                 continue
             fitted = team['cars'][0]['fitted']
             base, before = _best_design(lab, fitted, part)
-            push = _push(team, at, part, rnd)
-            hoped = {s: base['stats'][s] + push[s] for s in pl.SEGS}
-            trial = dict(lab, designs=lab['designs'] + [dict(id='trial', part=part, ver=0, stats=hoped)])
-            gain = pl.car_mods(fitted_stats(trial, dict(fitted, **{part: 'trial'})))['pace'] - before
-            if gain > 0:
-                options.append((gain / cost * rnd.uniform(.8, 1.2), part, base, push, cost))
+            target, skill = _target(team, team_id, at, part, base, rnd)
+            if target == pl.params_of(base, part):
+                continue
+            # a team does not know what a research will find: it favours the cheap parts it has researched least
+            options.append((rnd.uniform(.5, 1.5) / cost / (1 + max(0.0, pl.efficiency(base['stats']) - 100) / 40), part, base, target, skill, cost))
         if options:
-            _, part, base, push, cost = max(options, key=lambda o: o[0])
-            lab['research'] = dict(part=part, base=base['id'], push=push, cost=cost, started=at,
+            _, part, base, target, skill, cost = max(options, key=lambda o: o[0])
+            lab['research'] = dict(part=part, base=base['id'], target=target, skill=skill, gen=lab['done'].get(part, 0), salt=str(team_id), cost=cost, started=at,
                                    done_at=at + pl.research_seconds(lab, part), seed=rnd.getrandbits(40), status='running')
             lab['done'][part] = lab['done'].get(part, 0) + 1
             team['balance'] -= cost

@@ -14,6 +14,19 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+_DRYING = None
+
+
+def _drying():
+    global _DRYING
+    if _DRYING is None:
+        import importlib.util, os
+        spec = importlib.util.spec_from_file_location('apex_drying', os.path.join(os.path.dirname(os.path.realpath(__file__)), 'drying.py'))
+        _DRYING = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_DRYING)
+    return _DRYING
+
+
 URL = "https://api.open-meteo.com/v1/forecast"
 TTL = 3 * 3600
 
@@ -33,34 +46,27 @@ def _tables(raw: dict) -> dict:
     h = raw["hourly"]
     times = h["time"]
     n = len(times)
-    water = 0.0
-    dry = 6
-    days = {}
+
+    def val(i, key, default=0.0):
+        v = h.get(key, [None] * n)[i]
+        return default if v is None else float(v)
+    rows, sol = [], []
     for i in range(n):
-        def val(key, default=0.0):
-            v = h.get(key, [None] * n)[i]
-            return default if v is None else float(v)
-        hour = int(times[i][11:13])
-        air = val("temperature_2m", 12.0)
-        cloud = min(1.0, max(0.0, val("cloud_cover", 40.0) / 100.0))
-        mm = max(0.0, val("precipitation"))
-        rain = min(1.0, mm / 2.5)
-        sun = min(1.0, max(0.0, val("shortwave_radiation") / 800.0))
-        evap = 0.5 - 0.2 * sun * (1 - cloud)
-        water = min(6.0, water * evap + 3.2 * rain)
-        dry = 0 if water > 0.3 else dry + 1
-        solar = 20 * sun * (1 - 0.75 * cloud)
-        track = air + solar
-        if water > 0.3:
-            track = air + 1.0
-        elif water > 0.05:
-            track = air + 0.4 * solar
-        days.setdefault(times[i][:10], []).append({
-            "air": round(air, 1), "track": round(track, 1), "cloud": round(cloud, 2), "rain": round(rain, 3),
-            "water": round(water if water > 0.02 else 0.0, 2), "sun": round(sun, 2),
-            "hum": round(val("relative_humidity_2m", 60.0)), "rubber": round(0.955 + 0.022 * min(dry, 6) / 6, 3),
-            "pp": round(val("precipitation_probability") / 100.0, 2), "hour": hour,
-        })
+        air = val(i, "temperature_2m", 12.0)
+        cloud = min(1.0, max(0.0, val(i, "cloud_cover", 40.0) / 100.0))
+        rain = min(1.0, max(0.0, val(i, "precipitation")) / 2.5)
+        sun = min(1.0, max(0.0, val(i, "shortwave_radiation") / 800.0))
+        rows.append({"air": round(air, 1), "cloud": round(cloud, 2), "rain": round(rain, 3), "sun": round(sun, 2)})
+        sol.append(20 * sun * (1 - 0.75 * cloud))
+    # the water on the track follows the rain minute by minute and dries by itself once it stops (see drying.py)
+    _drying().finish(rows, sol)
+    days = {}
+    dry = 6
+    for i, e in enumerate(rows):
+        dry = 0 if e["water"] > 0.3 else dry + 1
+        e.update({"hum": round(val(i, "relative_humidity_2m", 60.0)), "rubber": round(0.955 + 0.022 * min(dry, 6) / 6, 3),
+                  "pp": round(val(i, "precipitation_probability") / 100.0, 2), "hour": int(times[i][11:13])})
+        days.setdefault(times[i][:10], []).append(e)
     return {d: v for d, v in days.items() if len(v) == 24}
 
 

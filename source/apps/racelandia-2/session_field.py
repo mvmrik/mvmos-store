@@ -11,6 +11,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -20,7 +21,8 @@ _DIR = os.path.dirname(os.path.realpath(__file__))
 _SCRIPT = os.path.join(_DIR, "session_field.mjs")
 _CACHE = os.path.join(tempfile.gettempdir(), "racelandia2-session-field")
 WORKERS = max(1, min(4, os.cpu_count() or 2))
-TIMEOUT = 180
+TIMEOUT = 300
+ATTEMPTS = 3
 
 
 def _node():
@@ -71,10 +73,12 @@ def _run(job):
 def simulate(meta, tracks):
     """One result per rival of meta['roster'], in order: dict(id, laps, segments, trace, replay), or None."""
     if not _node() or not meta.get("roster"):
+        print("racelandia-2 session_field: node not found or empty roster: timetable used", file=sys.stderr, flush=True)
         return None
     try:
         job = build_job(meta, tracks)
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError) as e:
+        print(f"racelandia-2 session_field: job not built ({type(e).__name__}: {e}): timetable used", file=sys.stderr, flush=True)
         return None
     if not job:
         return None
@@ -89,13 +93,19 @@ def simulate(meta, tracks):
 
 
 def _drive(job, rivals):
+    """Every driver of `rivals` driven for real. A failed run is repeated (a busy machine, a killed process);
+    only when every attempt fails is None returned, and the reason is written to stderr (the service log)."""
     chunks = [rivals[i::WORKERS] for i in range(WORKERS)]
-    try:
-        with ThreadPoolExecutor(WORKERS) as pool:
-            parts = list(pool.map(lambda c: _run(dict(job, rivals=c)) if c else [], chunks))
-    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
-        return None
-    return {x["id"]: x for part in parts for x in part}
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with ThreadPoolExecutor(WORKERS) as pool:
+                parts = list(pool.map(lambda c: _run(dict(job, rivals=c)) if c else [], chunks))
+            return {x["id"]: x for part in parts for x in part}
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+            print(f"racelandia-2 session_field: attempt {attempt}/{ATTEMPTS} failed: {type(e).__name__}: {str(e)[-400:]}",
+                  file=sys.stderr, flush=True)
+            time.sleep(2 * attempt)
+    return None
 
 
 def _second_runs(job, by_id):
@@ -144,12 +154,14 @@ def _simulate_locked(job, path):
     rivals = job["rivals"]
     by_id = _drive(job, rivals)
     if by_id is None or any(r["id"] not in by_id for r in rivals):
+        print("racelandia-2 session_field: the drivers could not be driven: timetable used", file=sys.stderr, flush=True)
         return None
     # a driver whose first time is not safe goes out again; nobody else drives more than he planned
     take = _second_runs(job, by_id)
     if take:
         again = _drive(dict(job, take=take), [r for r in rivals if r["id"] in take])
         if again is None:
+            print("racelandia-2 session_field: the second runs could not be driven: timetable used", file=sys.stderr, flush=True)
             return None
         by_id.update(again)
     result = [by_id[r["id"]] for r in rivals]

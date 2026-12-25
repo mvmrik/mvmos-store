@@ -108,15 +108,28 @@ export function specialistEffect(role, lv) {
   return n;
 }
 
-function specialistCard(c, role, m, offers) {
+const openPanels = new Set();   // the roles whose helpers the player has opened: 'helpers:role'
+
+function offerRows(c, role, offers, busy) {
+  return offers.map(o => `<div class="ap-offer"><div><b>${c.esc(personName(c, o))}</b> <span class="ap-stars">${stars(o.stars)}</span>
+      <div class="ap-hint">${c.esc(c.t(o.age_days!=null?'ap_age_days':'ap_age',{n:o.age,d:o.age_days}))} · ${c.esc(c.t('ap_spec_retires', { n: o.retire }))} · ${c.esc(c.t('ap_spec_level'))} ${Math.round(o.level)}</div>
+      <div class="ap-hint">${c.esc(c.t('ap_daily_salary'))}: ${c.money(o.salary)}</div></div>
+      <button class="ap-btn ap-sm" data-spec-hire="${c.esc(o.id)}" data-role="${c.esc(role)}" ${!busy && c.G.driver.budget >= o.price ? '' : 'disabled'}>${c.esc(c.t('ap_crew_hire'))} · ${c.money(o.price)}</button></div>`).join('');
+}
+
+function helperRows(c, helpers, busy) {
+  return helpers.map(h => `<div class="ap-offer"><div><b>${c.esc(personName(c, h))}</b> <span class="ap-stars">${stars(h.stars)}</span>
+      <div class="ap-hint">${c.esc(c.t(h.age_days!=null?'ap_age_days':'ap_age',{n:h.age,d:h.age_days}))} · ${c.esc(c.t('ap_spec_retires', { n: h.retire }))} · ${c.esc(c.t('ap_spec_years', { n: Math.floor(h.years) }))}</div>
+      <div class="ap-hint">${c.esc(c.t('ap_spec_level'))} <b>${h.level.toFixed(1)}</b> · ${c.esc(c.t('ap_daily_salary'))}: ${c.money(h.salary)}</div></div>
+      <button class="ap-btn ap-sm ap-ghost" data-spec-dismiss="${c.esc(h.id)}" data-name="${c.esc(personName(c, h))}" ${busy ? 'disabled' : ''}>${c.esc(c.t('ap_crew_dismiss'))}</button></div>`).join('');
+}
+
+function specialistCard(c, role, m, offers, helpers = []) {
   const busy = !!c.G.career.active_session, S = c.G.specialists;
   const roleDescription = c.t('ap_role_' + role + '_does');
   const title = `<div class="ap-bar"><h3 data-specialist-role="${c.esc(role)}">${ROLE_ICON[role]} ${c.esc(c.t('ap_role_' + role))}</h3><span class="ap-crew-tag">${c.esc(c.t('ap_spec_alone'))}</span></div>`;
   if (!m) {
-    const rows = offers.map(o => `<div class="ap-offer"><div><b>${c.esc(personName(c, o))}</b> <span class="ap-stars">${stars(o.stars)}</span>
-      <div class="ap-hint">${c.esc(c.t(o.age_days!=null?'ap_age_days':'ap_age',{n:o.age,d:o.age_days}))} · ${c.esc(c.t('ap_spec_retires', { n: o.retire }))} · ${c.esc(c.t('ap_spec_level'))} ${Math.round(o.level)}</div>
-      <div class="ap-hint">${c.esc(c.t('ap_daily_salary'))}: ${c.money(o.salary)}</div></div>
-      <button class="ap-btn ap-sm" data-spec-hire="${c.esc(o.id)}" data-role="${c.esc(role)}" ${!busy && c.G.driver.budget >= o.price ? '' : 'disabled'}>${c.esc(c.t('ap_crew_hire'))} · ${c.money(o.price)}</button></div>`).join('');
+    const rows = offerRows(c, role, offers, busy);
     return `<div class="ap-card ap-crew-card empty">${title}<p class="ap-hint">${c.esc(roleDescription)}</p><p class="ap-warn">${c.esc(c.t('ap_fx0_' + role))}</p>${rows || `<p class="ap-hint">${c.esc(c.t('ap_crew_no_offers'))}</p>`}</div>`;
   }
   const can = m.energy >= S.train_energy && !busy && c.G.training_hall?.remaining;
@@ -129,7 +142,10 @@ function specialistCard(c, role, m, offers) {
     <div class="ap-set-h"><span>${c.esc(c.t('ap_driver_energy_label'))}</span><output>${Math.floor(m.energy)}%</output></div><div class="ap-meter ap-energy"><i style="width:${m.energy}%"></i></div>
     <div class="ap-crew-actions"><button class="ap-btn ap-sm" data-staff-train="${c.esc(S.games[role])}" data-member="${c.esc(m.id)}" ${can ? '' : 'disabled'}>${c.esc(c.t('ap_train'))}<small>⚡ ${S.train_energy}%</small></button>
       <button class="ap-btn ap-sm ap-ghost" data-spec-dismiss="${c.esc(m.id)}" data-name="${c.esc(personName(c, m))}" ${busy ? 'disabled' : ''}>${c.esc(c.t('ap_crew_dismiss'))}</button></div>
-    <div class="ap-hint">${c.esc(c.t('ap_trd_' + S.games[role]))}</div></div>`;
+    <div class="ap-hint">${c.esc(c.t('ap_trd_' + S.games[role]))}</div>
+    ${helpers.length ? `<div class="ap-crew-actions"><button class="ap-btn ap-sm ap-ghost" data-spec-panel="helpers:${c.esc(role)}" aria-expanded="${openPanels.has('helpers:' + role)}">${c.esc(c.t('ap_spec_helpers', { n: helpers.length }))}</button></div>` : ''}
+    ${helpers.length && openPanels.has('helpers:' + role) ? `<p class="ap-hint">${c.esc(c.t('ap_spec_helpers_hint'))}</p>${helperRows(c, helpers, busy)}` : ''}
+</div>`;
 }
 const stars = v => '★'.repeat(Math.floor(v)) + (v % 1 >= 0.5 ? '½' : '') + '☆'.repeat(Math.max(0, 5 - Math.ceil(v)));
 
@@ -138,8 +154,13 @@ export function paintSpecialists(host, c) {
   render(host, `${c.heading}${c.nav}${c.hall}<div class="ap-crewpg">
     <div class="ap-card ap-crew-summary"><h2>${c.esc(c.t('ap_specialists'))}</h2><p class="ap-hint">${c.esc(c.t('ap_specialists_hint'))}</p>
       <div class="ap-tags"><span>${c.esc(c.t('ap_crew_staffed', { n: Object.values(S.members).filter(Boolean).length, m: S.roles.length }))}</span><span>${c.esc(c.t('ap_crew_cost_day'))}: ${c.money(S.daily)}</span></div>${retired}</div>
-    <div class="ap-crew-grid">${S.roles.map(r => specialistCard(c, r, S.members[r], S.market[r] || [])).join('')}</div></div>`);
+    <div class="ap-crew-grid">${S.roles.map(r => specialistCard(c, r, S.members[r], S.market[r] || [], S.helpers?.[r] || [])).join('')}</div></div>`);
   c.bind(host);
+  host.querySelectorAll('[data-spec-panel]').forEach(b => b.onclick = () => {
+    const k = b.dataset.specPanel;
+    if (openPanels.has(k)) openPanels.delete(k); else openPanels.add(k);
+    paintSpecialists(host, c);
+  });
   host.querySelectorAll('[data-staff-train]').forEach(b => b.onclick = () => c.train(b.dataset.staffTrain, b.dataset.member));
   host.querySelectorAll('[data-spec-hire]').forEach(b => b.onclick = async () => { b.disabled = true; await c.act('/specialists/hire', { role: b.dataset.role, offer: b.dataset.specHire }); });
   host.querySelectorAll('[data-spec-dismiss]').forEach(b => b.onclick = async () => {

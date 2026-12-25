@@ -79,13 +79,26 @@ export class TvDirector {
 }
 // Who is on the screen, in the corner, while the television camera is on.
 export function tvTag(view){
-  let box=null,text='';
+  let box=null,text='',watch=null;
+  // on a wide screen the lap timer sits at the top centre: the name goes just under it, never over it
+  const place=()=>{
+    if(!box)return;
+    if(innerWidth>640){
+      const timer=view.querySelector(':scope .ap-hud-t'),vr=view.getBoundingClientRect(),tr=timer?.getBoundingClientRect();
+      box.style.top=(tr&&tr.height?Math.max(10,Math.round(tr.bottom-vr.top+6)):10)+'px';
+    }else box.style.removeProperty('top');
+  };
   return {
     set(next){
-      if(!box){box=document.createElement('div');box.className='ap-tvtag';view.appendChild(box);}
+      if(!box){
+        box=document.createElement('div');box.className='ap-tvtag';view.appendChild(box);
+        const timer=view.querySelector(':scope .ap-hud-t');
+        if(timer&&window.ResizeObserver){watch=new ResizeObserver(place);watch.observe(timer);}
+      }
       if(text!==next){text=next;box.textContent=next;}
+      place();
     },
-    hide(){box?.remove();box=null;text='';},
+    hide(){watch?.disconnect();watch=null;box?.remove();box=null;text='';},
   };
 }
 // The strip at the top of the picture while a replay runs, with a button to go back to the live picture at once.
@@ -352,7 +365,17 @@ export function phoneHud(view,t){
   // Reuse the original compact timing style for every car on track, without a second heading.
   let runners=ph.querySelector('.ap-ph-runners');
   if(!runners){runners=document.createElement('div');runners.className='ap-ph-runners';ph.appendChild(runners);}
-  const driving=order.slice(1);
+  // The list is the classification down to the 10th place as far as the screen allows; our own cars close it,
+  // always in view, wherever they stand and whatever they are doing.
+  const ours=r=>r.classList.contains('mine')||r.classList.contains('teammate');
+  const place=r=>Number(r.querySelector('b')?.textContent);
+  const own=[...view.querySelectorAll('.ap-tower .ap-order-row:not(.ap-order-pin)')].filter(r=>ours(r)&&r!==top).sort((a,b)=>place(a)-place(b));
+  const others=order.slice(1).filter(r=>!ours(r)&&place(r)<=10);
+  const vr=view.getBoundingClientRect(),chipBox=chip.getBoundingClientRect(),bar=view.querySelector('.ap-ctl')?.getBoundingClientRect(),rowH=(runners.querySelector('button')?.offsetHeight||26)+4;
+  const room=Math.max(0,(bar&&bar.height?bar.top:vr.bottom)-Math.max(chipBox.bottom,vr.top)-44);
+  const fit=Math.max(own.length,Math.floor(room/rowH));
+  const driving=[...others.slice(0,Math.max(0,fit-own.length)),...own];
+  runners.style.maxHeight=Math.max(rowH*own.length,room)+'px';
   driving.forEach((entry,i)=>{
     let button=runners.children[i];
     if(!button){button=document.createElement('button');button.type='button';runners.appendChild(button);}
@@ -426,7 +449,7 @@ export function fitHud(view,t){
     switcher.style.top=Math.max(0,Math.min(floor,Math.max(156,a&&a.height?a.bottom-rect.top+6:156)))+'px';
   }
   const rows=tower.querySelector('#h-order,[data-race-order]');
-  if(rows){const head=(tower.querySelector('.ap-tower-head')?.offsetHeight||0)+(tower.querySelector('.ap-race-status')?.offsetHeight||0),own=tower.querySelector('#h-own-position')?.offsetHeight||0;rows.style.maxHeight=Math.max(78,room-head-own)+'px';rows.style.overflowY='auto';if(rows._classificationFocus)focusClassification(rows);}
+  if(rows){const head=(tower.querySelector('.ap-tower-head')?.offsetHeight||0)+(tower.querySelector('.ap-race-status')?.offsetHeight||0),own=tower.querySelector('#h-own-position')?.offsetHeight||0;const rowH=rows.querySelector(':scope > .ap-order-row:not(.ap-order-pin)')?.offsetHeight||0;/* room for both of our pinned cars and one more row */rows.style.maxHeight=Math.max(78,rowH*3,room-head-own)+'px';rows.style.overflowY='auto';if(rows._classificationFocus)focusClassification(rows);}
 }
 // Keep the authoritative 100 ms steps intact; render one step behind using the
 // accumulator fraction. Unwrapped distance also interpolates across the finish line.
@@ -455,7 +478,7 @@ const wxPct=c=>Math.round(100*Math.max(0,Math.min(1,c.pp!=null?Math.max(c.pp,c.r
 export function weatherShort(M,forecast,hf,t,span=10,half=0){
   const at=m=>M.SIM.condAt(forecast,hf+m/60),now=at(0).rain>WX_RAIN;let change=null;
   for(let s=15;s<=span*60&&change==null;s+=15)if((at(s/60).rain>WX_RAIN)!==now)change=Math.max(1,Math.round(s/60));
-  const FX=M.FX,state=`${wxSky(at(0))} ${esc(t(now?'ap_wx_raining':'ap_wx_not_raining'))}`;
+  const FX=M.FX,wat=at(0).water||0,state=`${wxSky(at(0))} ${esc(now?t('ap_wx_raining'):wat>.05?t(wat>1.05?'ap_wx_track_soaked':wat>.15?'ap_wx_track_wet':'ap_wx_track_damp')+' '+(wat<.1?wat.toFixed(2):wat.toFixed(1)):t('ap_wx_track_dry'))}`;
   if(half==null)return `<span>${state}</span><small>${esc(t('ap_wx_none'))}</small>`;
   const chance=FX.wxText(wxPct(at(0)),'r'+Math.floor(hf*6),half);
   if(!FX.wxShortOn(half))return `<span>${state} · ${chance}</span><small>${esc(t('ap_wx_hourly_only'))}</small>`;
@@ -464,13 +487,20 @@ export function weatherShort(M,forecast,hf,t,span=10,half=0){
   const top=Math.max(...[0,span/2,span].map(m=>wxPct(at(m))));
   return `<span>${state} · ${chance}</span><small>${esc(t('ap_wx_short_chance',{n:FX.wxText(top,'a'+Math.floor(hf*6),half),m:span}))}</small>`;
 }
+// How wet the track is expected to be: the word and the water, a range when the meteorologist is not exact
+function wxWaterText(M,water,key,half,t){
+  const r=M.FX.wxWater(water,key,half);if(!r)return '—';
+  const word=r.mid>1.05?'soaked':r.mid>.15?'wet':r.mid>.05?'damp':'dry',n=v=>v<.1?v.toFixed(2):v.toFixed(1);
+  if(word==='dry'&&r.hi<.1)return t('ap_wx_w_dry');
+  return t('ap_wx_w_'+word)+' '+(r.exact?n(r.lo):n(r.lo)+'–'+n(r.hi));
+}
 export function weatherLapsHtml(M,forecast,hf,lapSec,lap,laps,t,half=0){
   const rows=[];const last=Math.min(laps,lap+11);
   for(let n=lap;n<=last;n++){
     const m=(n-lap+.5)*lapSec/60,c=M.SIM.condAt(forecast,hf+m/60);
-    rows.push(`<tr><td>${n}</td><td>${esc(t('ap_wx_in',{n:Math.max(0,Math.round(m))}))}</td><td>${wxSky(c)}</td><td><b>${esc(M.FX.wxText(wxPct(c),'l'+n+':'+Math.floor(hf*2),half))}</b></td><td>${half<=6&&c.rain>WX_RAIN?esc(t('ap_wx_intensity',{n:(c.rain*2.5).toFixed(1)})):'—'}</td><td>${Math.round(c.track)}°</td></tr>`);
+    rows.push(`<tr><td>${n}</td><td>${esc(t('ap_wx_in',{n:Math.max(0,Math.round(m))}))}</td><td>${wxSky(c)}</td><td><b>${esc(M.FX.wxText(wxPct(c),'l'+n+':'+Math.floor(hf*2),half))}</b></td><td>${half<=6&&c.rain>WX_RAIN?esc(t('ap_wx_intensity',{n:(c.rain*2.5).toFixed(1)})):'—'}</td><td>${esc(wxWaterText(M,c.water||0,'w'+n+':'+Math.floor(hf*2),half,t))}</td><td>${Math.round(c.track)}°</td></tr>`);
   }
-  return `<div class="ap-sum-in ap-wxlaps" role="dialog" aria-modal="true"><h2>${esc(t('ap_wx_by_lap'))}</h2><div class="ap-scroll"><table class="ap-table"><tr><th>${esc(t('ap_wx_col_lap'))}</th><th></th><th></th><th>${esc(t('ap_wx_col_rain'))}</th><th>mm/h</th><th>${esc(t('ap_asphalt'))}</th></tr>${rows.join('')}</table></div><p class="ap-hint">${esc(t('ap_wx_by_lap_hint'))}</p><button class="ap-btn" data-wx-close>${esc(t('ap_close'))}</button></div>`;
+  return `<div class="ap-sum-in ap-wxlaps" role="dialog" aria-modal="true"><h2>${esc(t('ap_wx_by_lap'))}</h2><div class="ap-scroll"><table class="ap-table"><tr><th>${esc(t('ap_wx_col_lap'))}</th><th></th><th></th><th>${esc(t('ap_wx_col_rain'))}</th><th>mm/h</th><th>${esc(t('ap_wx_col_track'))}</th><th>${esc(t('ap_asphalt'))}</th></tr>${rows.join('')}</table></div><p class="ap-hint">${esc(t('ap_wx_by_lap_hint'))}</p><button class="ap-btn" data-wx-close>${esc(t('ap_close'))}</button></div>`;
 }
 export function openWeatherLaps(host,html){
   const ov=document.createElement('div');ov.className='ap-sum';
@@ -665,7 +695,10 @@ export function playRace({host,M,track,payload,t,money,time,sendPit,sendMode,sen
     if(!st||st.stops!==own.stops)st=stintOf[id]={stops:own.stops,lap:prog,wear:own.wear,fresh:!!st||prog<.5};
     const onSet=prog-st.lap,measured=st.fresh&&onSet>=1?Math.max(0,own.wear-st.wear)/onSet:null;
     // which tyres the track wants a lap from now: the strategist sees the water coming on the track
-    const lapSec=prog>.7?Math.max(30,(race.t-race.cfg.lights)/prog):90,ahead=Math.max(water,M.RACE.waterAt(race.cfg,race.t+lapSec));
+    const lapSec=prog>.7?Math.max(30,(race.t-race.cfg.lights)/prog):90,ahead0=Math.max(M.RACE.waterAt(race.cfg,race.t+lapSec*.5),M.RACE.waterAt(race.cfg,race.t+lapSec));
+    // the water the next lap will be driven on (a drying track does not keep the rain tyres in the plan); once the call was for rain tyres
+    // it is only withdrawn when the track is clearly drying out, so the advice does not flip back and forth around the limit
+    const ahead=planOf[id]?.rain&&ahead0>.08?Math.max(ahead0,.16):ahead0;
     const sets=free(id),have=new Set([own.compound,...sets.map(x=>x.compound)]);
     const wants=['S','M','H','I','W'].filter(c=>have.has(c)).sort((a,b)=>M.RACE.compoundGrip(b,ahead)-M.RACE.compoundGrip(a,ahead))[0]||own.compound;
     const wet=c=>c==='I'||c==='W',key=[id,own.laps,own.stops,own.compound,wet(wants)?wants:'dry'].join('|');

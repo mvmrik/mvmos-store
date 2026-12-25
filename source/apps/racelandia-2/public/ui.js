@@ -99,4 +99,35 @@ export function render(host, html) {
   return host;
 }
 
+// Menu rows that scroll sideways ([data-ui-scroll]) also move with the mouse: the wheel and dragging with the button held.
+if (!window.__apRowScroll) {
+  window.__apRowScroll = true;
+  const row = e => e.target.closest?.('[data-ui-scroll]');
+  document.addEventListener('wheel', e => {
+    const r = row(e);
+    if (!r || r.scrollWidth <= r.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const before = r.scrollLeft;
+    r.scrollLeft += e.deltaY;
+    if (r.scrollLeft !== before) e.preventDefault();
+  }, { passive: false });
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    const r = row(e);
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !r || r.scrollWidth <= r.clientWidth) return;
+    drag = { r, x: e.clientX, left: r.scrollLeft, moved: false };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    drag.moved = true;
+    drag.r.scrollLeft = drag.left - dx;
+  });
+  const end = () => { if (drag?.moved) { const r = drag.r; r.dataset.dragged = '1'; setTimeout(() => delete r.dataset.dragged, 60); } drag = null; };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+  // a drag must not count as a click on the button it ended on
+  document.addEventListener('click', e => { const r = row(e); if (r?.dataset.dragged) { e.preventDefault(); e.stopPropagation(); } }, true);
+}
+
 window.RacelandiaUI = { render, on };

@@ -502,7 +502,7 @@
     updateTrainingHall();
     updateKartStarts();
     const car=G.team?.cars.find(c=>c.id===d.car_id),pilot=G.team?.pilots.find(p=>p.id===d.pilot_id);
-    if(car){car.parts=d.parts;car.level=d.car_level;}
+    if(car){car.parts=d.parts;car.level=d.car_level;car.strength=d.car_strength;}
     if(pilot){pilot.name=d.name;pilot.energy=d.energy;pilot.overall=d.overall;pilot.age=d.age;pilot.age_days=d.age_days;}
   }
 
@@ -548,12 +548,20 @@
   }
   function wxNowHtml(SIM, forecast, hf, cn) {
     const o = wxOutlook(SIM, forecast, hf, 10), half = wxH();
-    const state = o.now ? _t('ap_wx_raining') + ' · ' + _t('ap_wx_intensity', { n: ((cn.rain || 0) * 2.5).toFixed(1) }) : _t('ap_wx_not_raining') + (half == null ? '' : ' · ' + _t('ap_wx_chance', { n: FX.wxText(rainPct(cn), 'n' + Math.floor(hf * 6), half).replace('%', '') }));
+    const rainText = _t('ap_wx_raining') + ' · ' + _t('ap_wx_intensity', { n: ((cn.rain || 0) * 2.5).toFixed(1) });
+    // one place tells it at a glance: raining (how much), wet (how wet) or dry
+    const lead = o.now ? rainText : trackText(cn);
+    const state = lead + (half == null || o.now ? '' : ' · ' + _t('ap_wx_chance', { n: FX.wxText(rainPct(cn), 'n' + Math.floor(hf * 6), half).replace('%', '') }));
     // phone: only the rain figure on the row, the whole text opens on a tap (see #h-wx click)
-    const brief = o.now ? _t('ap_wx_raining') + ' · ' + _t('ap_wx_intensity', { n: ((cn.rain || 0) * 2.5).toFixed(1) }) : _t('ap_wx_not_raining') + (half == null ? '' : ' · ' + FX.wxText(rainPct(cn), 'n' + Math.floor(hf * 6), half).replace('%', '') + '%');
+    const brief = lead + (half == null || o.now ? '' : ' · ' + FX.wxText(rainPct(cn), 'n' + Math.floor(hf * 6), half).replace('%', '') + '%');
     return `<b><span class="ap-wx-c">${sky(cn)} ${esc(brief)}</span><span class="ap-wx-f">${sky(cn)} ${esc(state)}</span></b><br><span class="ap-wx-a">${esc(_t('ap_air'))} ${Math.round(cn.air)}° · ${esc(_t('ap_asphalt'))} ${Math.round(cn.track)}°</span><br><small>${esc(wxAheadText(SIM, forecast, hf, o, 10))}</small>${FX.wxShortOn(half) ? `<br><small class="ap-hint">${esc(_t('ap_wx_tap'))}</small>` : ''}`;
   }
-  const recommend = c => (c.water > 1.2 ? 'W' : c.water > 0.08 || c.rain > 0.2 ? 'I' : c.track < 22 ? 'S' : c.track > 44 ? 'H' : 'M');
+  // Where the tyres change: intermediates from 0.15 of water (where the rivals change too; the grip curves cross at about 0.2), full wets from 1.05.
+  const WET_I = 0.15, WET_W = 1.05;
+  // The state of the track in one short phrase: dry, or how wet it is with the film of water as a number (the rain itself says how much falls)
+  const waterNum = w => (w < 0.1 ? w.toFixed(2) : w.toFixed(1));
+  const trackText = c => ((c.water || 0) > 0.05 ? _t(trackWetKey(c.water)) + ' ' + waterNum(c.water) : _t('ap_wx_track_dry'));
+  const recommend = c => (c.water > WET_W ? 'W' : c.water > WET_I || c.rain > 0.2 ? 'I' : c.track < 22 ? 'S' : c.track > 44 ? 'H' : 'M');
   const tinfo = () => G.tracks.find(t => t.id === curTrack) || G.tracks[0];
   const setup = () => setups[curTrack];
   // The setup is saved for the open car shortly after the last slider move. Anything still waiting is sent at once
@@ -1034,7 +1042,7 @@
       const pilot=team.pilots.find(p=>p.id===car.pilot_id);
       const wear=Object.values(car.parts || {}), condition=wear.length ? Math.round((1-wear.reduce((a,b)=>a+b,0)/wear.length)*100) : 100;
       return `<button type="button" class="ap-roster-card ap-car-choice" data-select-car="${esc(car.id)}" aria-label="${esc(_t('ap_open_car'))}: ${esc(carName(car))}" ${locked&&car.id!==team.active_car?'disabled':''}><div class="ap-roster-picture ap-roster-car" aria-busy="true"><div class="ap-car-loading" role="status">${esc(_t('ap_car_loading'))}</div><span class="ap-roster-number">${String(car.number).padStart(2,'0')}</span></div>
-        <div class="ap-roster-body"><h2>${esc(carName(car))}</h2><div class="ap-tags"><span>${esc(_t('ap_car_level',{n:car.level}))}</span>${car.id===team.active_car?`<span>${esc(_t('ap_selected'))}</span>`:''}</div>
+        <div class="ap-roster-body"><h2>${esc(carName(car))}</h2><div class="ap-tags"><span>${esc(_t('ap_car_level',{n:Math.round(car.strength??car.level)}))}</span>${car.id===team.active_car?`<span>${esc(_t('ap_selected'))}</span>`:''}</div>
         <p class="ap-hint">${esc(_t('ap_tab_driver'))}: <b>${esc(pilot?.name || _t('ap_no_assigned_driver'))}</b></p>
         <div class="ap-set-h"><span>${esc(_t('ap_condition'))}</span><output>${condition}%</output></div><div class="ap-meter"><i style="width:${condition}%;background:${healthCol(1-condition/100)}"></i></div>
         </div></button>`;
@@ -1201,6 +1209,7 @@
     }));
   }
   let transferSort = 'overall';
+  let transferKind = 'pilot';   // 'pilot' or the role of a specialist whose candidates are shown
   let bidsOnly = false;
   const transferSignature = market => market ? JSON.stringify({ ...market, server_time: undefined }) : '';
   const transferNow = () => G.transfers.server_time != null
@@ -1269,20 +1278,40 @@
     const history = market.log.length ? `<details class="ap-card ap-transfer-panel" data-transfer-history>
        <summary>${esc(_t('ap_transfer_history'))}</summary>
        <ul>${market.log.slice().reverse().map(x=>`<li>${esc(personName(x))} · ${esc(_t(x.bought?'ap_transfer_bought':'ap_transfer_sold'))} · <strong>${money(x.price)}</strong></li>`).join('')}</ul></details>` : '';
+    const roles = G.specialists?.roles || [];
+    if (transferKind !== 'pilot' && !roles.includes(transferKind)) transferKind = 'pilot';
+    const pilots = transferKind === 'pilot', hiring = !!G.career.active_session;
+    const candidates = pilots ? '' : (G.specialists.market[transferKind] || []).map(o => `<article class="ap-transfer-offer">
+      <header><h2>${esc(personName(o))}</h2><small>${esc(_t(o.age_days != null ? 'ap_age_days' : 'ap_age', {n:o.age, d:o.age_days}))} · ${esc(_t('ap_spec_level'))} ${Math.round(o.level)}</small></header>
+      <div class="ap-transfer-price"><small>${esc(_t('ap_spec_retires', {n:o.retire}))} · ${esc(_t('ap_daily_salary'))}: ${money(o.salary)}</small><strong>${money(o.price)}</strong></div>
+      <button class="ap-btn" data-spec-hire="${esc(o.id)}" data-role="${esc(transferKind)}" ${!hiring && G.driver.budget >= o.price ? '' : 'disabled'}>${esc(_t('ap_crew_hire'))}</button></article>`).join('');
     render(host, `${pageHeading('ap_transfers', 'transfers')}${staffNav()}<div class="ap-transfers">
       <div class="ap-card ap-transfer-toolbar">
-        <p class="ap-hint">${esc(_t(!market.can_bid ? 'ap_no_track_hint' : market.initial ? (market.starter_places ? 'ap_transfer_initial' : 'ap_transfer_initial_wait') : 'ap_transfer_rule', {n:market.starter_places}))}</p>
+        <p class="ap-hint">${esc(pilots ? _t(!market.can_bid ? 'ap_no_track_hint' : market.initial ? (market.starter_places ? 'ap_transfer_initial' : 'ap_transfer_initial_wait') : 'ap_transfer_rule', {n:market.starter_places}) : _t('ap_spec_more_hint'))}</p>
         <div class="ap-transfer-filters">
-          <label>${esc(_t('ap_transfer_sort'))}<select data-transfer-sort>
+          ${roles.length ? `<label>${esc(_t('ap_transfer_show'))}<select data-transfer-kind>
+            <option value="pilot"${pilots ? ' selected' : ''}>${esc(_t('ap_pilots'))}</option>
+            ${roles.map(r => `<option value="${esc(r)}"${r === transferKind ? ' selected' : ''}>${esc(_t('ap_role_' + r))}</option>`).join('')}
+          </select></label>` : ''}
+          ${pilots ? `<label>${esc(_t('ap_transfer_sort'))}<select data-transfer-sort>
             ${sortOptions.map(({key,label})=>`<option value="${esc(key)}"${key === transferSort ? ' selected' : ''}>${esc(_t(label))}</option>`).join('')}
           </select></label>
-          <button type="button" class="ap-btn ap-ghost" data-transfer-bid-filter aria-pressed="${bidsOnly}">${esc(_t('ap_transfer_bid_filter'))}</button>
+          <button type="button" class="ap-btn ap-ghost" data-transfer-bid-filter aria-pressed="${bidsOnly}">${esc(_t('ap_transfer_bid_filter'))}</button>` : ''}
         </div>
       </div>
-      ${sale || history ? `<div class="ap-transfer-tools">${sale}${history}</div>` : ''}
-      ${offers ? `<div class="ap-transfer-grid">${offers}</div>` : `<p class="ap-card ap-hint" role="status">${esc(_t('ap_transfer_empty'))}</p>`}</div>`);
+      ${pilots && (sale || history) ? `<div class="ap-transfer-tools">${sale}${history}</div>` : ''}
+      ${pilots ? (offers ? `<div class="ap-transfer-grid">${offers}</div>` : `<p class="ap-card ap-hint" role="status">${esc(_t('ap_transfer_empty'))}</p>`)
+               : (candidates ? `<div class="ap-transfer-grid">${candidates}</div>` : `<p class="ap-card ap-hint" role="status">${esc(_t('ap_crew_no_offers'))}</p>`)}</div>`);
     bindStaffNav(host);
     updateTransferCountdowns();
+    on(host.querySelector('[data-transfer-kind]'),'change',event=>{
+      transferKind=event.target.value;
+      paintTransfers(host);
+    });
+    host.querySelectorAll('[data-spec-hire]').forEach(b => on(b, 'click', async () => {
+      b.disabled = true;
+      await crewAction('/specialists/hire', { role: b.dataset.role, offer: b.dataset.specHire });
+    }));
     on(host.querySelector('[data-transfer-sort]'),'change',event=>{
       transferSort=event.target.value;
       paintTransfers(host);
@@ -1304,11 +1333,29 @@
     });
   }
 
+  function seasonHistoryHtml(league) {
+    const seasons = (league.history || []).slice().reverse();
+    if (!seasons.length) return '';
+    const teamTable = teams => `<div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_points'))}</th><th>${esc(_t('ap_wins'))}</th><th>${esc(_t('ap_fans'))}</th></tr>
+      ${teams.map((team, i) => `<tr class="${team.mine ? 'best' : ''}"><td>${i + 1}</td><td>${esc(team.name)}</td><td>${team.points}</td><td>${team.wins}</td><td>${team.fans.toLocaleString()}</td></tr>`).join('')}</table></div>`;
+    const driverTable = drivers => `<div class="ap-scroll"><table class="ap-table"><tr><th>#</th><th>${esc(_t('ap_tab_driver'))}</th><th>${esc(_t('ap_team_col'))}</th><th>${esc(_t('ap_points'))}</th><th>${esc(_t('ap_wins'))}</th></tr>
+      ${drivers.map((driver, i) => `<tr class="${driver.mine ? 'best' : ''}"><td>${i + 1}</td><td>${esc(driver.name)}</td><td>${esc(driver.team)}</td><td>${driver.points}</td><td>${driver.wins}</td></tr>`).join('')}</table></div>`;
+    return `<div class="ap-card" data-season-history><h2>${esc(_t('ap_season_history'))}</h2><p class="ap-hint">${esc(_t('ap_season_history_hint'))}</p>
+      ${seasons.map(season => {
+        const own = season.divisions.find(division => division.level === season.division);
+        const place = own ? own.teams.findIndex(team => team.mine) + 1 : 0;
+        const mine = own?.teams.find(team => team.mine);
+        return `<details data-season="${season.season}"><summary>${esc(_t('ap_league_season', { n: season.season }))}${season.formation ? ' · ' + esc(_t('ap_league_formation')) : ''}${mine ? ' · ' + esc(_t('ap_season_mine', { division: season.division, place, points: mine.points })) : ''}</summary>
+          ${season.divisions.map(division => `<h3>${esc(_t('ap_division', { n: division.level }))}</h3>${teamTable(division.teams)}${driverTable(division.drivers)}`).join('')}
+          ${season.races.length ? `<h3>${esc(_t('ap_race_history'))}</h3><div class="ap-scroll"><table class="ap-table">${season.races.map(race => `<tr><td>${esc(_t('ap_round', { n: race.round }))}</td><td>${esc(trackName(race.track))}</td><td>${race.winner ? esc(_t('ap_season_winner', { name: race.winner.name })) : ''}</td><td>${race.mine.map(row => esc(row.name) + ' · ' + (row.dnf ? 'DNF' : '#' + row.position) + ' · ' + row.points).join('<br>')}</td></tr>`).join('')}</table></div>` : ''}
+        </details>`;
+      }).join('')}</div>`;
+  }
   function fanClubCard() {
     const club = teamRoster().fan_club || { fans:0, last_growth:0 };
     return `<section class="ap-card"><h2>${esc(_t('ap_fan_club'))}</h2><div class="ap-cond">
       <div><span>${esc(_t('ap_fans'))}</span><b>${club.fans.toLocaleString()}</b></div>
-      <div><span>${esc(_t('ap_fan_growth'))}</span><b>+${club.last_growth.toLocaleString()}</b></div>
+      <div><span>${esc(_t('ap_fan_growth'))}</span><b>${(club.last_growth>0?'+':'')+club.last_growth.toLocaleString()}</b></div>
       </div><p class="ap-hint">${esc(_t('ap_fan_growth_hint'))}</p></section>`;
   }
   function paintTeamTab(host) {
@@ -1667,7 +1714,7 @@
       const titular=team.pilots.find(p=>p.id===car.pilot_id),lent=team.pilots.find(p=>p.id===carDrivers[car.id]),pilot=lent||titular,on=ids.includes(car.id),t=live.find(x=>x.id===carSets[car.id]);
       const lendable=reserves, usedElsewhere=id=>Object.entries(carDrivers).some(([cid,d])=>d===id&&cid!==car.id);
       const lendHtml=lendable.length?`<label class="ap-lend"><span>${esc(_t('ap_drv_label'))}</span><select data-lend-car="${esc(car.id)}" ${locked?'disabled':''}><option value="">${esc(personName(titular,_t('ap_no_assigned_driver')))} · ${esc(_t('ap_drv_titular'))}</option>${lendable.map(p=>`<option value="${esc(p.id)}" ${p.id===carDrivers[car.id]?'selected':''} ${usedElsewhere(p.id)?'disabled':''}>${esc(personName(p))} · ${Math.floor(p.energy)}%</option>`).join('')}</select></label>${lent?`<small class="ap-hint">${esc(_t('ap_drv_hint',{name:personName(titular,_t('ap_no_assigned_driver'))}))}</small>`:''}`:'';
-      return `<div class="ap-teamcar${on?' on':''}">${many?`<label class="ap-markbox"><input type="checkbox" data-mark-car="${esc(car.id)}" ${on?'checked':''} ${locked?'disabled':''} aria-label="${esc(_t('ap_selected'))}"></label>`:''}<div class="ap-carwrap"><button class="ap-teamcar-body" data-test-car="${esc(car.id)}" ${locked?'disabled':''}><b>${esc(personName(pilot,_t('ap_no_assigned_driver')))}</b><span>${esc(carName(car))} · ${esc(_t('ap_car_level',{n:car.level}))}</span>
+      return `<div class="ap-teamcar${on?' on':''}">${many?`<label class="ap-markbox"><input type="checkbox" data-mark-car="${esc(car.id)}" ${on?'checked':''} ${locked?'disabled':''} aria-label="${esc(_t('ap_selected'))}"></label>`:''}<div class="ap-carwrap"><button class="ap-teamcar-body" data-test-car="${esc(car.id)}" ${locked?'disabled':''}><b>${esc(personName(pilot,_t('ap_no_assigned_driver')))}</b><span>${esc(carName(car))} · ${esc(_t('ap_car_level',{n:Math.round(car.strength??car.level)}))}</span>
         <em class="ap-carcomp">${t?`<i class="ap-dot" style="background:${ICON[t.compound]}"></i>${esc(t.id)} · ${esc(_t('ap_c_'+t.compound))}`:esc(_t('ap_both_need_sets'))}</em>
         <span class="ap-setupchips">${setupChips(carSetupOf(car.id))}</span>${pilot?'':`<small class="ap-warn">${esc(_t('ap_both_need_driver'))}</small>`}<small>${esc(_t('ap_setup'))} ▸</small></button>${lendHtml}
         <div class="ap-carfoot"><span>${esc(_t('ap_fastest_lap'))}<b>${lapStr(cb[car.id])}</b></span><button class="ap-btn ap-sm ap-ghost" data-car-stats="${esc(car.id)}" ${locked?'disabled':''}>${esc(_t('ap_tab_stats'))}</button></div></div></div>`;}).join('')}</div>`;
@@ -1779,8 +1826,8 @@
   const FUEL_KG_PER_L = 0.75, litres = kg => Math.round(kg / FUEL_KG_PER_L);
   function fmtSet(d, v) { if (d.key === 'fuel') return litres(+v) + ' L'; const n = d.step < 1 ? (+v).toFixed(1) : Math.round(v); return n + (d.unit ? ' ' + d.unit : ''); }
   function tipKey(c) {
-    if (c.water > 1.2) return 'ap_tip_wet';
-    if (c.water > 0.08 || c.rain > 0.2) return 'ap_tip_damp';
+    if (c.water > WET_W) return 'ap_tip_wet';
+    if (c.water > WET_I || c.rain > 0.2) return 'ap_tip_damp';
     if (c.track < 22) return 'ap_tip_cold';
     if (c.track > 44) return 'ap_tip_hot';
     return 'ap_tip_ok';
@@ -1960,13 +2007,27 @@
   const CLIFF = 0.72;
   const avgWear = t => t.wear.reduce((a, b) => a + b, 0) / 4;
   const chanceIcon = p => (p >= 0.75 ? '🌧️' : p >= 0.5 ? '🌦️' : p >= 0.25 ? '⛅' : '☀️');
-  // The compound the forecast calls for in the coming session, and the best set of it to use.
+  // What the team sees on this circuit as the coming session starts, read at the meteorologist's level
+  // (null: the server sent nothing). Each circuit and each session has its own: nothing is taken from another track.
+  function sessionWx(s) {
+    const f = s.forecast?.[s.stage], n = f && f.now;
+    if (!n) return null;
+    const half = wxH(), amount = half == null ? null : FX.wxAmount(n.mm, 'sw' + s.round + ':' + s.stage, half);
+    const k = amount && n.mm > 0 ? amount.mid / n.mm : 1;
+    return { n, half, amount, c: { water: n.water * k, rain: n.mm / 2.5 * k, track: n.track } };
+  }
+  const trackWetKey = water => (water > WET_W ? 'ap_wx_track_soaked' : water > WET_I ? 'ap_wx_track_wet' : water > 0.05 ? 'ap_wx_track_damp' : 'ap_wx_track_dry');
+  // The compound the coming session calls for: the strategist's call, from the conditions at its start.
+  function sessionCompound(s) {
+    const dry = s.phase === 'qualifying' ? 'S' : 'M', f = s.forecast?.[s.stage];
+    // a wet track is plain to see: the water on it decides, whoever is in the team
+    const w = sessionWx(s);
+    if (w) { const r = recommend(w.c); return r === 'I' || r === 'W' ? r : dry; }
+    // no reading of the track: only the strategist, with a forecast, lets a likely rain move the team off dry tyres, and then to intermediates, never to full wets
+    return stratOn() && f && wxH() != null && f.chance >= 0.6 ? 'I' : dry;
+  }
   function suggestedSet(s) {
-    const f = s.forecast?.[s.stage], p = f && stratOn() && wxH() != null ? f.chance : 0;
-    // A dry track is started on dry tyres whatever the forecast says; rain tyres only when the track is already wet.
-    let now = null; try { now = f ? recommend(cond(f.hour)) : null; } catch (_) {}
-    const wetNow = now === 'W' || now === 'I';
-    const want = now && !wetNow ? (s.phase === 'qualifying' ? 'S' : 'M') : wetNow && p < 0.5 ? now : p >= 0.8 ? 'W' : p >= 0.5 ? 'I' : s.phase === 'qualifying' ? 'S' : 'M';
+    const want = sessionCompound(s);
     const fresh = s.tyres.filter(t => t.compound === want && Math.max(...t.wear) < 0.98).sort((a, b) => avgWear(a) - avgWear(b));
     const pick = s.phase === 'race' || s.phase === 'qualifying' ? fresh[0] : fresh[fresh.length - 1] || fresh[0];
     if (pick) return pick;
@@ -1976,13 +2037,20 @@
     const same = s.tyres.filter(kind).sort((a, b) => (Math.max(...a.wear) >= 0.98) - (Math.max(...b.wear) >= 0.98) || avgWear(a) - avgWear(b));
     return same[0] || s.tyres.find(t => Math.max(...t.wear) < 0.98) || s.tyres[0];
   }
+  // How much rain a session may bring, read at the meteorologist's level; a session further away is less certain still.
+  function wxMmText(f, key, half) {
+    if (!(f.mm > 0)) return _t('ap_wx_no_rain');
+    const r = FX.wxAmount(f.mm, key, half + Math.min(30, (f.lead || 0) * 6));
+    return _t('ap_wx_intensity', { n: r.exact ? r.lo.toFixed(1) : r.lo.toFixed(1) + '–' + r.hi.toFixed(1) });
+  }
   function forecastHtml(s) {
     if (!s.forecast?.length) return '';
     const phases = ['fp1', 'fp2', 'fp3', 'qualifying', 'race'], half = wxH();
     if (half == null) return `<h3>${esc(_t('ap_weather_title'))}</h3><p class="ap-hint">${esc(_t('ap_wx_none'))}</p>`;
     const rg = (f, i) => FX.wxRange(Math.round(f.chance * 100), 'w' + s.round + ':' + i, half);
-    return `<h3>${esc(_t('ap_weather_title'))}</h3><div class="ap-forecast">${s.forecast.map((f, i) => `<div class="${i === s.stage ? 'current' : f.done ? 'done' : ''}">
-        <small>${esc(_t('ap_phase_' + phases[i]))}</small><span>${chanceIcon(((rg(f, i).mid ?? rg(f, i).lo)) / 100)}</span><b>${esc(FX.wxText(Math.round(f.chance * 100), 'w' + s.round + ':' + i, half))}</b><em>${f.air}° · ${esc(window.mvmOS?.dateTimePicker?.format(String(f.hour).padStart(2, '0') + ':00', { type: 'time' }) || '…')}</em>
+    const w = sessionWx(s), now = w ? `<p class="ap-wx-session"><b>${sky({ rain: w.n.mm / 2.5, cloud: 0.5 })} ${esc(_t('ap_wx_now_session', { phase: _t('ap_phase_' + phases[s.stage]) }))}:</b> ${esc(w.n.mm > 0.02 ? _t('ap_wx_raining') + (w.amount ? ' · ' + _t('ap_wx_intensity', { n: w.amount.exact ? w.amount.lo.toFixed(1) : w.amount.lo.toFixed(1) + '–' + w.amount.hi.toFixed(1) }) : '') : trackText(w.c))} · ${esc(_t('ap_asphalt'))} ${Math.round(w.n.track)}°</p>` : '';
+    return `<h3>${esc(_t('ap_weather_title'))}</h3>${now}<div class="ap-forecast">${s.forecast.map((f, i) => `<div class="${i === s.stage ? 'current' : f.done ? 'done' : ''}">
+        <small>${esc(_t('ap_phase_' + phases[i]))}</small><span>${chanceIcon(((rg(f, i).mid ?? rg(f, i).lo)) / 100)}</span><b>${esc(FX.wxText(Math.round(f.chance * 100), 'w' + s.round + ':' + i, half))}</b>${f.mm != null ? `<small class="ap-wx-mm">${esc(wxMmText(f, 'wm' + s.round + ':' + i, half))}</small>` : ''}<em>${f.air}° · ${esc(window.mvmOS?.dateTimePicker?.format(String(f.hour).padStart(2, '0') + ':00', { type: 'time' }) || '…')}</em>
         <i class="ap-trust" title="${esc(_t('ap_forecast_trust'))}" style="--t:${Math.max(0.2, 1 - f.lead * 0.2)}"></i></div>`).join('')}</div>
       <p class="ap-hint">${esc(_t('ap_forecast_hint'))}</p>`;
   }
@@ -2048,8 +2116,8 @@
     prepareCareerDates();
 
     const phases = ['fp1', 'fp2', 'fp3', 'qualifying', 'race'];
-    if (tyreWeekend !== league.friday) {
-      tyreWeekend = league.friday;
+    if (tyreWeekend !== league.friday + ':' + s.stage) {
+      tyreWeekend = league.friday + ':' + s.stage;
       weekendSets.clear();
     }
     const activeSlot = s.slots.find(slot => slot.key === s.slot);
@@ -2069,7 +2137,7 @@
       const phase = slot.stage < phases.length ? _t('ap_phase_' + phases[slot.stage]) : '—';
       const last = slot.stage > 0 && slot.stage < phases.length ? slot.times?.[phases[slot.stage - 1]] : null;
       return `<div class="ap-teamcar${slot === activeSlot ? ' on' : ''}"><button type="button" class="ap-teamcar-body" data-pick-car="${esc(slot.car_id)}" ${locked ? 'disabled' : ''}>
-        <b>${esc(personName(slot, _t('ap_no_assigned_driver')))}</b><span>${esc(car ? carName(car) : _t('ap_car_number', { n: slot.number }))}${car ? ' · ' + esc(_t('ap_car_level', { n: car.level })) : ''}</span>
+        <b>${esc(personName(slot, _t('ap_no_assigned_driver')))}</b><span>${esc(car ? carName(car) : _t('ap_car_number', { n: slot.number }))}${car ? ' · ' + esc(_t('ap_car_level', { n: Math.round(car.strength ?? car.level) })) : ''}</span>
         <small>${esc(_t('ap_next_session'))}: ${esc(phase)}${last != null ? ' · ' + esc(lapStr(last)) : ''}</small>
         <small>${esc(_t('ap_setup'))} ▸</small></button></div>`;
     }).join('') : '';
@@ -2102,7 +2170,7 @@
     switch (tab) {
       case 'calendar':
         content = `
-      <div class="ap-card" data-league-schedule><h2>${esc(_t(league.formation?'ap_league_formation':'ap_league_season',{n:league.season}))}</h2>
+      <div class="ap-card" data-league-schedule><h2>${esc(_t('ap_league_season',{n:league.season}))}${league.formation?' · '+esc(_t('ap_league_formation')):''}</h2>
         ${league.friday == null ? `<p class="ap-hint">${esc(_t('ap_league_calendar_pending'))}</p>` : `
           <p class="ap-hint">${esc(_t('ap_league_schedule'))}</p>
           <p>${esc(_t('ap_league_week',{n:league.week,date:careerDate(league.friday,'date')}))}</p>
@@ -2135,7 +2203,7 @@
           <div class="ap-teamcars">${teamCars}</div></div>
           <div class="ap-card"><h2>${esc(_t('ap_tyre_sets'))}</h2><p class="ap-hint">${esc(_t('ap_tyre_sets_hint'))}</p>${raceLapsHtml(s)}
             ${s.slots.map(slot => `<div data-tyre-car="${esc(slot.car_id)}"><h3>${esc(personName(slot, _t('ap_car_number', { n: slot.number })))}</h3>
-              ${tyreSetsHtml(slot, weekendSets.get(slot.car_id), 'data-wset', undefined, false, {}, locked)}${tyreNotesHtml(s, slot)}</div>`).join('')}</div>`;
+              ${tyreSetsHtml(slot, weekendSets.get(slot.car_id), 'data-wset', sessionCompound(s), false, {}, locked)}${tyreNotesHtml(s, slot)}</div>`).join('')}</div>`;
         break;
       case 'standings':
         content = `
@@ -2166,6 +2234,7 @@ ${divisionsFirst().map(div=>`<div class="ap-card">
         content = `
       ${league.results.length?`<div class="ap-card"><h2>${esc(_t('ap_race_history'))}</h2>${league.results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.week}))} · ${esc(trackName(r.track))}${r.simulated?' · '+esc(_t('ap_league_simulated')):''}</summary>
         <div class="ap-scroll"><table class="ap-table">${r.classification.map((c,i)=>`<tr class="${c.owner==='human'?'best':''}"><td>${c.position||i+1}</td><td>${esc(personName(c))}${c.fastest?divisionUI.fastestMarker(_t,lapStr(c.best_lap)):''}</td><td>${c.dnf?'DNF':lapStr(c.time)}</td><td>${c.points}</td></tr>`).join('')}</table></div>${divisionUI.weekendFinance(r.finance,_t,money)}${divisionUI.prizeBreakdown(r,_t,money)}${divisionUI.ticketsHtml(r.tickets,_t,money)}</details>`).join('')}</div>`:''}
+      ${seasonHistoryHtml(league)}
       ${league.hosting_results?.length ? `<div class="ap-card"><h2>${esc(_t('ap_fin_hosting'))}</h2>${league.hosting_results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.week}))} · ${esc(_t('ap_division',{n:r.division}))}</summary>${divisionUI.ticketsHtml(r.tickets,_t,money)}</details>`).join('')}</div>` : ''}
       ${s.results.length?`<div class="ap-card"><h2>${esc(_t('ap_race_history'))}</h2>${s.results.slice().reverse().map(r=>`<details><summary>${esc(_t('ap_round',{n:r.round}))} · ${r.points} ${esc(_t('ap_points'))} · ${money(r.prize)}</summary><div class="ap-scroll"><table class="ap-table">${r.classification.map(c=>`<tr class="${isMine(c.id)?'best':''}"><td>${c.position}</td><td>${esc(personName(c))}</td><td>${c.dnf?'DNF':lapStr(c.time)}</td><td>${c.points}</td></tr>`).join('')}</table></div></details>`).join('')}</div>`:''}
         `;
@@ -3530,6 +3599,24 @@ ${divisionsFirst().map(div=>`<div class="ap-card">
     return ({ push: 'flying', out: 'out', in: 'in', void: 'void', charge: 'charge' })[e ? e.kind : 'out'] || 'flying';
   };
   const untimed = status => status !== 'flying';
+  // Phone: the left side belongs to the classification; the cars on a flying lap, with their sectors, stand on the right,
+  // under the instruments already there and above the radio, and only as many as fit.
+  function placeRivalCards(active) {
+    const view = active.closest('.ap-view'), cards = [...active.children].filter(c => !c.classList.contains('leaving'));
+    cards.forEach(c => c.style.removeProperty('display'));
+    if (innerWidth > 640 || !view) { active.style.removeProperty('top'); return; }
+    const vr = view.getBoundingClientRect();
+    let top = 0;
+    for (const el of view.querySelectorAll('.ap-hud-r, .ap-hud-t')) {
+      const r = el.getBoundingClientRect();
+      if (r.height && r.left + r.width / 2 > vr.left + vr.width / 2) top = Math.max(top, r.bottom - vr.top);
+    }
+    active.style.top = (top ? top + 6 : 56) + 'px';
+    // whatever stands below the cards on the right sets how far down they may go
+    const stop = [view.querySelector('.ap-radio'), view.querySelector('.ap-phone-switch'), view.querySelector('.ap-ctl')].map(el => { const r = el && el.getBoundingClientRect(); return r && r.height && r.top - vr.top > top ? r.top - vr.top : Infinity; });
+    const limit = Math.min(...stop, vr.height) - 6;
+    for (const c of cards) if (c.getBoundingClientRect().bottom - vr.top > limit) c.style.display = 'none';
+  }
   function paintOrder(best,timing=null,state=null,sessionBest=null) {
     const host=$('#h-order'); if (!host || !pb.msg) return;
     const cells = mods.TIMING.classificationSectors(timing);
@@ -3541,7 +3628,7 @@ ${divisionsFirst().map(div=>`<div class="ap-card">
       host.closest('.ap-view')?.classList.add('ap-rival-cards');
       const teamMarks = [...(timing?.marks || []), ...(mateTiming?.marks || [])].map(m => ({...m,t:m.t-pb.lightsOut}));
       const elapsed=Math.max(0,pb.t-pb.lightsOut),field=koField();
-      let rows=mods.TIMING.sessionClassification(field,elapsed,cars[carIdx]?.name||G.driver.name,best,teamMarks,mateRows(),cars[carIdx]?.key||'player',soloSession(pb.msg));
+      let rows=mods.TIMING.sessionClassification(field,elapsed,cars[carIdx]?.name||G.driver.name,best,teamMarks,mateRows(),cars[carIdx]?.key||'player',soloSession(pb.msg),G.team?.team_name||'');
       if(koState){
         // in parts: the time in the part that is being driven, and the cars that are out keep their places
         const known=mods.TIMING.knockoutPart(koState.ko,koState.decided,elapsed).known,laps=new Map(field.map(b=>[b.id,fieldKoLaps(b,elapsed)]));
@@ -3563,9 +3650,13 @@ ${divisionsFirst().map(div=>`<div class="ap-card">
       const status=r=>_t('ap_status_'+(r.status||'pit'));
       const code=r=>r.status==='knocked'?'✕':r.status==='pit'?'P':r.status==='out'?'↗':r.status==='in'?'↘':'●';
       const bars=r=>untimed(r.status)?`<span class="ap-rival-state">${esc(status(r))}</span>`:`<span class="ap-sector-bars">${[0,1,2].map(i=>`<i class="${r.cells?.[i]?.color||''}" title="S${i+1}${r.cells?.[i]?' '+secStr(r.cells[i].time):''}"></i>`).join('')}</span>`;
-      const rowHtml=r=>`<b>${r.position}</b><span class="ap-rival-info"><span class="ap-rival-name">${esc(personName(r))}</span><span class="ap-rival-meta">${tyre(r)}<i class="ap-track-status" aria-label="${esc(status(r))}">${code(r)}</i>${bars(r)}</span></span><strong>${lapStr(r.best)}<small>${delta(r.gap)}</small></strong>`;
+      // the team: its logo in a column of its own, between the place and the name, and its name small under the driver
+      const teamOf=r=>r.mine||r.teammate?(r.team||_t('ap_your_team')):r.team;
+      const teamLogo=r=>{const tn=teamOf(r);if(!tn)return '<i class="ap-team-logo"></i>';const lg=(r.mine||r.teammate?myLogo():teamLogoOf(tn)).trim();return `<i class="ap-team-logo" title="${esc(tn)}">${esc(lg)}</i>`;};
+      const teamTag=r=>{const tn=teamOf(r);return tn?`<small class="ap-rival-team">${esc(tn)}</small>`:'';};
+      const rowHtml=r=>`<b>${r.position}</b>${teamLogo(r)}<span class="ap-rival-info"><span class="ap-rival-name">${esc(personName(r))}${teamTag(r)}</span><span class="ap-rival-meta"><i class="ap-track-status" aria-label="${esc(status(r))}">${code(r)}</i>${bars(r)}</span></span><span class="ap-tyre-col">${tyre(r)}</span><strong>${lapStr(r.best)}<small>${delta(r.gap)}</small></strong>`;
       // Keyed rows slide to their new place; a driver who climbs is lifted and lit, and a long climb takes longer so it can be followed.
-      const rh=innerWidth<=650?38:44,keep=host._rows||(host._rows=new Map()),ids=new Set(rows.map(r=>r.pid));
+      const rh=innerWidth<=650?46:52,keep=host._rows||(host._rows=new Map()),ids=new Set(rows.map(r=>r.pid));
       host.classList.add('ap-session-order');host.style.setProperty('--rh',rh+'px');let spacer=host.querySelector(':scope > .ap-order-spacer');
       if(!spacer){spacer=document.createElement('div');spacer.className='ap-order-spacer';host.prepend(spacer);}
       spacer.style.height=rows.length*rh+'px';
@@ -3580,7 +3671,7 @@ ${divisionsFirst().map(div=>`<div class="ap-card">
         }
         el.dataset.teamCar=r.pid;el.dataset.trackStatus=r.status||'pit';el.classList.toggle('mine',!!r.mine);el.classList.toggle('teammate',!!r.teammate);el.classList.toggle('watched',spectate?.id===r.pid);el.classList.toggle('watchable',!r.mine&&!r.teammate&&!!pb.msg.timing_field?.find(x=>x.id===r.pid&&x.replay));
         const html=rowHtml(r);if(el._html!==html){el.innerHTML=html;el._html=html;}
-        const title=r.name+' · '+status(r);if(el.title!==title)el.title=title;
+        const title=r.name+(r.team?' · '+r.team:'')+' · '+status(r);if(el.title!==title)el.title=title;
       });
       mods.DIVISION.focusClassification(host,state?.lap);
       const active=$('#h-active-rivals');
@@ -3646,6 +3737,7 @@ ${divisionsFirst().map(div=>`<div class="ap-card">
           if(!el){el=document.createElement('div');el.className='ap-rival-card entering';el.style.setProperty('--enter-delay',(active.querySelector('.ap-rival-card.leaving')?.6:0)+'s');els.set(x.pid,el);active.appendChild(el);el.addEventListener('animationend',()=>el.classList.remove('entering'),{once:true});}
           const html=body(r);if(el._html!==html){el.innerHTML=html;el._html=html;}
         });
+        placeRivalCards(active);
       }
       return;
     }

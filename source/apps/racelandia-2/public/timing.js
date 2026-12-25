@@ -222,14 +222,14 @@ export function finalSectorColours(laps, field, own = null, teammate = []) {
 }
 
 // A fresh session starts with empty times, never with a previous room best.
-export function sessionClassification(field,elapsed,player,best,own=[],teammates=[],playerId='player',practice=false){
+export function sessionClassification(field,elapsed,player,best,own=[],teammates=[],playerId='player',practice=false,ownTeam=''){
   const rows=field.map(r=>{
     const result = rivalTiming(r,practice ? null : field,elapsed,own);
-    return {pid:r.id,name:r.name,best:result.bestLapData?.time ?? null,mine:false,...result};
+    return {pid:r.id,name:r.name,team:r.team||'',best:result.bestLapData?.time ?? null,mine:false,...result};
   });
-  rows.push({pid:playerId,name:player,best:Number.isFinite(best)&&best>0?best:null,mine:true});
+  rows.push({pid:playerId,name:player,team:ownTeam,best:Number.isFinite(best)&&best>0?best:null,mine:true});
   // the team's other car stands in the garage: its best of this session so far, if it has run
-  for(const t of teammates)rows.push({pid:t.id,name:t.name,best:Number.isFinite(t.best)&&t.best>0?t.best:null,mine:false,teammate:true,compound:t.compound,status:t.status||'pit',cells:t.cells||[]});
+  for(const t of teammates)rows.push({pid:t.id,name:t.name,team:t.team||ownTeam,best:Number.isFinite(t.best)&&t.best>0?t.best:null,mine:false,teammate:true,compound:t.compound,status:t.status||'pit',cells:t.cells||[]});
   rows.sort((a,b)=>(a.best??Infinity)-(b.best??Infinity)||String(a.pid).localeCompare(String(b.pid)));
   const lead=rows.find(r=>r.best!=null)?.best;
   return rows.map((r,i)=>({...r,position:i+1,gap:lead!=null&&r.best!=null?r.best-lead:null,toPlayer:best!=null&&r.best!=null?r.best-best:null}));

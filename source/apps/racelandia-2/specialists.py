@@ -12,6 +12,7 @@ known age: an old specialist is cheap and soon gone, a young one with a high cei
 import json
 import math
 import random
+import re
 import time
 import uuid
 
@@ -26,7 +27,7 @@ def bind(context):
 ROLES = ('doctor', 'coach', 'engineer', 'strategist', 'meteorologist', 'mechanic', 'scout', 'manager')
 GAME = {r: 'staff_' + r for r in ROLES}
 ROLE_OF_GAME = {g: r for r, g in GAME.items()}
-OFFERS_PER_ROLE = 3
+OFFERS_PER_ROLE = 10
 TRAIN_ENERGY = 30
 MIN_SECONDS = 12
 ROUNDS = 6
@@ -39,15 +40,39 @@ def schema(conn):
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS staff_member (
       id TEXT PRIMARY KEY, player_id TEXT NOT NULL, role TEXT NOT NULL, profile TEXT NOT NULL,
-      payroll_at REAL NOT NULL, created REAL NOT NULL, UNIQUE(player_id, role));
+      payroll_at REAL NOT NULL, created REAL NOT NULL);
+    CREATE INDEX IF NOT EXISTS staff_member_role ON staff_member(player_id, role);
+    CREATE TABLE IF NOT EXISTS staff_role_energy (
+      player_id TEXT NOT NULL, role TEXT NOT NULL, energy REAL NOT NULL, energy_ts REAL NOT NULL, PRIMARY KEY(player_id, role));
     CREATE TABLE IF NOT EXISTS staff_offer (
       id TEXT PRIMARY KEY, player_id TEXT NOT NULL, role TEXT NOT NULL, slot INTEGER NOT NULL,
       week INTEGER NOT NULL, profile TEXT NOT NULL, UNIQUE(player_id, role, slot));
     CREATE TABLE IF NOT EXISTS staff_retired (
       id INTEGER PRIMARY KEY AUTOINCREMENT, player_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, at REAL NOT NULL);
     """)
+    _allow_several(conn)
     if 'name_identity' not in {r[1] for r in conn.execute('PRAGMA table_info(staff_retired)')}:
         conn.execute("ALTER TABLE staff_retired ADD COLUMN name_identity TEXT NOT NULL DEFAULT '{}'")
+
+
+def _allow_several(conn):
+    """A team may employ more than one person for a role: an older table allowed only one, so it is rebuilt once
+    with the same rows. Nobody is lost, changed or paid differently."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='staff_member'").fetchone()
+    if not row or not re.search(r'UNIQUE\s*\(\s*player_id\s*,\s*role\s*\)', row[0]):
+        return
+    conn.executescript("""
+    BEGIN;
+    ALTER TABLE staff_member RENAME TO staff_member_single;
+    CREATE TABLE staff_member (
+      id TEXT PRIMARY KEY, player_id TEXT NOT NULL, role TEXT NOT NULL, profile TEXT NOT NULL,
+      payroll_at REAL NOT NULL, created REAL NOT NULL);
+    INSERT INTO staff_member(id,player_id,role,profile,payroll_at,created)
+      SELECT id,player_id,role,profile,payroll_at,created FROM staff_member_single;
+    DROP TABLE staff_member_single;
+    CREATE INDEX IF NOT EXISTS staff_member_role ON staff_member(player_id, role);
+    COMMIT;
+    """)
 
 
 # ── people ──────────────────────────────────────────────────────────────────
@@ -116,6 +141,8 @@ def ensure_offers(conn, pid, now):
     out = {r: [] for r in ROLES}
     for r in conn.execute('SELECT role,profile FROM staff_offer WHERE player_id=? ORDER BY role,slot', (pid,)):
         out[r['role']].append(_public_offer(json.loads(r['profile']), now))
+    for offers in out.values():
+        offers.sort(key=lambda o: (-o['level'], o['price']))
     return out
 
 
@@ -140,15 +167,23 @@ def retire_due(conn, pid, now):
             conn.execute('INSERT INTO staff_retired(player_id,role,name,at,name_identity) VALUES(?,?,?,?,?)', (pid, r['role'], p['name'], now, json.dumps(p.get('name_identity') or {})))
 
 
-def alive(conn, pid, now=None):
-    """{role: (row, profile)} of everybody still working."""
+def alive_all(conn, pid, now=None):
+    """{role: [(row, profile), ...]} of everybody still working, the best of each role first."""
     now = now or time.time()
     out = {}
     for r in _rows(conn, pid):
         p = json.loads(r['profile'])
         if years_left(p, now) > 0:
-            out[r['role']] = (r, p)
+            out.setdefault(r['role'], []).append((r, p))
+    for members in out.values():
+        members.sort(key=lambda m: (-float(m[1]['level']), m[0]['created']))
     return out
+
+
+def alive(conn, pid, now=None):
+    """{role: (row, profile)} of the best person of each role: everything the team gets from a role is decided by
+    the one with the highest level, the others are helpers who take the same training."""
+    return {role: members[0] for role, members in alive_all(conn, pid, now).items()}
 
 
 def level_of(conn, pid, role, now=None):
@@ -159,6 +194,24 @@ def level_of(conn, pid, role, now=None):
 
 def levels(conn, pid, now=None):
     return {role: float(p['level']) for role, (r, p) in alive(conn, pid, now).items()}
+
+
+# ── the energy of a role ────────────────────────────────────────────────────
+# The team trains the role, not one person, so the role has one energy for all its people. It starts as the energy the
+# first person of the role already had.
+
+def role_energy(conn, pid, role, now, rate):
+    row = conn.execute('SELECT energy,energy_ts FROM staff_role_energy WHERE player_id=? AND role=?', (pid, role)).fetchone()
+    if row:
+        return min(100.0, row['energy'] + max(0.0, now - row['energy_ts']) * rate)
+    got = alive(conn, pid, now).get(role)
+    return member_at(got[1], now, rate)['energy'] if got else 100.0
+
+
+def spend_energy(conn, pid, role, now, rate, cost):
+    left = max(0.0, role_energy(conn, pid, role, now, rate) - cost)
+    conn.execute('INSERT INTO staff_role_energy(player_id,role,energy,energy_ts) VALUES(?,?,?,?) '
+                 'ON CONFLICT(player_id,role) DO UPDATE SET energy=excluded.energy, energy_ts=excluded.energy_ts', (pid, role, left, now))
 
 
 # ── what the levels do on the server ────────────────────────────────────────
@@ -206,8 +259,6 @@ def hire(conn, d, role, offer_id):
         return 'role'
     now = time.time()
     retire_due(conn, d['player_id'], now)
-    if conn.execute('SELECT 1 FROM staff_member WHERE player_id=? AND role=?', (d['player_id'], role)).fetchone():
-        return 'occupied'
     ensure_offers(conn, d['player_id'], now)
     row = conn.execute('SELECT profile FROM staff_offer WHERE id=? AND player_id=? AND role=?', (offer_id, d['player_id'], role)).fetchone()
     if not row:
@@ -259,13 +310,13 @@ def accrue(conn, d, now):
 
 def daily_cost(conn, pid):
     now = time.time()
-    return sum(salary(p, now) for r, p in alive(conn, pid, now).values())
+    return sum(salary(p, now) for members in alive_all(conn, pid, now).values() for r, p in members)
 
 
 # ── what the browser may know ───────────────────────────────────────────────
 
-def public_member(row, p, now, regen_rate):
-    m = member_at(p, now, regen_rate)
+def public_member(row, p, now, energy):
+    m = dict(p, energy=energy)
     return dict(**D['name_source'].public(p), id=row['id'], role=row['role'], name=p['name'], age=int(age_of(p, now)), age_days=int((age_of(p, now) % 1) * 365), retire=p['retire'], years=round(years_left(p, now), 1),
                 level=round(p['level'], 2), energy=math.floor(m['energy'] * 100) / 100, salary=salary(p, now), stars=stars(p, now),
                 headroom=round(max(0.0, p['potential'] - p['level']), 1))
@@ -277,11 +328,14 @@ def public(conn, d, now=None):
     market = ensure_offers(conn, pid, now)
     rate = regen(conn, pid)
     members = {r: None for r in ROLES}
-    for role, (row, p) in alive(conn, pid, now).items():
-        members[role] = public_member(row, p, now, rate)
+    helpers = {r: [] for r in ROLES}
+    for role, found in alive_all(conn, pid, now).items():
+        energy = role_energy(conn, pid, role, now, rate)
+        members[role] = public_member(found[0][0], found[0][1], now, energy)
+        helpers[role] = [public_member(row, p, now, energy) for row, p in found[1:]]
     notes = [dict(**D['name_source'].public({'name_identity':json.loads(r['name_identity'])}),role=r['role'], name=r['name'], at=r['at']) for r in
              conn.execute('SELECT * FROM staff_retired WHERE player_id=? AND at>? ORDER BY id DESC LIMIT 8', (pid, now - 14 * 86400))]
-    return dict(roles=list(ROLES), games={r: GAME[r] for r in ROLES}, members=members, market=market, retired=notes, train_energy=TRAIN_ENERGY,
+    return dict(roles=list(ROLES), games={r: GAME[r] for r in ROLES}, members=members, helpers=helpers, market=market, retired=notes, train_energy=TRAIN_ENERGY,
                 levels={r: (m['level'] if m else None) for r, m in members.items()}, daily=daily_cost(conn, pid),
                 offers_refresh_at=(int(now // D['RECRUIT_INTERVAL']) + 1) * D['RECRUIT_INTERVAL'])
 
@@ -303,10 +357,11 @@ def start(conn, d, game, member_id, now):
     p = json.loads(row['profile'])
     if years_left(p, now) <= 0:
         return 'member'
-    m = member_at(p, now, regen(conn, d['player_id']))
-    if m['energy'] < TRAIN_ENERGY:
+    best = alive(conn, d['player_id'], now).get(role)
+    energy = role_energy(conn, d['player_id'], role, now, regen(conn, d['player_id']))
+    if energy < TRAIN_ENERGY:
         return 'energy'
-    return row, m
+    return row, dict(best[1] if best else p, energy=energy)
 
 
 def score(result):
@@ -326,10 +381,32 @@ def score(result):
     return total / ROUNDS
 
 
-def apply_training(profile, perf, valid=True):
-    """The score becomes a percentage between -100% and +100% (half is neutral) and the level moves by that many points."""
-    p = max(-1.0, min(1.0, 2.0 * perf - 1.0)) if valid else 0.0
+def _percent(perf, valid=True):
+    return max(-1.0, min(1.0, 2.0 * perf - 1.0)) if valid else 0.0
+
+
+def _step(profile, p):
     before = profile['level']
     profile['level'] = round(D['training_rules'].capped(before, p, SKILL_MIN), 4)
     profile['trainings'] = profile.get('trainings', 0) + 1
-    return p, round(profile['level'] - before, 3)
+    return round(profile['level'] - before, 3)
+
+
+def apply_training(profile, perf, valid=True):
+    """The score becomes a percentage between -100% and +100% (half is neutral) and the level moves by that many points."""
+    p = _percent(perf, valid)
+    return p, _step(profile, p)
+
+
+def apply_role_training(conn, pid, role, member_id, perf, valid=True, now=None):
+    """A training of the role: everybody of the role who still works takes the same points. -> (percent, the change of
+    the person who trained)."""
+    now = now or time.time()
+    p = _percent(perf, valid)
+    gain = 0.0
+    for row, profile in alive_all(conn, pid, now).get(role, []):
+        change = _step(profile, p)
+        if row['id'] == member_id:
+            gain = change
+        conn.execute('UPDATE staff_member SET profile=? WHERE id=?', (json.dumps(profile), row['id']))
+    return p, gain

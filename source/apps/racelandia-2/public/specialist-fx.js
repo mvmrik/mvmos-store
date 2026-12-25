@@ -18,6 +18,21 @@ export function wxRange(pct, key, half) {
   const centre = pct + (hash(key) - .5) * half * .6, r5 = v => clamp(Math.round(v / 5) * 5, 0, 100);
   return { lo: r5(centre - half), hi: r5(centre + half), exact: false, mid: clamp(centre, 0, 100) };
 }
+// How much rain falls (mm/h) as the meteorologist reads it: exact at the top level, a range that widens as the level falls.
+export function wxAmount(mm, key, half) {
+  if (half == null) return null;
+  if (wxExact(half) || mm <= 0) return { lo: mm, hi: mm, mid: mm, exact: true };
+  const spread = Math.max(0.1, mm * Math.min(0.9, half / 60)), centre = mm + (hash(key) - .5) * spread * .6, r1 = v => Math.round(v * 10) / 10;
+  return { lo: r1(Math.max(0, centre - spread)), hi: r1(centre + spread), mid: Math.max(0, centre), exact: false };
+}
+// The film of water on the track in a lap's time, as the meteorologist reads it: exact at the top level, a range that widens as the
+// level falls (the same half-width as the rain chance).
+export function wxWater(water, key, half) {
+  if (half == null) return null;
+  if (wxExact(half)) return { lo: water, hi: water, mid: water, exact: true };
+  const spread = Math.max(.04, water * Math.min(.9, half / 60) + .03 * half / 30), centre = water + (hash(key) - .5) * spread * .6, r = v => Math.round(v * 100) / 100;
+  return { lo: r(Math.max(0, centre - spread)), hi: r(centre + spread), mid: Math.max(0, centre), exact: false };
+}
 export const wxText = (pct, key, half) => { const r = wxRange(pct, key, half); return !r ? '—' : r.exact ? r.lo + '%' : r.lo + '–' + r.hi + '%'; };
 
 // ── strategist ────────────────────────────────────────────────────────────

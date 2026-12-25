@@ -49,16 +49,27 @@ def race_awards(rows, level):
                 fastest_prize=FASTEST_PRIZE if fastest else 0)
 
 
-def fan_growth(team_round, driver_round, team_season, driver_season):
-    """Combine team and driver percentiles, with equal weight for the round and season."""
+FAN_BASE = 500          # fans a flawless round would add to a club with no fans yet
+FAN_SATURATION = 5000   # at this many fans the same result moves half as many people
+
+
+def fan_change(fans, team_round, driver_round, team_season, driver_season):
+    """Fans gained (positive) or lost (negative) after a round.
+
+    The result is scored from -1 (last everywhere) to +1 (first everywhere), the team and its drivers
+    weighted .6/.4 and the round and the season equally. A bad result takes away exactly as many fans
+    as the mirrored good one would have brought. The same result moves fewer people the bigger the club
+    already is, so the club settles instead of growing without end."""
     def score(rank):
         place, field = rank
-        return (field - place + 1) / field
+        return (field - place) / (field - 1) if field > 1 else .5
 
     team = (score(team_round) + score(team_season)) / 2
     drivers = (fsum(map(score, driver_round)) / len(driver_round)
                + fsum(map(score, driver_season)) / len(driver_season)) / 2
-    return round(600 * (.6 * team + .4 * drivers))
+    result = 2 * (.6 * team + .4 * drivers) - 1
+    change = round(FAN_BASE * result / (1 + fans / FAN_SATURATION))
+    return max(-fans, change)
 
 
 def quality(roster):

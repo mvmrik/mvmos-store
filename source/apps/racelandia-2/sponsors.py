@@ -9,6 +9,7 @@ TERM = 30 * DAY
 BRANDS = ('Northstar Tools', 'Vertex Energy', 'Summit Logistics', 'Orbit Telecom', 'Pioneer Motors', 'Cobalt Systems', 'Atlas Components', 'Horizon Labs', 'Momentum Sports')
 TIER_SCALE = (1, 1.6, 2.4, 3.5)
 SLOT_SCALE = (1, .45, .3)
+FAN_SCALE = 10_000      # at this many fans sponsors pay half as much again; the factor never reaches x2
 VARIANTS = ((30000, 0, 40000, 'finish'), (22000, 240000, 60000, 'points'), (16000, 0, 180000, 'top10'))
 D = None
 
@@ -54,10 +55,18 @@ def accrue(conn, d, now):
         d['budget'] += amount
 
 
+def fan_factor(conn, d):
+    """Sponsors pay for the audience they reach: x1 with no fans, x1.5 at 10 000, towards x2."""
+    world = D['career_world'].load(conn, d['player_id'])
+    fans = ((world or {}).get('teams', {}).get(D['career_world'].HUMAN) or {}).get('fans', 0)
+    return 1 + fans / (fans + FAN_SCALE), fans
+
+
 def offers(conn, d, now):
     rep = reputation(conn, d)
     week = int(now // (7*DAY))
     factor = D['specialists'].sponsor_factor(conn, d['player_id'])      # the manager negotiates higher sums
+    factor *= fan_factor(conn, d)[0]
     out = []
     for slot in range(rep['slots']):
         # Side sponsors have smaller budgets; reputation raises the available guarantees.
@@ -81,7 +90,7 @@ def credit_forecast(conn, d, now, days, race):
         return {term: 0 for term in days}
 
     rep = reputation(conn, d)
-    factor = D['specialists'].sponsor_factor(conn, d['player_id'])
+    factor = D['specialists'].sponsor_factor(conn, d['player_id']) * fan_factor(conn, d)[0]
     forecasts = {}
     total = 0
     for day in range(1, max(days) + 1):
@@ -122,7 +131,8 @@ def state(conn, d, now=None):
     expenses = sum(p['salary'] for p in people['pilots']) + len(people['cars'])*2400 + D['crew'].daily_cost(conn, d['player_id']) + D['specialists'].daily_cost(conn, d['player_id']) + (D['tracks'].maintenance_per_day(d['own']) if d['own'] else 0)
     daily = sum(p['daily'] for p in active)
     net = daily-expenses
-    return dict(manager=round((D['specialists'].sponsor_factor(conn, d['player_id'])-1)*100, 1), active=active, offers=[p for p in offers(conn, d, now) if p['slot'] not in used], refresh_at=(int(now//(7*DAY))+1)*7*DAY, reputation=rep, daily=daily, expenses=expenses, net=net, balance=d['budget'], runway_days=round(max(0,d['budget'])/-net,1) if net<0 else None)
+    fan_multiplier, fans = fan_factor(conn, d)
+    return dict(fans=fans, fan_bonus=round((fan_multiplier-1)*100, 1), manager=round((D['specialists'].sponsor_factor(conn, d['player_id'])-1)*100, 1), active=active, offers=[p for p in offers(conn, d, now) if p['slot'] not in used], refresh_at=(int(now//(7*DAY))+1)*7*DAY, reputation=rep, daily=daily, expenses=expenses, net=net, balance=d['budget'], runway_days=round(max(0,d['budget'])/-net,1) if net<0 else None)
 
 
 def sign(conn, d, ident, now):

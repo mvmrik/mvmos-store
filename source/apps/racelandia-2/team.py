@@ -116,10 +116,20 @@ def salary(p):
     return int(round((150+1.2*overall**2)/50)*50)
 
 
+def car_strength(lab, fitted, parts, level):
+    """The car's effective level, valued exactly like the computer's cars in the league table (base, fitted designs, wear)."""
+    return round(D['bot_manager'].car_value(lab, fitted, parts, level)[0], 1)
+
+
 def roster(conn, d):
     now=time.time();pid=d['player_id'];regen=D['specialists'].regen(conn,pid)
-    cars=[dict(id=r['id'],number=r['number'],key=SLOT_KEYS[min(i,len(SLOT_KEYS)-1)],pilot_id=r['pilot_id'],level=json.loads(r['profile'])['car_level'],parts=json.loads(r['profile'])['parts'],setups=(d['setups'] if r['id']==d['car_id'] else json.loads(r['profile']).get('setups')) or {},livery=json.loads(r['livery']))
-          for i,r in enumerate(conn.execute('SELECT * FROM team_car WHERE player_id=? ORDER BY number',(pid,)))]
+    lab=d['lab'] if isinstance(d.get('lab'),dict) else D['parts_lab'].load_lab(d.get('lab'))
+    def car_of(i,r):
+        prof=json.loads(r['profile']);active=r['id']==d['car_id']
+        parts=(d.get('parts') if active and isinstance(d.get('parts'),dict) else prof['parts']) or {}
+        fitted=(d.get('fitted') if active else prof.get('fitted')) or {}
+        return dict(id=r['id'],number=r['number'],key=SLOT_KEYS[min(i,len(SLOT_KEYS)-1)],pilot_id=r['pilot_id'],level=prof['car_level'],strength=car_strength(lab,fitted,parts,prof['car_level']),parts=prof['parts'],setups=(d['setups'] if active else prof.get('setups')) or {},livery=json.loads(r['livery']))
+    cars=[car_of(i,r) for i,r in enumerate(conn.execute('SELECT * FROM team_car WHERE player_id=? ORDER BY number',(pid,)))]
     pilots=[]
     for r in conn.execute('SELECT * FROM team_pilot WHERE player_id=? ORDER BY created,id',(pid,)):
         p=pilot_at(json.loads(r['profile']),now,regen)

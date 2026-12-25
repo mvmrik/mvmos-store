@@ -329,7 +329,7 @@ export function createCommentary({ race, payload, t, host, asset = p => p, nameO
     if (leader) {
       const old = seen.leader && race.by_id?.[seen.leader];
       if (seen.leader && leader.e.id !== seen.leader && clock > 10 && clock - seen.leadAt > 20 && flag0() === 'green' && old && !old.dnf && !old.pit && old.finish === null && !leader.pit) {
-        seen.leadAt = clock; say(leader.e.id === champ ? 'champ_front' : 'lead', leader.e.id);
+        seen.leadAt = clock; toldOf.delete('clear' + seen.leader); toldOf.delete('clear' + leader.e.id); seen.pullGap = 0; say(leader.e.id === champ ? 'champ_front' : 'lead', leader.e.id);
       }
       seen.prevLeader = seen.leader; seen.leader = leader.e.id;
       if (!seen.half && payload.laps >= 6 && leader.laps === Math.floor(payload.laps / 2)) { seen.half = true; say('half'); }
@@ -351,7 +351,7 @@ export function createCommentary({ race, payload, t, host, asset = p => p, nameO
         else if (left === 2 && gap < 3) { seen.lapsSaid.add(left); say('laps2_close'); }
         else if (left === 2 && gap > 8) { seen.lapsSaid.add(left); say('laps2_control', leader.e.id); }
       }
-      if (clock > 25 && left > 1 && gap > 6 && gap > seen.pullGap + 3 && clock - seen.pullAt > 60 && clock - seen.leadAt > 20) { seen.pullAt = clock; seen.pullGap = gap; say('pull_away', leader.e.id); }
+      if (clock > 25 && left > 1 && gap > 6 && gap > seen.pullGap + 3 && clock - seen.pullAt > 60 && clock - seen.leadAt > 20 && !toldOf.has('clear' + leader.e.id)) { seen.pullAt = clock; seen.pullGap = gap; toldOf.add('clear' + leader.e.id); say('pull_away', leader.e.id); }
       // the gap at the front coming down over the last half minute
       if (!gapLog.length || clock - gapLog.at(-1)[0] >= 5) { gapLog.push([clock, gap, leader.e.id]); while (gapLog.length > 8) gapLog.shift(); }
       const then = gapLog.find(g => clock - g[0] >= 25 && clock - g[0] <= 40 && g[2] === leader.e.id);
@@ -444,7 +444,7 @@ export function createCommentary({ race, payload, t, host, asset = p => p, nameO
         ['kart_future', () => kartRace && clock > 60 && 'kart_future'],
         ['battles', () => fights >= 2 && 'battles', 240],
         ['great', () => clock > 120 && seen.passes >= 8 && 'great_race'],
-        ['comfortable', () => lead > 3 && clock - seen.leadAt > 40 && clock - seen.pullAt > 40 && ['comfortable', leader.e.id], 200],
+        ['comfortable', () => lead > 3 && clock - seen.leadAt > 40 && clock - seen.pullAt > 40 && !toldOf.has('clear' + leader.e.id) && (toldOf.add('clear' + leader.e.id), ['comfortable', leader.e.id])],
         ['lonely', () => { for (let i = 1; i < Math.min(live.length - 1, TOP); i++) if (!live[i].pit && secsGap(live[i - 1], live[i]) > 3 && secsGap(live[i], live[i + 1]) > 3 && interesting(live[i], i) && !toldOf.has('lonely' + live[i].e.id)) { toldOf.add('lonely' + live[i].e.id); return ['lonely', live[i].e.id]; } }, 240],
         ['solid', () => { for (let i = 1; i < Math.min(live.length, 6); i++) if (!live[i].pit && clock - (placeSince.get(live[i].e.id) ?? clock) > 90 && !toldOf.has('solid' + live[i].e.id)) { toldOf.add('solid' + live[i].e.id); return ['solid', live[i].e.id]; } }, 240],
         ['fade', () => !kartRace && laps >= 10 && done > .35 && !seen.anyPit && water() <= .3 && 'tyres_fade'],

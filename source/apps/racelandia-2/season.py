@@ -9,6 +9,19 @@ import random
 import time
 
 D = None
+_DRYING = None
+
+
+def drying():
+    global _DRYING
+    if _DRYING is None:
+        import importlib.util, os
+        spec = importlib.util.spec_from_file_location('apex_drying', os.path.join(os.path.dirname(os.path.realpath(__file__)), 'drying.py'))
+        _DRYING = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_DRYING)
+    return _DRYING
+
+
 STATE_VERSION = 3
 KEYS = ('player', 'player2')
 
@@ -162,30 +175,43 @@ def _latent(state):
         if front:v=max(v,power*max(0,1-abs(x-centre)/half))
         if shower:v=max(v,sh*max(0,1-abs(x-at)/.5))
         return round(min(1,v),3)
-    out=[];prev=0.
+    out=[]
     for k in range(5):
         r0,r1=rain(k+.1),rain(k+.9)
         hour=HOURS[k];sun=max(0,min(1,(hour-6)/6.0)) if hour<12 else max(0,min(1,(20-hour)/8.0))
         cloud=round(max(0,min(1,.15+.85*max(r0,r1)+r.gauss(0,.05))),2)
         air=round(base+3*sun-3*max(r0,r1)+r.gauss(0,.4),1)
-        w0=round(prev*.55,2);w1=round(min(6,w0*.5+3.4*max(r0,r1)),2)
-        track0=air+18*sun*(1-.75*cloud);track=lambda w:round(air+1 if w>.3 else air+.4*(track0-air) if w>.05 else track0,1)
-        out.append(dict(phase=PHASES[k],hour=hour,rain0=r0,rain1=r1,water0=w0,water1=w1,air=air,cloud=cloud,sun=round(sun,2),track0=track(w0),track1=track(w1)))
-        prev=w1
+        w=dict(phase=PHASES[k],hour=hour,rain0=r0,rain1=r1,air=air,cloud=cloud,sun=round(sun,2))
+        fc=_table(w)
+        w.update(water0=fc[hour]['water'],water1=fc[min(23,hour+1)]['water'],track0=fc[hour]['track'],track1=fc[min(23,hour+1)]['track'])
+        out.append(w)
     return out
+
+
+def _table(w):
+    """The 24 hours of a session's day: rain only in the session's hour and the next (and, when it was already raining
+    at the start, in the hours just before it), the water on the track worked out from that rain by drying.py."""
+    fc=[];sol=[]
+    for h in range(24):
+        sun=max(0,min(1,(h-6)/6.0)) if h<12 else max(0,min(1,(20-h)/8.0))
+        fc.append(dict(air=round(w['air']-3+3*sun,1),cloud=.2,rain=0.0,sun=round(sun,2),hum=45,rubber=.975));sol.append(18*sun*.8)
+    hr=w['hour']
+    for h in range(max(0,hr-3),hr):
+        if w['rain0']>0:fc[h].update(rain=w['rain0'],cloud=w['cloud'])
+    for i,rn in enumerate((w['rain0'],w['rain1'])):
+        h=hr+i
+        if h<24:
+            fc[h].update(air=w['air'],cloud=w['cloud'],rain=rn,sun=w['sun'],hum=round(40+40*w['cloud']+20*rn));sol[h]=18*w['sun']*(1-.75*w['cloud'])
+    drying().finish(fc,sol)
+    for e in fc:e['rubber']=round(.975-.02*min(1,e['water']),3)
+    return fc
 
 
 def weather_state(state,k):
     """The conditions of session k as the simulation reads them: an hourly table where the
     session's hour holds the start and the next hour the end."""
-    w=_latent(state)[k];fc=[]
-    for h in range(24):
-        sun=max(0,min(1,(h-6)/6.0)) if h<12 else max(0,min(1,(20-h)/8.0))
-        fc.append(dict(air=round(w['air']-3+3*sun,1),track=round(w['air']+18*sun*.8,1),cloud=.2,rain=0.0,water=0.0,sun=round(sun,2),hum=45,rubber=.975))
-    for i,(rn,wt,tk) in enumerate(((w['rain0'],w['water0'],w['track0']),(w['rain1'],w['water1'],w['track1']))):
-        h=w['hour']+i
-        if h<24:fc[h]=dict(air=w['air'],track=tk,cloud=w['cloud'],rain=rn,water=wt,sun=w['sun'],hum=round(40+40*w['cloud']+20*rn),rubber=round(.975-.02*min(1,wt),3))
-    return fc,w
+    w=_latent(state)[k]
+    return _table(w),w
 
 
 def forecast(state,real=None):
@@ -196,7 +222,11 @@ def forecast(state,real=None):
         table=real['table'];base=real['hour'];out=[]
         for k in range(5):
             hour=min(20,base+max(0,k-state['stage']))
-            out.append(dict(phase=PHASES[k],hour=hour,chance=weather_chance(table,hour),lead=0,air=round(table[hour]['air']),done=k<state['stage']))
+            e=dict(phase=PHASES[k],hour=hour,chance=weather_chance(table,hour),lead=0,air=round(table[hour]['air']),done=k<state['stage'])
+            e['mm']=round(max(table[hour]['rain'],table[min(23,hour+1)]['rain'])*2.5,1)
+            if k==state['stage']:
+                e['now']=_sky(table,hour)
+            out.append(e)
         return out
     out=[]
     for k,w in enumerate(_latent(state)):
@@ -204,8 +234,33 @@ def forecast(state,real=None):
         rr=random.Random(f"forecast:{state['seed']}:{state['round']}:{k}:{state['stage']}")
         p=.05+.92*max(w['rain0'],w['rain1'])+rr.gauss(0,.04+.10*lead)
         p=round(max(.02,min(.98,p))*20)/20
-        out.append(dict(phase=w['phase'],hour=w['hour'],chance=p,lead=lead,air=round(w['air']+rr.gauss(0,.6+.5*lead)),done=k<state['stage']))
+        e=dict(phase=w['phase'],hour=w['hour'],chance=p,lead=lead,air=round(w['air']+rr.gauss(0,.6+.5*lead)),done=k<state['stage'])
+        e['mm']=round(max(0,max(w['rain0'],w['rain1'])*2.5+rr.gauss(0,.15+.25*lead)),1)
+        if k==state['stage']:e['now']=_sky(_table(w),w['hour'])
+        out.append(e)
     return out
+
+
+def session_weather(fc,w,stage):
+    """The water on the track from the session's start, every minute for two hours (`curve`), what the computer drivers and
+    the race read; w0 and w1 are the water at the start and at the end of the session, `avg` its mean."""
+    c=drying().curve(fc,w['hour'],7200,60)
+    n=max(1,int((DURATIONS[stage] or 1200)//60));seg=c[:n+1]
+    return dict(w0=c[0],w1=seg[-1],avg=round(sum(seg)/len(seg),3),rain0=w['rain0'],rain1=w['rain1'],curve=c,cstep=60)
+
+
+def _sky(fc,hour):
+    """What the team can see on the track as the session starts: rain in mm/h, the film of water, the asphalt, and
+    `dry`: the minutes until the track is dry if the rain stops (None while it keeps raining or it never dries in the hour)."""
+    e=fc[hour];dr=drying();w=dr.water_at(fc,hour)
+    dry=None
+    if e['rain']<dr.HOLD:
+        dry=0
+        if w>0:
+            dry=None
+            for m in range(1,61):
+                if dr.water_at(fc,hour+m/60)<=0:dry=m;break
+    return dict(mm=round(e['rain']*2.5,2),water=round(w,2),track=round(e['track'],1),dry=dry)
 
 
 def weather_chance(table,hour):
@@ -217,7 +272,7 @@ def real_state(real,k,stage):
     """Session k from the real table: its hour holds the start and the next hour the end."""
     hour=min(20,real['hour']+max(0,k-stage));t=real['table']
     fc=[{x:v for x,v in e.items() if x not in ('pp','hour')} for e in t]
-    a,b=t[hour],t[hour+1]
+    a,b=fc[hour],fc[hour+1]
     w=dict(phase=PHASES[k],hour=hour,rain0=a['rain'],rain1=b['rain'],water0=a['water'],water1=b['water'],air=a['air'],cloud=a['cloud'],sun=a['sun'],track0=a['track'],track1=b['track'])
     return fc,w
 
@@ -282,7 +337,7 @@ def prepare(conn,d,kind,setup,key,mine,set_ids=None,real=None,race_laps=None,oth
             s['slots'][m['key']]['locked_setup']=dict(setups[m['key']]);s['slots'][m['key']]['locked_pilot']=m['pilot_id'];s['slots'][m['key']]['race_fuel']=None
     save(conn,d['player_id'],s)
     fc,w=real_state(real,stage,stage) if real else weather_state(s,stage)
-    meta=dict(forecast=fc,hour=w['hour'],weather=dict(w0=w['water0'],w1=w['water1'],rain0=w['rain0'],rain1=w['rain1']),tyre_set=chosen[key],tyres=slot['tyres'],track=tid,round=s['round'],phase=PHASES[stage],stage=stage,energy=ENERGY[stage],
+    meta=dict(forecast=fc,hour=w['hour'],weather=session_weather(fc,w,stage),tyre_set=chosen[key],tyres=slot['tyres'],track=tid,round=s['round'],phase=PHASES[stage],stage=stage,energy=ENERGY[stage],
               setup=setups[key],laps=((race_laps(tid) if race_laps else RACE_LAPS) if race else session_laps(DURATIONS[stage])),duration=DURATIONS[stage],roster=s['roster'],grid=s['grid'],seed=s['seed']+s['round']*997,key=key,
               mine=[dict(**D['name_source'].public(m),key=m['key'],name=m['name'],team=m.get('team',''),car_id=m['car_id'],pilot_id=m['pilot_id']) for m in mine])
     meta['league_week']=s['league_week']
@@ -449,7 +504,7 @@ def timing_field(meta):
     if meta['phase'] not in PHASES[:4]:return []
     driven=D['session_field'].simulate(meta,D['tracks'])
     if driven is None:return timetable_field(meta)
-    return [dict(id=r['id'],name=r['name'],name_identity=r.get('name_identity'),laps=x['laps'],segments=x['segments'],trace=x['trace'],replay=x['replay'],col=r.get('col')) for r,x in zip(meta['roster'],driven)]
+    return [dict(id=r['id'],name=r['name'],team=r.get('team',''),name_identity=r.get('name_identity'),laps=x['laps'],segments=x['segments'],trace=x['trace'],replay=x['replay'],col=r.get('col')) for r,x in zip(meta['roster'],driven)]
 
 
 def timetable_field(meta):
@@ -514,7 +569,7 @@ def timetable_field(meta):
                     segment('in',at+base*rnd.uniform(1.06,1.14),compound)
                     if k<runs-1:segment('pit',at+rnd.uniform(30,85),compound)
                     stint+=1
-            out.append(dict(id=r['id'],name=r['name'],name_identity=r.get('name_identity'),laps=laps,segments=segments))
+            out.append(dict(id=r['id'],name=r['name'],team=r.get('team',''),name_identity=r.get('name_identity'),laps=laps,segments=segments))
             continue
         segment('pit',rnd.uniform(3,90),compound)
         while at<span:
@@ -539,5 +594,5 @@ def timetable_field(meta):
             segment('in',at+base*rnd.uniform(1.06,1.14),compound)
             segment('pit',at+rnd.uniform(30,85),compound)  # garage/setup work, not a synchronized pit wave
             stint+=1
-        out.append(dict(id=r['id'],name=r['name'],name_identity=r.get('name_identity'),laps=laps,segments=segments))
+        out.append(dict(id=r['id'],name=r['name'],team=r.get('team',''),name_identity=r.get('name_identity'),laps=laps,segments=segments))
     return out

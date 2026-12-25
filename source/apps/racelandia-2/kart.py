@@ -149,7 +149,7 @@ def checked_timing(engine, cfg, result, report):
     return laps_by, telemetry
 
 
-def train(pilot, entry, timed_laps, race_laps, wear, ref, mistakes, coach, engine):
+def train(pilot, entry, timed_laps, race_laps, wear, ref, mistakes, result, engine):
     laps = [lap for lap in timed_laps[1:] if lap['valid']]
     covered = len(timed_laps) / race_laps
     pace = statistics.median(lap['time'] for lap in laps) if laps else entry['target'] * 1.25
@@ -175,8 +175,12 @@ def train(pilot, entry, timed_laps, race_laps, wear, ref, mistakes, coach, engin
     for key, before in pilot['skills'].items():
         measured = metrics[key] if timed_laps else -.55
         performance = min(1.0, max(-1.0, measured - .14 * mistakes + .30 * (covered - 1)))
-        # Juniors learn straight from racing; nothing but 100 limits a skill (no hidden talent ceiling).
-        after = round(engine.capped(before, performance + coach, 25), 3)
+        # How the race went for this junior counts for a third: places gained against the grid (the grid is the
+        # weakest first, so beating it means driving above one's level) and not finishing costs the full third.
+        performance = min(1.0, max(-1.0, .7 * performance + .3 * result))
+        # Juniors learn straight from racing and from nobody else: no coach, no talent ceiling, at most one point a
+        # skill in a race. Nothing but 100 limits a skill.
+        after = round(engine.capped(before, performance, 25), 3)
         if after != before:
             pilot['skills'][key] = after
             gains[key] = round(after - before, 3)

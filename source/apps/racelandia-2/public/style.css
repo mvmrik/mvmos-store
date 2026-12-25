@@ -333,6 +333,7 @@
 .ap-session-tower { width: 296px; }
 .ap-session-tower .ap-rival-info { min-width: 0; display: block; }
 .ap-rival-name { display: block; }
+.ap-rival-team { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .65; font-size: 10px; font-weight: 400; line-height: 1.1; }
 .ap-rival-meta { display: flex; align-items: center; gap: 6px; margin-top: 3px; height: 15px; }
 .ap-tyre-badge { display: inline-flex; flex: 0 0 16px; align-items: center; justify-content: center; width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; font: bold 9px Arial; color: #f6d84a; }
 .ap-tyre-badge.tyre-S { color: #ff737f; }.ap-tyre-badge.tyre-H { color: #fff; }.ap-tyre-badge.tyre-I { color: #66e58d; }.ap-tyre-badge.tyre-W { color: #78b8ff; }
@@ -497,6 +498,7 @@
 .ap-stats { margin-top: 4px; }
 .ap-stat { display: grid; grid-template-columns: minmax(84px, 36%) 1fr 64px; gap: 8px; align-items: center; font-size: 12px; margin: 3px 0; }
 .ap-stat span { color: var(--fg2); } .ap-stat b { text-align: right; } .ap-stat small { margin-left: 4px; }
+.ap-scale { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--fg2); font-variant-numeric: tabular-nums; }
 .ap-risk { border-radius: 8px; height: 14px; display: flex; align-items: center; margin: 4px 0 2px; }
 .ap-risk input[type=range] { width: 100%; margin: 0; height: 14px; background: transparent; -webkit-appearance: none; appearance: none; }
 .ap-risk input[type=range]::-webkit-slider-runnable-track { background: transparent; height: 14px; }
@@ -1313,7 +1315,7 @@
   .ap-view.ap-has-laps .ap-ph-runners { top: 60px; }
   .ap-view .ap-ph-runners button { flex: none; display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 6px; padding: 4px 10px 5px; font-size: 12px; white-space: nowrap; }
   /* qualification: the three cars on a flying lap are the small cards above, so the plain letter list steps aside */
-  .ap-view.ap-rival-cards .ap-ph-runners { display: none; }
+
   .ap-view.ap-tw-open .ap-ph-runners { display: none; }
   .ap-view .ap-ph-pos::after { content: none; }
 }
@@ -1384,8 +1386,7 @@
 .ap-hm-b p{margin:0}
 .ap-view .ap-ph-pos.watched, .ap-view .ap-ph-runners button.watched { box-shadow: inset 0 0 0 2px var(--accent); }
 /* the sub tabs scroll sideways on their own; they never widen the page */
-.ap-subtabs { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x; scrollbar-width: none; }
-.ap-subtabs::-webkit-scrollbar { display: none; }
+.ap-subtabs { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x; scrollbar-width: thin; padding-bottom: 6px; }
 .ap-subtabs button { flex: 0 0 auto; white-space: nowrap; }
 @media (max-width: 520px) {
   #ap-division [data-driver-division] .ap-table :is(th, td) { padding-inline: 5px; }
@@ -1709,3 +1710,14 @@
   .ap-race-order .ap-order-row { grid-template-columns: 22px minmax(64px,1fr) 20px var(--stopw,16px) 58px 10px; }
   .ap-race-tower.ap-tower-wide .ap-race-order .ap-order-row { grid-template-columns: 22px minmax(64px,1fr) 20px var(--stopw,16px) 58px 10px 58px; }
 }
+.ap-forecast .ap-wx-mm { display: block; color: var(--fg2); font-size: 12px; }
+
+/* phone: the right side shows only our own two cars with their sectors; the rivals are in the classification on the left */
+@media (max-width: 640px) { .ap-view .ap-active-rivals { display: none !important; } }
+
+/* the classification of a session: place, team logo, driver, time */
+.ap-session-order > .ap-order-row { grid-template-columns: 24px 24px minmax(0,1fr) 20px auto; }
+.ap-session-order > .ap-order-row > .ap-tyre-col { overflow: visible; display: flex; justify-content: center; }
+.ap-session-order > .ap-order-row:has(> .ap-sector-bars) { grid-template-columns: 24px 24px minmax(0,1fr) 58px auto; }
+.ap-team-logo { font-style: normal; text-align: center; font-size: 16px; line-height: 1; }
+@media (max-width: 650px) { .ap-session-tower .ap-order-row { grid-template-columns: 17px 18px minmax(0,1fr) 16px 60px; } .ap-session-order .ap-tyre-badge { flex-basis: 15px; width: 15px; height: 15px; font-size: 8px; } .ap-team-logo { font-size: 14px; } }

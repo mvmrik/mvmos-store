@@ -8,13 +8,15 @@ Each career has its own transfer market. The opening auction fills the two drive
 
 The scout offers teenage drivers for the junior squad. Train them in five-lap kart races on your own circuit. The academy shows which starts are available and how long the next one takes to recharge. At 17 they can join your senior team or be sold directly through an auction.
 
+Juniors have no coach and no potential. A kart race gives each skill at most one point, scored from the junior's own race: places gained against the grid, where the weaker drivers start in front, the start, the pace and the clean laps, and a kart that does not finish loses a part of it. A junior who drives better than their level grows faster.
+
 ## Training and potential
 
 The training hall no longer raises a skill directly. It raises the skill's **potential**, the level the skill may grow to. Driving on the circuit turns that potential into skill: every practice, qualifying, race and personal practice session is judged on its own laps, up to one point for each skill, and a coach multiplies the result up to twice. The driver receives only as much as the remaining potential allows, and the rest is reported as lost. A driver's character stays permanent, and the scout now finds juniors with stronger character. Computer teams follow the same rules. Junior kart races still teach directly.
 
 ## League
 
-Your team and 29 computer teams compete across three divisions. Practice runs on Friday, qualifying on Saturday and the race on Sunday. The first ten weekends fill the divisions. Regular seasons have twenty rounds and end with promotion and relegation between divisions.
+Your team and 29 computer teams compete across three divisions. Practice runs on Friday, qualifying on Saturday and the race on Sunday. The first ten weekends fill the divisions and count as season 1. Regular seasons after it have twenty rounds and end with promotion and relegation between divisions. Every finished season stays in the league history, with the final standings of all three divisions, the drivers and your races, so a new season never overwrites the old one.
 
 League qualifying runs in three parts. When a part ends, every lap already begun in it is finished and counted, and the slowest cars of the part are out and keep their places on the grid. The qualifying screen shows the cut and the cars still in.
 
@@ -22,7 +24,7 @@ Run each session during its scheduled day to watch and manage it. The game simul
 
 Sector comparisons use each driver's fastest valid lap in practice and the fastest valid lap across the field in qualifying. In a league or academy race, you can order the car you are watching to retire at its pit box. Its completed laps stay in the results, and the camera follows the other team car if it is still running.
 
-The schedule and circuit cards show the same weekend estimate, including transport, circuit hire, the tyre allocation and estimated lap charges. Actual charges are settled after the race. The weekend report shows expenses, ticket income and prizes. Team and driver results grow your fan club.
+The schedule and circuit cards show the same weekend estimate, including transport, circuit hire, the tyre allocation and estimated lap charges. Actual charges are settled after the race. The weekend report shows expenses, ticket income and prizes. Team and driver results change your fan club: a good round brings fans and a bad one takes away as many, and the bigger the club the fewer people a single result moves, so the club settles instead of growing without end. Sponsors pay for the audience they reach, so every new offer is higher with more fans, up to about twice the base sum.
 
 Your own circuit can host a round in every division. Build a home circuit at least 5 km long and 12 m wide to get the league calendar once the opening auction is complete and all teams have two drivers. Circuit editing is locked for the whole weekend it hosts. To earn hosting income, the circuit also needs 2,000 seated places and 20 VIP places.
 
@@ -51,6 +53,20 @@ After an incident the race can show it again as a replay. The replay button cycl
 A faster car moves out to overtake even when it is a little further back, and follows the car ahead closer than before. This applies to computer cars and to karting alike; races already started keep the earlier rules.
 
 Computer teams run their teams by the same rules as the player. They research and produce parts in the lab, keep a warehouse, train in the hall, pay specialists and pit crews, sign sponsors and take bank loans, at the same prices and limits and with no free shortcuts. Older computer teams are converted once to this model, with what they had bought under the old rules settled at the player's prices.
+
+## Research lab
+
+Every part of a design has six tuning settings on a scale from 0 to 100. Each setting has a best value that nobody tells you: it comes from the design and the team and is the same every time you open that design. The research chief shows you only a zone of the scale where it lies, and the higher the chief's level the narrower the zone. The zone is drawn once for the design and the chief's level and is then kept. An arrow beside a setting shows which way the best value moved after you moved its partner setting, never by how much. A result close to the best values pays extra efficiency, and one far from them costs efficiency. The history keeps the settings of every design, and Start from this one loads them back into the sliders. Computer teams research by the same rules.
+
+Every research of the same part costs 35% more of the base price for each one already done.
+
+## Specialists and sponsors
+
+A team can hire several specialists for the same role. Open **Transfers** and choose a role in the Show filter to see the ten candidates of that role, who change every week. The best specialist of a role does the work for the team, trains, and sets what the role gives; the others, shown under Assistants, receive the same training points without spending energy, so a reserve has grown by the time the leader retires. Every hired specialist is paid by level and retires by age.
+
+Sponsor offers rise with the fan club: they are multiplied by 1 plus the fans divided by the fans plus 10,000, which is x1.5 at 10,000 fans and never reaches x2. A signed contract keeps its sum for the 30 days.
+
+The track dries gradually after rain, faster on warm, sunny asphalt than on a cool grey day, and computer teams in practice choose their tyres by what the track is like.
 
 ## Bank loan
 

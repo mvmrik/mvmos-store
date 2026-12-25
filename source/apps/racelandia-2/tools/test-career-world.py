@@ -37,8 +37,16 @@ assert economy.ranked_prize(1, 1) == 10_000_000
 assert economy.ranked_prize(2, 1, individual=True) == 4_500_000
 assert economy.ranked_prize(10, 2) == 500_000
 assert economy.ranked_prize(11, 3) == 0
-assert economy.fan_growth((8, 10), [(17, 20)], (1, 10), [(2, 20)]) > economy.fan_growth(
-    (8, 10), [(17, 20)], (8, 10), [(17, 20)])
+assert economy.fan_change(0, (8, 10), [(17, 20)], (1, 10), [(2, 20)]) > economy.fan_change(
+    0, (8, 10), [(17, 20)], (8, 10), [(17, 20)])
+best = economy.fan_change(1000, (1, 10), [(1, 20)], (1, 10), [(1, 20)])
+worst = economy.fan_change(1000, (10, 10), [(20, 20)], (10, 10), [(20, 20)])
+assert best > 0 and worst == -best          # a bad round takes what a good one would bring
+assert economy.fan_change(0, (10, 10), [(20, 20)], (10, 10), [(20, 20)]) == 0   # nobody to lose
+assert economy.fan_change(80, (10, 10), [(20, 20)], (10, 10), [(20, 20)]) == -80  # never below zero
+assert economy.fan_change(50_000, (1, 10), [(1, 20)], (1, 10), [(1, 20)]) < economy.fan_change(
+    1_000, (1, 10), [(1, 20)], (1, 10), [(1, 20)]) / 4        # a big club grows much more slowly
+assert economy.fan_change(1000, (5, 10), [(10, 20)], (5, 10), [(10, 20)]) in range(-60, 60)
 sales = economy.tickets({'seats': {'seated': 25, 'free': 12, 'vip': 3}}, 100, 'practice', d.tracks.SEAT_PRICE)
 assert sales['spectators'] == 40 and sales['seats']['seated']['price'] == 65
 assert sales['income'] == sum(row['income'] for row in sales['seats'].values())
@@ -256,6 +264,27 @@ with tempfile.TemporaryDirectory() as tmp:
                                  (h['player_id'],)).fetchone()[0] == 3
         assert any(t.get('fans', 0) > 0 for t in w['teams'].values())
         assert all(t['points']==0 for t in w['teams'].values())
+        history = w['history']
+        assert [entry['season'] for entry in history] == [1] and history[0]['formation']
+        assert [division['level'] for division in history[0]['divisions']] == list(market.LEVELS)
+        assert sum(len(division['teams']) for division in history[0]['divisions']) >= 20
+        assert sum(team['mine'] for division in history[0]['divisions'] for team in division['teams']) <= 1
+        assert all(race['mine'] for race in history[0]['races'])
+        assert market.public_league(h, w)['season'] == 2 and market.public_league(h, w)['history'] == history
+        market._archive_season(h, w, market.FORMATION)       # archiving twice never duplicates a season
+        assert len(w['history']) == 1
+        saved_fans = w['teams']['human'].get('fans', 0)
+        prices = {}
+        for fans in (0, 10_000, 1_000_000):
+            w['teams']['human']['fans'] = fans
+            market.save(c, h['player_id'], w)
+            prices[fans] = d.sponsors.offers(c, h, time.time())
+        assert [o['id'] for o in prices[0]] == [o['id'] for o in prices[10_000]]
+        for low, mid, huge in zip(prices[0], prices[10_000], prices[1_000_000]):
+            assert abs(mid['daily'] / low['daily'] - 1.5) < .01 and low['daily'] < mid['daily'] < huge['daily'] < 2 * low['daily']
+        assert d.sponsors.state(c, h, time.time())['fan_bonus'] > 0
+        w['teams']['human']['fans'] = saved_fans
+        market.save(c, h['player_id'], w)
         print('PASS three divisions form in 10 weeks and reset points; daily catch-up seconds',round(time.perf_counter()-started,2),flush=True)
         start=d.career_world._event_at(w,40)
         home_index = w['calendar'].index(d.tracks.OWN)
@@ -340,7 +369,9 @@ with tempfile.TemporaryDirectory() as tmp:
         d.career_world.advance(c,h,w,d.career_world._event_at(w,119))
         assert all(t['points']==0 for t in w['teams'].values())
         next_season = d.career_world.public_league(h, w)
-        assert next_season['season'] == 2
+        assert next_season['season'] == 3
+        assert [entry['season'] for entry in next_season['history']] == [1, 2]
+        assert len(next_season['history'][1]['races']) == 20 and all(r['mine'] for r in next_season['history'][1]['races'])
         assert all(driver['points'] == 0 for division in next_season['divisions'] for driver in division['drivers'])
         assert c.execute("SELECT COUNT(*) FROM finance_ledger WHERE player_id=? AND category='championship_prize'",
                          (h['player_id'],)).fetchone()[0] >= 1

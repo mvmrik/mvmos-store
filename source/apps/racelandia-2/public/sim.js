@@ -351,11 +351,38 @@ export function dryDay(over) {
 const SWAP_SECONDS = { frontWing: 4, rearWing: 4, floor: 10, suspension: 10, brakes: 8, battery: 8, engine: 15, gearbox: 15 };
 const CRASH_SPLIT = { frontWing: .7, floor: .4, suspension: .35, rearWing: .35, brakes: .1, engine: .08 };
 
+// Water on the track (mirrored in drying.py): a table with `dm` holds the water at the START of each hour; inside the hour it
+// builds while it rains and, once the rain stops, dries by itself - the more there was, the longer it takes (0.1: about a
+// minute, 1.0: 5-8 minutes, 6.0: 14-21 minutes), faster on warm sunny asphalt.
+export const DRYING = { GAIN: 3.4 / 60, RUN: 1 / 60, DRY: 0.085, HOLD: 0.10, CAP: 6, ZERO: 0.02 };
+const dryK = (air, sun, cloud) => clamp(1 + 0.03 * (air + 18 * sun * (1 - 0.75 * cloud) - 12), 1, 1.5);
+function waterStep(w, rain, k, dt) {
+  const D = DRYING, e = Math.exp(-D.RUN * dt);
+  w = w * e + D.GAIN * rain / D.RUN * (1 - e);
+  const f = Math.max(0, 1 - rain / D.HOLD);
+  if (f > 0 && w > 0) w = (1 + w) * Math.exp(-D.DRY * k * f * dt) - 1;
+  return Math.min(D.CAP, Math.max(0, w));
+}
+export function waterIn(w, a, b, minutes) {
+  for (let m = 0; m < minutes - 1e-9;) {
+    const dt = Math.min(1, minutes - m), f = (m + dt / 2) / 60, l = key => a[key] + (b[key] - a[key]) * f;
+    w = waterStep(w, l('rain'), dryK(l('air'), l('sun'), l('cloud')), dt);
+    m += dt;
+  }
+  return w;
+}
 export function condAt(forecast, hour) {
   const h = ((hour % 24) + 24) % 24, i = Math.floor(h), f = h - i;
   const a = forecast[i], b = forecast[(i + 1) % 24];
   const o = {};
   for (const k in a) o[k] = typeof a[k] === 'number' ? lerp(a[k], b[k], f) : a[k];
+  if (a.dm) {
+    const w = waterIn(a.water || 0, a, b, f * 60);
+    o.water = w >= DRYING.ZERO ? w : 0;
+    // the asphalt follows the water: cool while it is wet, warmed by the sun once it is dry
+    const sol = o.sol || 0;
+    o.track = o.water > 0.3 ? o.air + 1 : o.water > 0.05 ? o.air + 0.4 * sol : o.air + sol;
+  }
   return o;
 }
 

@@ -19,6 +19,10 @@ WD={'S':.7,'M':.7,'H':.7,'I':5,'W':20}   # the rain tyres are made for water: li
 
 def water_at(cfg,t):
     w=cfg.get('weather') or {}
+    c=w.get('curve')
+    if c:   # worked out minute by minute from the rain by drying.py (mirrored in public/race.js)
+        u=max(0,t-cfg['lights'])/(w.get('cstep') or 60);i=min(len(c)-1,int(u));j=min(len(c)-1,i+1)
+        return c[i]+(c[j]-c[i])*min(1,u-i)
     u=min(1,max(0,(t-cfg['lights'])/max(1,w.get('span',840))))
     return w.get('w0',0)+(w.get('w1',0)-w.get('w0',0))*u
 
@@ -303,6 +307,26 @@ def traffic_plan(c,states,L,target,base,neutral,launch,personal=False,room=1e9,l
         target=min(target,max(0,ahead['v']+(gap-desired)*.7))
     return dict(lane=lane,ahead=ahead,gap=gap,target=target)
 
+def react_tyre(c,e,lap,wn,wa):
+    """A computer driver changing his plan while he drives (mirrored in public/race.js): rain that came or went, or tyres worn out.
+    The better the driver, the sooner he sees it. Returns the tyre to stop for, or None to stay out."""
+    comp=c['compound'];need='W' if wa>1.1 else 'I' if wa>.15 else None;want=None
+    if comp in 'SMH':
+        want=need
+    elif comp=='I':
+        want='M' if wn<.05 and wa<.05 else None
+    elif wa<.8:
+        want='M' if wn<.05 and wa<.05 else 'I'
+    if want:
+        mis=c.get('mis')
+        if not mis or mis[0]!=want:mis=c['mis']=(want,lap)
+        delay=0 if e['racecraft']>=.66 else 1 if e['racecraft']>=.5 else 2
+        return want if lap-mis[1]>=delay else None
+    c['mis']=None
+    if c['wear']>.8:return need or (comp if comp in 'IW' else 'H' if comp!='H' else 'M')
+    return None
+
+
 def ai_strategy(rnd,laps,ai_start,pit_tyre):
     """The starting tyre and the stops a computer driver plans for a full-distance race: always two different compounds."""
     if ai_start:          # a damp or wet race: one stop, to the tyre for the conditions
@@ -376,10 +400,14 @@ def config(cars,meta,directory):
     wear_scale=min(1.0,63000/(.4*race_m))
     fuel_load=round(race_m*fuel_rate*1.03+1.5,1)
     weather=meta.get('weather') or dict(w0=0,w1=0)
-    wet=max(weather['w0'],weather['w1'])
+    curve=weather.get('curve')
+    est_span=laps*68*meta.get('pace',1)*1.08
+    # a race on a drying track: the computer drivers start on what the track is at the lights and stop for what it is half way
+    wet=curve[0] if curve else max(weather['w0'],weather['w1'])
+    wet_pit=water_at(dict(lights=0,weather=dict(curve=curve,cstep=weather.get('cstep'))),est_span*.45) if curve else wet
     sets={t['id']:round(sum(t['wear'])/4,4) for car in cars for t in car['tyres']}
     ai_start='W' if wet>1.1 else 'I' if wet>.15 else None
-    pit_tyre='W' if wet>1.1 else 'I' if wet>.15 else 'H'
+    pit_tyre='W' if wet_pit>1.1 else 'I' if wet_pit>.15 else 'H'
     grid={r['id']:i for i,r in enumerate(meta['grid'])}
     total=len(cars)+len(meta['roster'])
     entries=[]
@@ -423,7 +451,7 @@ def config(cars,meta,directory):
     incidents=[]
     rivals=[e for e in entries if not e['mine']]
     est_lap=68*meta.get('pace',1)*1.08
-    return dict(pit_boxes=True,traffic_version=8,chase_from=0,traffic_from=0,character_from=0,passing_from=0,slow_from=0,merge_from=0,pit_from=0,interpolate_speed=True,entries=entries,incidents=incidents,seed=meta['seed'],profile=profile,laps=laps,lights=6,weather=dict(w0=weather['w0'],w1=weather['w1'],span=laps*est_lap),wet=wet>.3,tyre_sets=sets,
+    return dict(pit_boxes=True,traffic_version=8,chase_from=0,traffic_from=0,character_from=0,passing_from=0,slow_from=0,merge_from=0,pit_from=0,interpolate_speed=True,entries=entries,incidents=incidents,seed=meta['seed'],profile=profile,laps=laps,lights=6,weather=dict(w0=weather['w0'],w1=weather['w1'],curve=curve,cstep=weather.get('cstep') or 60,span=laps*est_lap),wet=wet>.3,tyre_sets=sets,
                 fuel_rate=fuel_rate,fuel_k=fuel_k,wear_scale=round(wear_scale,5),max_time=round(laps*est_lap*2+900))
 
 
@@ -700,7 +728,14 @@ class Race:
             if not e.get('mine'):
                 plan=e.get('pit_plan')                                # the stops a computer driver has planned: the lap and the tyre for each
                 if plan:
-                    if c['stops']<len(plan) and lap>=plan[c['stops']]['lap']:c['request']=plan[c['stops']]['tyre']
+                    wn=water_at(self.cfg,t);wa=water_at(self.cfg,t+e['target']*.6)
+                    if c['stops']<len(plan) and lap>=plan[c['stops']]['lap']:
+                        # the tyre planned before the start gives way to what the track wants now
+                        tyre=plan[c['stops']]['tyre'];need='W' if wa>1.1 else 'I' if wa>.15 else None
+                        c['request']=need or ('M' if tyre in 'IW' else tyre)
+                    elif not c['request'] and not c['pit'] and lap>=c.get('react_from',0) and c['stops']<3 and lap<self.cfg['laps']-2:
+                        want=react_tyre(c,e,lap,wn,wa)
+                        if want:c['request']=want;c['react_from']=lap+3;c['mis']=None
                 elif e['pit_lap'] and lap>=e['pit_lap'] and c['stops']==0:c['request']=e.get('pit_tyre','H')
             # traffic version 6: two cars going in at the same time line up one behind the other before the pit entry
             alongside=None
